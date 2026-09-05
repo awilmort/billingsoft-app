@@ -1,0 +1,22 @@
+# Global
+.DS_Store
+*.env
+.env
+.env.local
+
+# Backend
+backend/node_modules
+backend/dist
+backend/.env
+backend/coverage
+
+# Frontend
+frontend/node_modules
+frontend/dist
+frontend/.env
+frontend/coverage
+
+# Local planning/design docs (not part of the shipped repo)
+*_PLAN.md
+*_ARCHITECTURE.md
+*_STRATEGY.md
