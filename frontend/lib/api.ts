@@ -1,0 +1,344 @@
+import {
+  apiErrorBodySchema,
+  apiKeyListResponseSchema,
+  apiKeyResponseSchema,
+  certificateListResponseSchema,
+  contingencyListResponseSchema,
+  contingencyResponseSchema,
+  certificateResponseSchema,
+  createOrganizationResponseSchema,
+  createdApiKeyResponseSchema,
+  customerListResponseSchema,
+  dashboardSchema,
+  customerResponseSchema,
+  documentListResponseSchema,
+  documentResponseSchema,
+  healthResponseSchema,
+  issueDocumentResponseSchema,
+  meResponseSchema,
+  onboardingResponseSchema,
+  organizationSettingsResponseSchema,
+  permissionCatalogResponseSchema,
+  monitoringResponseSchema,
+  platformContingencyListResponseSchema,
+  platformMeResponseSchema,
+  platformOnboardingListResponseSchema,
+  platformOrganizationListResponseSchema,
+  platformOrganizationResponseSchema,
+  receivedDocumentListResponseSchema,
+  receivedDocumentResponseSchema,
+  sequenceListResponseSchema,
+  sequenceResponseSchema,
+  signingEventListResponseSchema,
+  teamMemberResponseSchema,
+  teamResponseSchema,
+  totpSetupResponseSchema,
+  webhookResponseSchema,
+  webhookSecretResponseSchema,
+  type ContactRequest,
+  type CreateOrganizationRequest,
+  type CreateApiKeyRequest,
+  type CustomerRequest,
+  type CustomerStatus,
+  type DecideRequest,
+  type DeliveryTarget,
+  type DocumentFilters,
+  type ErrorCode,
+  type FieldErrors,
+  type HealthResponse,
+  type InviteUserRequest,
+  type IssueInvoiceRequest,
+  type IssueNoteRequest,
+  type LoginRequest,
+  type SetWebhookRequest,
+  type StartContingencyRequest,
+  type ReceivedFilter,
+  type RecordSequenceRequest,
+  type UpdateMembershipRequest,
+  type UpdateOrganizationSettingsRequest,
+  type UploadCertificateRequest,
+  type UpdateOrganizationRequest,
+} from '@billingsoft/shared';
+import type { z } from 'zod';
+
+/** A failed API call: HTTP status plus the API's error code, message and per-field messages. */
+export class ApiError extends Error {
+  constructor(
+    readonly status: number,
+    readonly code: ErrorCode,
+    message: string,
+    readonly fields?: FieldErrors,
+  ) {
+    super(message);
+    this.name = 'ApiError';
+  }
+}
+
+/** Whether `error` is the API saying the session is missing or over. */
+export function isUnauthenticated(error: unknown): boolean {
+  return error instanceof ApiError && error.status === 401;
+}
+
+async function readJson(res: Response): Promise<unknown> {
+  try {
+    return await res.json();
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Calls the API on this same origin (`/api/*`, forwarded by proxy.ts), with the header the API's
+ * CSRF guard requires. A non-2xx answer becomes an `ApiError` from the shared error shape; one that
+ * does not follow that shape keeps an empty message, for the caller to replace with its own.
+ */
+async function send(path: string, method: string, body?: unknown): Promise<Response> {
+  const res = await fetch(`/api${path}`, {
+    method,
+    credentials: 'same-origin',
+    cache: 'no-store',
+    headers: {
+      Accept: 'application/json',
+      'X-Requested-With': 'XMLHttpRequest',
+      ...(body !== undefined && { 'Content-Type': 'application/json' }),
+    },
+    ...(body !== undefined && { body: JSON.stringify(body) }),
+  });
+  if (!res.ok) {
+    const parsed = apiErrorBodySchema.safeParse(await readJson(res));
+    if (parsed.success) {
+      const { code, message, fields } = parsed.data.error;
+      throw new ApiError(res.status, code, message, fields);
+    }
+    throw new ApiError(res.status, 'INTERNAL_ERROR', '');
+  }
+  return res;
+}
+
+/** A call whose 2xx body is validated with a shared schema, so contract drift fails loudly. */
+async function sendForJson<T>(
+  path: string,
+  schema: z.ZodType<T>,
+  method = 'GET',
+  body?: unknown,
+): Promise<T> {
+  return schema.parse(await readJson(await send(path, method, body)));
+}
+
+/** A call answered with 204 and no body. */
+async function sendForNothing(path: string, method: string, body?: unknown): Promise<void> {
+  await send(path, method, body);
+}
+
+/**
+ * A user-facing message for any error a call may throw: the API's own message when it sent one,
+ * otherwise `fallback` (the caller's translated "something went wrong").
+ */
+export function errorMessage(error: unknown, fallback: string): string {
+  return error instanceof ApiError && error.message ? error.message : fallback;
+}
+
+/** Whether `error` is the API asking for the authenticator's code after a right password. */
+export function needsTotpCode(error: unknown): boolean {
+  return error instanceof ApiError && error.code === 'TOTP_REQUIRED';
+}
+
+/** Two-step verification for the signed-in account, under `<base>/me/totp`. */
+function totpCalls(base: string) {
+  return {
+    begin: () => sendForJson(`${base}/me/totp`, totpSetupResponseSchema, 'POST'),
+    confirm: (code: string) => sendForNothing(`${base}/me/totp/confirm`, 'POST', { code }),
+    disable: (password: string) => sendForNothing(`${base}/me/totp/disable`, 'POST', { password }),
+  };
+}
+
+export type TotpCalls = ReturnType<typeof totpCalls>;
+
+const customerPath = (id: string) => `/customers/${encodeURIComponent(id)}`;
+const documentPath = (id: string) => `/documents/${encodeURIComponent(id)}`;
+
+/** Where the browser opens a document's printed representation or downloads its XML. */
+export const documentFileUrl = (id: string, file: 'pdf' | 'xml') =>
+  `/api${documentPath(id)}/${file}`;
+
+/** `filters`' query string, without the parameters left empty. */
+function filterParams(filters: DocumentFilters): URLSearchParams {
+  const params = new URLSearchParams();
+  for (const [name, value] of Object.entries(filters)) {
+    if (value) params.set(name, String(value));
+  }
+  return params;
+}
+
+/** Where the browser downloads the documents `filters` select, as CSV. */
+export const documentsExportUrl = (filters: DocumentFilters) => {
+  const params = filterParams(filters).toString();
+  return `/api/documents/export${params && `?${params}`}`;
+};
+
+/** The customers' list query: a page, optionally of one status, optionally matching `q`. */
+export interface CustomerQuery {
+  page: number;
+  status?: CustomerStatus;
+  q?: string;
+}
+
+function customerListPath({ page, status, q }: CustomerQuery): string {
+  const params = new URLSearchParams({ page: String(page) });
+  if (status) params.set('status', status);
+  if (q) params.set('q', q);
+  return `/customers?${params.toString()}`;
+}
+
+const receivedPath = (id: string) => `/received/${encodeURIComponent(id)}`;
+
+/** Where the browser opens a received document's print, or downloads its XML or acknowledgment. */
+export const receivedFileUrl = (id: string, file: 'pdf' | 'xml' | 'acknowledgment') =>
+  `/api${receivedPath(id)}/${file}`;
+
+/** The inbox's query: a page, optionally of one decision state, optionally matching `q`. */
+export interface ReceivedQuery {
+  page: number;
+  filter?: ReceivedFilter;
+  q?: string;
+}
+
+function receivedListPath({ page, filter, q }: ReceivedQuery): string {
+  const params = new URLSearchParams({ page: String(page) });
+  if (filter) params.set('filter', filter);
+  if (q) params.set('q', q);
+  return `/received?${params.toString()}`;
+}
+
+/** The dashboard's API (app.billingsoft.net). */
+export const api = {
+  login: (request: LoginRequest) => sendForNothing('/auth/login', 'POST', request),
+  logout: () => sendForNothing('/auth/logout', 'POST'),
+  me: () => sendForJson('/me', meResponseSchema),
+  totp: totpCalls(''),
+  selectOrganization: (organizationId: string) =>
+    sendForNothing('/auth/active-organization', 'POST', { organizationId }),
+  permissionCatalog: () => sendForJson('/permissions', permissionCatalogResponseSchema),
+  requestPasswordReset: (email: string) =>
+    sendForNothing('/auth/password-reset', 'POST', { email }),
+  confirmPasswordReset: (token: string, newPassword: string) =>
+    sendForNothing('/auth/password-reset/confirm', 'POST', { token, newPassword }),
+  confirmAccountSetup: (token: string, newPassword: string) =>
+    sendForNothing('/auth/account-setup/confirm', 'POST', { token, newPassword }),
+  requestEmailVerification: () => sendForNothing('/auth/email-verification', 'POST'),
+  confirmEmailVerification: (token: string) =>
+    sendForNothing('/auth/email-verification/confirm', 'POST', { token }),
+  customers: (query: CustomerQuery) =>
+    sendForJson(customerListPath(query), customerListResponseSchema),
+  customer: (id: string) => sendForJson(customerPath(id), customerResponseSchema),
+  createCustomer: (request: CustomerRequest) =>
+    sendForJson('/customers', customerResponseSchema, 'POST', request),
+  updateCustomer: (id: string, request: CustomerRequest) =>
+    sendForJson(customerPath(id), customerResponseSchema, 'PUT', request),
+  setCustomerActive: (id: string, isActive: boolean) =>
+    sendForJson(customerPath(id), customerResponseSchema, 'PATCH', { isActive }),
+  sequences: () => sendForJson('/sequences', sequenceListResponseSchema),
+  recordSequence: (request: RecordSequenceRequest) =>
+    sendForJson('/sequences', sequenceResponseSchema, 'POST', request),
+  documents: (page: number, filters: DocumentFilters = {}) => {
+    const params = filterParams(filters);
+    params.set('page', String(page));
+    return sendForJson(`/documents?${params.toString()}`, documentListResponseSchema);
+  },
+  document: (id: string) => sendForJson(documentPath(id), documentResponseSchema),
+  issueInvoice: (request: IssueInvoiceRequest) =>
+    sendForJson('/invoices', issueDocumentResponseSchema, 'POST', request),
+  issueNote: (id: string, request: IssueNoteRequest) =>
+    sendForJson(`${documentPath(id)}/notes`, issueDocumentResponseSchema, 'POST', request),
+  submitDocument: (id: string) =>
+    sendForJson(`${documentPath(id)}/submit`, documentResponseSchema, 'POST'),
+  certificates: () => sendForJson('/certificates', certificateListResponseSchema),
+  uploadCertificate: (request: UploadCertificateRequest) =>
+    sendForJson('/certificates', certificateResponseSchema, 'POST', request),
+  receivedDocuments: (query: ReceivedQuery) =>
+    sendForJson(receivedListPath(query), receivedDocumentListResponseSchema),
+  receivedDocument: (id: string) => sendForJson(receivedPath(id), receivedDocumentResponseSchema),
+  decide: (id: string, request: DecideRequest) =>
+    sendForJson(`${receivedPath(id)}/decision`, receivedDocumentResponseSchema, 'POST', request),
+  retryDelivery: (id: string, target: DeliveryTarget) =>
+    sendForJson(
+      `${receivedPath(id)}/deliveries/${target}/retry`,
+      receivedDocumentResponseSchema,
+      'POST',
+    ),
+  contingencies: () => sendForJson('/contingencies', contingencyListResponseSchema),
+  startContingency: (request: StartContingencyRequest) =>
+    sendForJson('/contingencies', contingencyResponseSchema, 'POST', request),
+  endContingency: (id: string) =>
+    sendForJson(`/contingencies/${encodeURIComponent(id)}/end`, contingencyResponseSchema, 'POST'),
+  regularizeContingency: (id: string) =>
+    sendForJson(
+      `/contingencies/${encodeURIComponent(id)}/regularize`,
+      contingencyResponseSchema,
+      'POST',
+    ),
+  onboarding: () => sendForJson('/onboarding', onboardingResponseSchema),
+  apiKeys: () => sendForJson('/api-keys', apiKeyListResponseSchema),
+  createApiKey: (request: CreateApiKeyRequest) =>
+    sendForJson('/api-keys', createdApiKeyResponseSchema, 'POST', request),
+  revokeApiKey: (id: string) =>
+    sendForJson(`/api-keys/${encodeURIComponent(id)}/revoke`, apiKeyResponseSchema, 'POST'),
+  webhook: () => sendForJson('/webhook', webhookResponseSchema),
+  setWebhook: (request: SetWebhookRequest) =>
+    sendForJson('/webhook', webhookSecretResponseSchema, 'PUT', request),
+  rotateWebhookSecret: () =>
+    sendForJson('/webhook/rotate-secret', webhookSecretResponseSchema, 'POST'),
+  dashboard: () => sendForJson('/dashboard', dashboardSchema),
+  organizationSettings: () => sendForJson('/organization', organizationSettingsResponseSchema),
+  updateOrganizationSettings: (request: UpdateOrganizationSettingsRequest) =>
+    sendForJson('/organization', organizationSettingsResponseSchema, 'PUT', request),
+  team: () => sendForJson('/users', teamResponseSchema),
+  inviteUser: (request: InviteUserRequest) =>
+    sendForJson('/users', teamMemberResponseSchema, 'POST', request),
+  updateMember: (userId: string, request: UpdateMembershipRequest) =>
+    sendForJson(`/users/${encodeURIComponent(userId)}`, teamMemberResponseSchema, 'PATCH', request),
+  signingEvents: (page: number) =>
+    sendForJson(`/certificates/signing-events?page=${page}`, signingEventListResponseSchema),
+};
+
+const organizationPath = (id: string) => `/platform/organizations/${encodeURIComponent(id)}`;
+
+/** The admin console's API (admin.billingsoft.net). */
+export const platformApi = {
+  login: (request: LoginRequest) => sendForNothing('/platform/auth/login', 'POST', request),
+  logout: () => sendForNothing('/platform/auth/logout', 'POST'),
+  me: () => sendForJson('/platform/me', platformMeResponseSchema),
+  totp: totpCalls('/platform'),
+  onboarding: () => sendForJson('/platform/onboarding', platformOnboardingListResponseSchema),
+  monitoring: () => sendForJson('/platform/monitoring', monitoringResponseSchema),
+  contingencies: () =>
+    sendForJson('/platform/contingencies', platformContingencyListResponseSchema),
+  organizations: () =>
+    sendForJson('/platform/organizations', platformOrganizationListResponseSchema),
+  organization: (id: string) =>
+    sendForJson(organizationPath(id), platformOrganizationResponseSchema),
+  createOrganization: (request: CreateOrganizationRequest) =>
+    sendForJson('/platform/organizations', createOrganizationResponseSchema, 'POST', request),
+  updateOrganization: (id: string, changes: UpdateOrganizationRequest) =>
+    sendForJson(organizationPath(id), platformOrganizationResponseSchema, 'PATCH', changes),
+};
+
+/** The marketing site's one call (billingsoft.net). */
+export const marketingApi = {
+  contact: (request: ContactRequest) => sendForNothing('/contact', 'POST', request),
+};
+
+/**
+ * `GET /api/health`. A 503 still carries a valid (degraded) body, so it is read rather than thrown.
+ */
+export async function fetchHealth(): Promise<HealthResponse> {
+  const res = await fetch('/api/health', {
+    credentials: 'same-origin',
+    headers: { Accept: 'application/json' },
+    cache: 'no-store',
+  });
+  if (!res.ok && res.status !== 503) {
+    throw new Error(`Health check failed with status ${res.status}`);
+  }
+  return healthResponseSchema.parse(await res.json());
+}

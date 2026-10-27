@@ -1,0 +1,4 @@
+# DGII's own files (XSD schemas, XML-signature reference documents): byte for byte as DGII and its
+# reference signer produced them, CRLF line endings and BOMs included. Never normalized.
+backend/test/fixtures/xmldsig/*.xml -text
+backend/test/fixtures/dgii-xsd/*.xsd -text

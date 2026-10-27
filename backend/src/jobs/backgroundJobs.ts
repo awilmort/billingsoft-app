@@ -1,0 +1,156 @@
+import type { Env } from '../config/env';
+import type { EmailSender } from '../lib/email';
+import type { Logger } from '../lib/logger';
+import { createSecretBox } from '../lib/secretBox';
+import { createWebhooks } from '../modules/webhooks/webhooks.service';
+import { createContingencies } from '../modules/contingency/contingency.service';
+import { createCertificateCustody } from '../modules/certificates/certificateCustody';
+import { createExpiryWarnings } from '../modules/certificates/expiryWarnings';
+import type { DataKeyProvider } from '../modules/certificates/dataKeys';
+import { createDgiiClient } from '../modules/dgii/dgiiClient';
+import { createDgiiSessions } from '../modules/dgii/sessions';
+import {
+  createDirectory,
+  DIRECTORY_REFRESH_INTERVAL_MS,
+  type Directory,
+} from '../modules/directory/directory.service';
+import { Organization } from '../modules/organizations/organization.model';
+import type { Monitoring } from '../modules/monitoring/monitoring.service';
+import { PROBE_INTERVAL_MS } from '../modules/monitoring/probes';
+import { createApprovals } from '../modules/receiving/approvals.service';
+import { createPeerClient } from '../modules/receiving/peerClient';
+import { createTransmission } from '../modules/transmission/transmission.service';
+import { runWithTenant } from '../tenancy/tenantContext';
+import { runPeriodically, type PeriodicJob } from './periodic';
+
+/** How often the polling job looks for submissions due a poll; each one's own schedule decides. */
+export const POLLING_INTERVAL_MS = 5_000;
+/** How often the delivery job looks for commercial approvals due an attempt. */
+export const APPROVAL_DELIVERY_INTERVAL_MS = 30_000;
+/** How often the contingency job tries to send what was issued while DGII was unreachable. */
+export const CONTINGENCY_RETRY_INTERVAL_MS = 60_000;
+/** How often the job looks for certificates due an expiry warning e-mail. */
+export const EXPIRY_WARNING_INTERVAL_MS = 6 * 60 * 60_000;
+
+export type BackgroundJobsConfig = Pick<
+  Env,
+  'DGII_ENVIRONMENT' | 'DGII_DIRECTORY_RNC' | 'TOTP_ENCRYPTION_KEY'
+>;
+
+/** How often the webhook job looks for events due a delivery attempt. */
+export const WEBHOOK_DELIVERY_INTERVAL_MS = 15_000;
+
+/** How often the monitoring job looks across the Organizations for ranges, certificates, webhooks. */
+export const FLEET_CHECK_INTERVAL_MS = 15 * 60_000;
+
+export interface BackgroundJobsDependencies {
+  /** Operations monitoring (plan 12.1); none outside production, where nothing is worth alerting. */
+  monitoring?: Pick<Monitoring, 'runProbes' | 'runFleetChecks'>;
+  emailSender: EmailSender;
+  dataKeys: DataKeyProvider;
+  now: () => Date;
+  /** Injected in tests; the global `fetch` otherwise. */
+  fetch?: typeof fetch;
+}
+
+/**
+ * Refreshes the directory cache with the DGII session of the Organization `rnc` (BillingSoft's
+ * own): DGII answers the directory only to an authenticated taxpayer, and the cache serves all.
+ */
+async function refreshDirectory(directory: Directory, rnc: string, logger: Logger) {
+  const organization = await Organization.findOne({ rnc, isActive: true }).select('_id');
+  if (!organization) {
+    logger.warn(
+      { rnc },
+      'DGII_DIRECTORY_RNC names no active Organization; directory not refreshed',
+    );
+    return;
+  }
+  await runWithTenant(organization._id, directory.refresh);
+}
+
+/**
+ * The API's background jobs: polling DGII for submission verdicts (implementation plan 3.2),
+ * delivering commercial approvals (7.2) and refreshing the DGII directory cache (3.3). Returns a
+ * function that stops them.
+ */
+export function startBackgroundJobs(
+  config: BackgroundJobsConfig,
+  logger: Logger,
+  { monitoring, emailSender, dataKeys, now, fetch }: BackgroundJobsDependencies,
+): () => Promise<void> {
+  const environment = config.DGII_ENVIRONMENT;
+  const custody = createCertificateCustody({ dataKeys, logger, now });
+  const sessions = createDgiiSessions({ environment, custody, now, fetch });
+  const client = createDgiiClient({ environment, sessions, fetch });
+  const webhooks = createWebhooks({
+    secrets: createSecretBox(config.TOTP_ENCRYPTION_KEY),
+    logger,
+    now,
+  });
+  const transmission = createTransmission({ environment, client, logger, now, events: webhooks });
+  const expiryWarnings = createExpiryWarnings({ emailSender, logger, now });
+  const contingencies = createContingencies({ transmission, logger, now, events: webhooks });
+  const directory = createDirectory({ environment, client, logger, now });
+  const approvals = createApprovals({
+    custody,
+    dgii: client,
+    directory,
+    peers: createPeerClient({ fetch }),
+    logger,
+    now,
+  });
+
+  const jobs: PeriodicJob[] = [
+    runPeriodically(
+      { name: 'dgii-polling', intervalMs: POLLING_INTERVAL_MS, logger },
+      transmission.pollDue,
+    ),
+    runPeriodically(
+      { name: 'approval-delivery', intervalMs: APPROVAL_DELIVERY_INTERVAL_MS, logger },
+      approvals.deliverDue,
+    ),
+    runPeriodically(
+      { name: 'contingency-retry', intervalMs: CONTINGENCY_RETRY_INTERVAL_MS, logger },
+      () => contingencies.retryDue(),
+    ),
+    runPeriodically(
+      { name: 'webhook-delivery', intervalMs: WEBHOOK_DELIVERY_INTERVAL_MS, logger },
+      () => webhooks.deliverDue(),
+    ),
+    runPeriodically(
+      { name: 'certificate-expiry', intervalMs: EXPIRY_WARNING_INTERVAL_MS, logger },
+      () => expiryWarnings.sendDue(),
+    ),
+  ];
+
+  const directoryRnc = config.DGII_DIRECTORY_RNC;
+  if (directoryRnc) {
+    jobs.push(
+      runPeriodically(
+        { name: 'dgii-directory', intervalMs: DIRECTORY_REFRESH_INTERVAL_MS, logger },
+        () => refreshDirectory(directory, directoryRnc, logger),
+      ),
+    );
+  } else {
+    logger.warn('DGII_DIRECTORY_RNC is not set: the DGII directory cache is not refreshed');
+  }
+
+  if (monitoring) {
+    jobs.push(
+      runPeriodically({ name: 'monitoring-probes', intervalMs: PROBE_INTERVAL_MS, logger }, () =>
+        monitoring.runProbes(),
+      ),
+      runPeriodically(
+        { name: 'monitoring-fleet', intervalMs: FLEET_CHECK_INTERVAL_MS, logger },
+        () => monitoring.runFleetChecks(),
+      ),
+    );
+  } else {
+    logger.info('Monitoring is off: it runs in production only');
+  }
+
+  return async () => {
+    await Promise.all(jobs.map((job) => job.stop()));
+  };
+}

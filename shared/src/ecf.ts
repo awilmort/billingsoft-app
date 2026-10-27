@@ -1,0 +1,54 @@
+import { z } from 'zod';
+
+/**
+ * The e-CF vocabulary the API's contracts share with the engine that issues documents
+ * (backend/src/modules/ecf, BILLINGSOFT_ARCHITECTURE.md §3.2), so a request the contract accepts
+ * speaks the engine's terms.
+ */
+
+/** DGII's `TipoIngresos`: 01 operations, 02 financial, 03 extraordinary, 04 leases, 05 sale of depreciable assets, 06 other. */
+export const INCOME_TYPES = ['01', '02', '03', '04', '05', '06'] as const;
+export type IncomeType = (typeof INCOME_TYPES)[number];
+
+/**
+ * How a line is taxed (DGII's `IndicadorFacturacion`): ITBIS at 18%, 16% or 0%, or exempt.
+ * Prices exclude ITBIS.
+ */
+export const LINE_TAXES = ['itbis18', 'itbis16', 'itbis0', 'exempt'] as const;
+export type LineTax = (typeof LINE_TAXES)[number];
+
+/** What a line is (DGII's `IndicadorBienoServicio`). */
+export const LINE_KINDS = ['good', 'service'] as const;
+export type LineKind = (typeof LINE_KINDS)[number];
+
+/** Characters XML 1.0 cannot carry at all (C0 controls other than tab and line breaks). */
+// eslint-disable-next-line no-control-regex -- matching control characters is the point
+export const XML_INVALID_CHARACTERS = /[\u0000-\u0008\u000b\u000c\u000e-\u001f￾￿]/;
+
+/** DGII's own e-mail pattern (`CorreoValidationType`), stricter than RFC 5322. */
+export const DGII_EMAIL_PATTERN = /^\w+([-+.]\w+)*@\w+([-.]\w+)*\.\w+([-.]\w+)*$/;
+
+/**
+ * A decimal amount as people read it: thousands grouped, at least two decimals (`1234567.5` →
+ * `1,234,567.50`). From the decimal string, never through a float.
+ */
+export function formatAmount(amount: string): string {
+  const [whole = '0', fraction = ''] = amount.split('.');
+  return `${whole.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}.${fraction.padEnd(2, '0')}`;
+}
+
+/** A text DGII stores (`ALFANUM`): trimmed, 1 to `max` characters, nothing XML cannot carry. */
+export const ecfTextSchema = (max: number, required: string) =>
+  z
+    .string()
+    .trim()
+    .min(1, required)
+    .max(max, `No puede pasar de ${max} caracteres.`)
+    .refine((value) => !XML_INVALID_CHARACTERS.test(value), 'Contiene caracteres no permitidos.');
+
+/** An e-mail DGII accepts (`CorreoValidationType`, at most 80 characters). */
+export const ecfEmailSchema = z
+  .string()
+  .trim()
+  .max(80, 'El correo no puede pasar de 80 caracteres.')
+  .regex(DGII_EMAIL_PATTERN, 'Ingrese un correo válido.');

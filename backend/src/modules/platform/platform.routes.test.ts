@@ -1,0 +1,534 @@
+import {
+  apiErrorBodySchema,
+  createOrganizationResponseSchema,
+  meResponseSchema,
+  PERMISSIONS,
+  platformMeResponseSchema,
+  platformOrganizationListResponseSchema,
+  platformOrganizationResponseSchema,
+} from '@billingsoft/shared';
+import type { Express } from 'express';
+import type { Types } from 'mongoose';
+import { pino } from 'pino';
+import request from 'supertest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  adminHeaders,
+  browserHeaders,
+  buildTestApp,
+  type TestClock,
+  type TestOutbox,
+} from '../../../test/app';
+import { useTestDatabase } from '../../../test/database';
+import {
+  addMembership,
+  createOperator,
+  createOrganization,
+  createRole,
+  createUser,
+  PASSWORD,
+} from '../../../test/fixtures';
+import { loginToDashboard, sessionCookie, sessionTokenFrom } from '../../../test/session';
+import { runAsPlatform } from '../../tenancy/tenantContext';
+import { BASE_LOCK_MS, MAX_FAILED_LOGINS } from '../auth/lockout';
+import { OrganizationMembership } from '../memberships/membership.model';
+import { Organization } from '../organizations/organization.model';
+import { Role } from '../roles/role.model';
+import { Session } from '../sessions/session.model';
+import { User } from '../users/user.model';
+import { PlatformAuditEvent } from './platformAuditEvent.model';
+import { PlatformUser } from './platformUser.model';
+
+useTestDatabase();
+
+const OPERATOR_EMAIL = 'ops@billingsoft.net';
+const HOUR = 60 * 60 * 1000;
+
+let app: Express;
+let outbox: TestOutbox;
+let clock: TestClock;
+let operatorId: Types.ObjectId;
+
+beforeEach(async () => {
+  ({ app, outbox, clock } = buildTestApp());
+  operatorId = await createOperator(OPERATOR_EMAIL);
+});
+
+const errorOf = (res: { body: unknown }) => apiErrorBodySchema.parse(res.body).error;
+
+const platformLogin = (body: object) =>
+  request(app).post('/api/platform/auth/login').set(adminHeaders).send(body);
+
+async function loginOperator(): Promise<string> {
+  const res = await platformLogin({ email: OPERATOR_EMAIL, password: PASSWORD });
+  expect(res.status).toBe(204);
+  return sessionTokenFrom(res)!;
+}
+
+const asOperator = (token: string) => ({
+  get: (path: string) =>
+    request(app).get(`/api/platform${path}`).set(adminHeaders).set('Cookie', sessionCookie(token)),
+  post: (path: string, body: object) =>
+    request(app)
+      .post(`/api/platform${path}`)
+      .set(adminHeaders)
+      .set('Cookie', sessionCookie(token))
+      .send(body),
+  patch: (path: string, body: object) =>
+    request(app)
+      .patch(`/api/platform${path}`)
+      .set(adminHeaders)
+      .set('Cookie', sessionCookie(token))
+      .send(body),
+  delete: (path: string) =>
+    request(app)
+      .delete(`/api/platform${path}`)
+      .set(adminHeaders)
+      .set('Cookie', sessionCookie(token)),
+});
+
+const NEW_ORGANIZATION = {
+  razonSocial: 'Hotel Ejemplo SRL',
+  rnc: '131000001',
+  plan: 'standard',
+  address: 'Calle El Conde 1, Santo Domingo',
+  admin: { name: 'Ana Admin', email: 'ana@hotel.example' },
+};
+
+// Two-step verification, optional for operators as for users, is covered for both surfaces in
+// auth/twoFactor.routes.test.ts.
+describe('platform login', () => {
+  it('opens a host-only session with the right password', async () => {
+    const res = await platformLogin({ email: OPERATOR_EMAIL, password: PASSWORD });
+
+    expect(res.status).toBe(204);
+    const cookie = (res.headers['set-cookie'] as unknown as string[])[0]!;
+    expect(cookie).toMatch(/^__Host-bs_session=[\w-]{43};.*HttpOnly.*Secure.*SameSite=Lax/);
+    expect(cookie).not.toMatch(/Domain=/i);
+
+    const me = await asOperator(sessionTokenFrom(res)!).get('/me');
+    expect(platformMeResponseSchema.parse(me.body)).toEqual({
+      operator: {
+        id: String(operatorId),
+        email: OPERATOR_EMAIL,
+        name: 'Operadora',
+        totpEnabled: false,
+      },
+    });
+  });
+
+  it('answers a wrong password and an unknown operator identically', async () => {
+    const wrongPassword = await platformLogin({
+      email: OPERATOR_EMAIL,
+      password: 'not the password!!',
+    });
+    const unknown = await platformLogin({ email: 'nadie@billingsoft.net', password: PASSWORD });
+
+    for (const res of [wrongPassword, unknown]) {
+      expect(res.status).toBe(401);
+      expect(errorOf(res)).toEqual({
+        code: 'UNAUTHENTICATED',
+        message: 'Correo o contraseña incorrectos.',
+      });
+      expect(sessionTokenFrom(res)).toBeUndefined();
+    }
+  });
+
+  it(`locks the operator after ${MAX_FAILED_LOGINS} wrong passwords`, async () => {
+    for (let i = 0; i < MAX_FAILED_LOGINS; i++) {
+      await platformLogin({ email: OPERATOR_EMAIL, password: 'not the password!!' });
+    }
+
+    expect((await platformLogin({ email: OPERATOR_EMAIL, password: PASSWORD })).status).toBe(429);
+    clock.advance(BASE_LOCK_MS);
+    expect((await platformLogin({ email: OPERATOR_EMAIL, password: PASSWORD })).status).toBe(204);
+  });
+
+  it('refuses a deactivated operator, and ends their open sessions', async () => {
+    const token = await loginOperator();
+    await PlatformUser.updateOne({ _id: operatorId }, { isActive: false });
+
+    expect((await asOperator(token).get('/me')).status).toBe(401);
+    expect((await platformLogin({ email: OPERATOR_EMAIL, password: PASSWORD })).status).toBe(401);
+  });
+
+  it('ends the session after 12 hours, however much it is used', async () => {
+    const token = await loginOperator();
+
+    for (let hour = 0; hour < 11; hour++) {
+      clock.advance(HOUR);
+      expect((await asOperator(token).get('/me')).status).toBe(200);
+    }
+    clock.advance(HOUR);
+    expect((await asOperator(token).get('/me')).status).toBe(401);
+  });
+
+  it('records every login in the audit log', async () => {
+    await loginOperator();
+
+    const events = await PlatformAuditEvent.find();
+    expect(events.map((event) => [String(event.actorId), event.action])).toEqual([
+      [String(operatorId), 'platform.login'],
+    ]);
+  });
+
+  it('logs out', async () => {
+    const token = await loginOperator();
+
+    expect((await asOperator(token).post('/auth/logout', {})).status).toBe(204);
+    expect((await asOperator(token).get('/me')).status).toBe(401);
+  });
+});
+
+describe('surface isolation', () => {
+  it("never lets a dashboard user's session reach a platform route", async () => {
+    await createUser('ana@example.com');
+    const userToken = await loginToDashboard(app, 'ana@example.com');
+    const org = await createOrganization('101000001');
+    const asUser = asOperator(userToken);
+
+    expect((await asUser.get('/me')).status).toBe(401);
+    expect((await asUser.get('/organizations')).status).toBe(401);
+    expect((await asUser.get(`/organizations/${String(org)}`)).status).toBe(401);
+    expect((await asUser.post('/organizations', NEW_ORGANIZATION)).status).toBe(401);
+    expect((await asUser.patch(`/organizations/${String(org)}`, { isActive: false })).status).toBe(
+      401,
+    );
+    expect(await Organization.countDocuments()).toBe(1);
+  });
+
+  it("never lets an operator's session reach a dashboard route", async () => {
+    const token = await loginOperator();
+    const asDashboard = (method: 'get' | 'post', path: string) =>
+      request(app)[method](`/api${path}`).set(browserHeaders).set('Cookie', sessionCookie(token));
+
+    expect((await asDashboard('get', '/me')).status).toBe(401);
+    expect((await asDashboard('get', '/permissions')).status).toBe(401);
+    expect(
+      (
+        await asDashboard('post', '/auth/active-organization').send({
+          organizationId: String(await createOrganization('101000001')),
+        })
+      ).status,
+    ).toBe(401);
+    // Recognizing it as nobody, the dashboard never deleted it: it still works on its own surface.
+    expect((await asOperator(token).get('/me')).status).toBe(200);
+  });
+
+  it("refuses platform requests from the dashboard's origin, and vice versa (CSRF)", async () => {
+    const fromDashboard = await request(app)
+      .post('/api/platform/auth/login')
+      .set(browserHeaders)
+      .send({ email: OPERATOR_EMAIL, password: PASSWORD });
+    const fromAdmin = await request(app)
+      .post('/api/auth/login')
+      .set(adminHeaders)
+      .send({ email: 'ana@example.com', password: PASSWORD });
+
+    expect(fromDashboard.status).toBe(403);
+    expect(fromAdmin.status).toBe(403);
+  });
+
+  it('answers unauthenticated platform requests with 401', async () => {
+    const res = await request(app).get('/api/platform/organizations').set(adminHeaders);
+    expect(res.status).toBe(401);
+  });
+});
+
+describe('POST /api/platform/organizations (provisioning)', () => {
+  it('creates the Organization, its default roles and its owner admin in one call', async () => {
+    const token = await loginOperator();
+
+    const res = await asOperator(token).post('/organizations', NEW_ORGANIZATION);
+
+    expect(res.status).toBe(201);
+    const body = createOrganizationResponseSchema.parse(res.body);
+    expect(body.organization).toMatchObject({
+      razonSocial: 'Hotel Ejemplo SRL',
+      rnc: '131000001',
+      plan: 'standard',
+      address: 'Calle El Conde 1, Santo Domingo',
+      ambiente: 'testecf',
+      onboardingStatus: 'pending',
+      isActive: true,
+    });
+    expect(body.admin).toEqual({ email: 'ana@hotel.example', invited: true });
+
+    const organizationId = body.organization.id;
+    const roles = await runAsPlatform(
+      { reason: 'test', actor: 'test', logger: pino({ level: 'silent' }) },
+      () => Role.find({ organizationId }).sort({ name: 1 }),
+    );
+    expect(roles.map((role) => [role.name, [...role.permissions], role.isSystem])).toEqual([
+      ['admin', ['billing.access'], true],
+      ['staff', ['billing.invoices.view', 'billing.received.view', 'billing.reports.view'], true],
+    ]);
+
+    const admin = await User.findOne({ email: 'ana@hotel.example' });
+    const membership = await OrganizationMembership.findOne({ userId: admin!._id });
+    expect(membership).toMatchObject({ isOrgOwner: true, isActive: true });
+    expect(String(membership!.organizationId)).toBe(organizationId);
+    expect(String(membership!.roleId)).toBe(String(roles[0]!._id));
+  });
+
+  it('lets the seeded admin set a password from the emailed link and sign in to the dashboard', async () => {
+    const token = await loginOperator();
+    await asOperator(token).post('/organizations', NEW_ORGANIZATION);
+    await vi.waitFor(() => expect(outbox.messages).toHaveLength(1));
+    expect(outbox.messages[0]!.text).toContain('Hotel Ejemplo SRL');
+    expect(outbox.messages[0]!.text).toContain('http://app.localhost:3000/activar-cuenta?token=');
+
+    const setup = await request(app)
+      .post('/api/auth/account-setup/confirm')
+      .set(browserHeaders)
+      .send({ token: outbox.latestTokenFor('ana@hotel.example'), newPassword: PASSWORD });
+    expect(setup.status).toBe(204);
+
+    const adminToken = await loginToDashboard(app, 'ana@hotel.example');
+    const me = meResponseSchema.parse(
+      (
+        await request(app)
+          .get('/api/me')
+          .set(browserHeaders)
+          .set('Cookie', sessionCookie(adminToken))
+      ).body,
+    );
+    expect(me.user.emailVerified).toBe(true);
+    expect(me.activeOrganization).toMatchObject({
+      razonSocial: 'Hotel Ejemplo SRL',
+      role: { name: 'admin', isSystem: true },
+      isOrgOwner: true,
+      permissions: [...PERMISSIONS],
+    });
+  });
+
+  it('accepts each account-setup link once, and only for its purpose', async () => {
+    const token = await loginOperator();
+    await asOperator(token).post('/organizations', NEW_ORGANIZATION);
+    await vi.waitFor(() => expect(outbox.messages).toHaveLength(1));
+    const link = outbox.latestTokenFor('ana@hotel.example');
+    const confirm = (path: string) =>
+      request(app).post(path).set(browserHeaders).send({ token: link, newPassword: PASSWORD });
+
+    expect((await confirm('/api/auth/password-reset/confirm')).status).toBe(400);
+    expect((await confirm('/api/auth/account-setup/confirm')).status).toBe(204);
+    expect((await confirm('/api/auth/account-setup/confirm')).status).toBe(400);
+  });
+
+  it('expires the account-setup link after 72 hours', async () => {
+    const token = await loginOperator();
+    await asOperator(token).post('/organizations', NEW_ORGANIZATION);
+    await vi.waitFor(() => expect(outbox.messages).toHaveLength(1));
+
+    clock.advance(72 * HOUR);
+    const res = await request(app)
+      .post('/api/auth/account-setup/confirm')
+      .set(browserHeaders)
+      .send({ token: outbox.latestTokenFor('ana@hotel.example'), newPassword: PASSWORD });
+    expect(res.status).toBe(400);
+  });
+
+  it('gives an existing user the membership instead of a second account', async () => {
+    const existing = await createUser('ana@hotel.example');
+    const other = await createOrganization('101000001');
+    await addMembership(existing, other, await createRole(other, 'staff', []));
+    const token = await loginOperator();
+
+    const res = await asOperator(token).post('/organizations', NEW_ORGANIZATION);
+
+    expect(createOrganizationResponseSchema.parse(res.body).admin).toEqual({
+      email: 'ana@hotel.example',
+      invited: false,
+    });
+    expect(await User.countDocuments({ email: 'ana@hotel.example' })).toBe(1);
+    expect(await OrganizationMembership.countDocuments({ userId: existing })).toBe(2);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(outbox.messages).toHaveLength(0);
+  });
+
+  it('refuses a duplicate RNC and creates nothing at all', async () => {
+    const token = await loginOperator();
+    await asOperator(token).post('/organizations', NEW_ORGANIZATION);
+    const counts = async () => ({
+      organizations: await Organization.countDocuments(),
+      users: await User.countDocuments(),
+      memberships: await OrganizationMembership.countDocuments(),
+      audit: await PlatformAuditEvent.countDocuments({ action: 'organization.create' }),
+    });
+    const before = await counts();
+
+    const res = await asOperator(token).post('/organizations', {
+      ...NEW_ORGANIZATION,
+      razonSocial: 'Otra',
+      admin: { name: 'Otro', email: 'otro@example.com' },
+    });
+
+    expect(res.status).toBe(409);
+    expect(errorOf(res)).toMatchObject({
+      code: 'CONFLICT',
+      fields: { rnc: 'Ya existe una organización con ese RNC.' },
+    });
+    expect(await counts()).toEqual(before);
+  });
+
+  it('refuses a deactivated user as the admin, creating no Organization', async () => {
+    await createUser('ana@hotel.example');
+    await User.updateOne({ email: 'ana@hotel.example' }, { isActive: false });
+    const token = await loginOperator();
+
+    const res = await asOperator(token).post('/organizations', NEW_ORGANIZATION);
+
+    expect(res.status).toBe(409);
+    expect(errorOf(res).fields).toHaveProperty(['admin.email']);
+    expect(await Organization.countDocuments()).toBe(0);
+  });
+
+  it('validates the request', async () => {
+    const token = await loginOperator();
+
+    const res = await asOperator(token).post('/organizations', {
+      ...NEW_ORGANIZATION,
+      rnc: '123',
+      admin: { name: '', email: 'not-an-email' },
+    });
+
+    expect(res.status).toBe(400);
+    expect(Object.keys(errorOf(res).fields!).sort()).toEqual(['admin.email', 'admin.name', 'rnc']);
+  });
+
+  it('records who created it in the audit log', async () => {
+    const token = await loginOperator();
+    const res = await asOperator(token).post('/organizations', NEW_ORGANIZATION);
+    const organizationId = createOrganizationResponseSchema.parse(res.body).organization.id;
+
+    const event = await PlatformAuditEvent.findOne({ action: 'organization.create' });
+    expect(String(event!.actorId)).toBe(String(operatorId));
+    expect(String(event!.organizationId)).toBe(organizationId);
+    expect(event!.details).toMatchObject({ rnc: '131000001', razonSocial: 'Hotel Ejemplo SRL' });
+  });
+});
+
+describe('reading Organizations', () => {
+  it('lists every Organization, newest first', async () => {
+    const older = await createOrganization('101000001', 'Primera');
+    await Organization.updateOne({ _id: older }, { createdAt: new Date('2026-01-01') });
+    await createOrganization('101000002', 'Segunda');
+    const token = await loginOperator();
+
+    const res = await asOperator(token).get('/organizations');
+
+    expect(
+      platformOrganizationListResponseSchema
+        .parse(res.body)
+        .organizations.map((org) => org.razonSocial),
+    ).toEqual(['Segunda', 'Primera']);
+  });
+
+  it('reads one by id, and answers 404 for an unknown or malformed id', async () => {
+    const org = await createOrganization('101000001', 'Primera');
+    const token = await loginOperator();
+
+    const found = await asOperator(token).get(`/organizations/${String(org)}`);
+    expect(platformOrganizationResponseSchema.parse(found.body).organization.razonSocial).toBe(
+      'Primera',
+    );
+    expect((await asOperator(token).get('/organizations/0123456789abcdef01234567')).status).toBe(
+      404,
+    );
+    expect((await asOperator(token).get('/organizations/nope')).status).toBe(404);
+  });
+});
+
+describe('PATCH /api/platform/organizations/:id', () => {
+  let org: Types.ObjectId;
+  let token: string;
+
+  beforeEach(async () => {
+    org = await createOrganization('101000001', 'Primera');
+    token = await loginOperator();
+  });
+
+  it('changes the editable fields and records exactly what changed', async () => {
+    const res = await asOperator(token).patch(`/organizations/${String(org)}`, {
+      razonSocial: 'Primera SRL',
+      plan: 'standard',
+      address: 'Av. 27 de Febrero 10, Santiago',
+      ambiente: 'certecf',
+    });
+
+    expect(res.status).toBe(200);
+    expect(platformOrganizationResponseSchema.parse(res.body).organization).toMatchObject({
+      razonSocial: 'Primera SRL',
+      address: 'Av. 27 de Febrero 10, Santiago',
+      ambiente: 'certecf',
+    });
+    const event = await PlatformAuditEvent.findOne({ action: 'organization.update' });
+    expect(event!.details).toEqual({
+      razonSocial: { from: 'Primera', to: 'Primera SRL' },
+      address: {
+        from: 'Av. Winston Churchill 1099, Santo Domingo',
+        to: 'Av. 27 de Febrero 10, Santiago',
+      },
+      ambiente: { from: 'testecf', to: 'certecf' },
+    });
+  });
+
+  it('records nothing when nothing changes', async () => {
+    await asOperator(token).patch(`/organizations/${String(org)}`, { plan: 'standard' });
+
+    expect(await PlatformAuditEvent.countDocuments({ action: 'organization.update' })).toBe(0);
+  });
+
+  it('refuses to change the RNC', async () => {
+    const res = await asOperator(token).patch(`/organizations/${String(org)}`, {
+      rnc: '101000999',
+    });
+
+    expect(res.status).toBe(400);
+    expect((await Organization.findById(org))!.rnc).toBe('101000001');
+  });
+
+  it('answers 404 for an unknown Organization', async () => {
+    const res = await asOperator(token).patch('/organizations/0123456789abcdef01234567', {
+      plan: 'pro',
+    });
+    expect(res.status).toBe(404);
+  });
+});
+
+describe('deleting an Organization', () => {
+  it('is only ever a deactivation: its data stays, its users lose access', async () => {
+    const org = await createOrganization('101000001');
+    const userId = await createUser('ana@example.com');
+    await addMembership(userId, org, await createRole(org, 'admin', ['billing.access']));
+    const userToken = await loginToDashboard(app, 'ana@example.com');
+    const token = await loginOperator();
+
+    expect((await asOperator(token).delete(`/organizations/${String(org)}`)).status).toBe(404);
+    expect(await Organization.exists({ _id: org, isActive: true })).not.toBeNull();
+
+    const res = await asOperator(token).patch(`/organizations/${String(org)}`, { isActive: false });
+
+    expect(platformOrganizationResponseSchema.parse(res.body).organization.isActive).toBe(false);
+    expect(await Organization.exists({ _id: org })).not.toBeNull();
+    expect(await OrganizationMembership.countDocuments({ organizationId: org })).toBe(1);
+    const me = meResponseSchema.parse(
+      (
+        await request(app)
+          .get('/api/me')
+          .set(browserHeaders)
+          .set('Cookie', sessionCookie(userToken))
+      ).body,
+    );
+    expect(me.activeOrganization).toBeNull();
+    expect(
+      (
+        await request(app)
+          .get('/api/permissions')
+          .set(browserHeaders)
+          .set('Cookie', sessionCookie(userToken))
+      ).status,
+    ).toBe(403);
+    expect(await Session.countDocuments({ userId })).toBe(1);
+  });
+});

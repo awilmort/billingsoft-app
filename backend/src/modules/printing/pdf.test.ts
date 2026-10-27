@@ -1,0 +1,81 @@
+import { describe, expect, it } from 'vitest';
+import { createTestP12 } from '../../../test/certificates';
+import { MIXED_RATES, SINGLE_LINE, unsignedInvoice } from '../../../test/ecfInvoices';
+import { pdfPages } from '../../../test/pdfText';
+import { signerFor } from '../../../test/xmlSignature';
+import { signXml } from '../dgii/xmlSignature';
+import type { EcfInvoiceLine } from '../ecf/ecfInvoice';
+import { generateEcfXml } from '../ecf/ecfXml';
+import { QR_LAYOUT, renderPdf } from './pdf';
+import { printedDocument } from './printedDocument';
+
+const sign = signerFor(createTestP12());
+const MM = 72 / 25.4;
+
+async function pdfOf(lines: EcfInvoiceLine[]) {
+  const { xml } = generateEcfXml({
+    ...unsignedInvoice('31', lines),
+    signedAt: new Date('2026-10-22T14:05:09Z'),
+  });
+  const printed = printedDocument(await signXml(xml, sign), {
+    environment: 'testecf',
+    summarized: false,
+  });
+  return { printed, pdf: await renderPdf(printed) };
+}
+
+describe('renderPdf', () => {
+  it('prints everything DGII asks of a one-page document', async () => {
+    const { printed, pdf } = await pdfOf(MIXED_RATES);
+
+    const pages = await pdfPages(pdf);
+
+    expect(pages).toHaveLength(1);
+    for (const shown of [
+      'Factura de Crédito Fiscal Electrónica',
+      'e-NCF: E310000000001',
+      'Fecha de vencimiento: 31-12-2027',
+      'BillingSoft, S.R.L. RNC: 131000001 Av. Winston Churchill 1099, Santo Domingo',
+      'Fecha de emisión: 22-10-2026',
+      'Razón social: Hotel Ejemplo, S.A. RNC: 101000002',
+      '1.00 Suscripción mensual BillingSoft 2,500.00 450.00 2,500.00',
+      '1.00 E Capacitación 200.005 200.01',
+      'Subtotal gravado 3,800.25 Subtotal exento 200.01 Total ITBIS 670.04 Total 4,670.30',
+      `Código de seguridad: ${printed.securityCode}`,
+      'Fecha de firma digital: 22-10-2026 10:05:09',
+    ]) {
+      expect(pages[0]).toContain(shown);
+    }
+  });
+
+  it('embeds its fonts, so it reads the same anywhere for the 10 years it is kept', async () => {
+    const { pdf } = await pdfOf(SINGLE_LINE);
+
+    expect(pdf.toString('latin1')).toContain('/FontFile2');
+  });
+
+  it('continues long documents on further pages, each with its QR code', async () => {
+    const lines = Array.from({ length: 60 }, (_, i) => ({
+      ...SINGLE_LINE[0]!,
+      name: `Línea ${i + 1}`,
+    }));
+    const { printed, pdf } = await pdfOf(lines);
+
+    const pages = await pdfPages(pdf);
+
+    expect(pages.length).toBeGreaterThan(1);
+    pages.forEach((page, index) => {
+      expect(page).toContain(`Código de seguridad: ${printed.securityCode}`);
+      expect(page).toContain(`Página ${index + 1} de ${pages.length}`);
+    });
+    expect(pages.at(-1)).toContain('Línea 60');
+    expect(pages.at(-1)).toContain('Total 177,000.00');
+    expect(pages[0]).not.toContain('Total 177,000.00');
+  });
+
+  it('places the QR code as DGII requires: at least 22 mm, 2 cm from the edges, 3 mm clear', () => {
+    expect(QR_LAYOUT.size).toBeGreaterThanOrEqual(22 * MM);
+    expect(QR_LAYOUT.edge).toBeGreaterThanOrEqual(20 * MM);
+    expect(QR_LAYOUT.clearance).toBeGreaterThanOrEqual(3 * MM);
+  });
+});

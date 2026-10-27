@@ -1,0 +1,1046 @@
+{
+  "common": {
+    "loading": "Loading…",
+    "unexpectedError": "Something went wrong. Please try again.",
+    "retry": "Try again",
+    "previous": "Previous",
+    "next": "Next",
+    "pageOf": "Page {page} of {pages}"
+  },
+  "titles": {
+    "login": "Sign in",
+    "forgotPassword": "Reset password",
+    "resetPassword": "New password",
+    "accountSetup": "Activate account",
+    "verifyEmail": "Verify email",
+    "selectOrganization": "Choose organization",
+    "home": "Home",
+    "roles": "Roles and permissions",
+    "organizations": "Organizations",
+    "newOrganization": "New organization",
+    "organization": "Organization",
+    "security": "Security",
+    "documents": "Documents",
+    "newDocument": "New document",
+    "newNote": "New note",
+    "document": "Document",
+    "customers": "Customers",
+    "newCustomer": "New customer",
+    "customer": "Customer",
+    "sequences": "Sequences",
+    "certificate": "Digital certificate",
+    "received": "Received documents",
+    "receivedDocument": "Received document",
+    "settings": "Settings",
+    "users": "Users",
+    "contingency": "Contingency",
+    "contingencies": "Contingencies",
+    "onboarding": "First steps",
+    "onboardingBoard": "Onboarding",
+    "integrations": "Integrations",
+    "monitoring": "Monitoring"
+  },
+  "notFound": {
+    "title": "Page not found",
+    "description": "The address you are looking for does not exist or has moved.",
+    "home": "Go to the home page"
+  },
+  "auth": {
+    "email": "Email",
+    "password": "Password",
+    "signIn": "Sign in",
+    "signingIn": "Signing in…",
+    "loginDescription": "Sign in with the email of your BillingSoft account.",
+    "forgotLink": "Forgot your password?",
+    "forgotTitle": "Forgot your password?",
+    "forgotDescription": "We will send you a link to choose a new one.",
+    "sendLink": "Send link",
+    "forgotSent": "If an account exists for that email, we sent it a link to reset the password. It expires in 10 minutes.",
+    "backToLogin": "Back to sign in",
+    "resetTitle": "Choose a new password",
+    "newPassword": "New password",
+    "passwordHint": "At least {min} characters.",
+    "savePassword": "Save password",
+    "resetDone": "Your password was changed. For your security, we signed out all your open sessions.",
+    "setupTitle": "Activate your account",
+    "setupDescription": "Choose the password you will use to sign in to BillingSoft.",
+    "setupDone": "Your account is ready. You can sign in now.",
+    "invalidLink": "This link is invalid or has expired.",
+    "verifyTitle": "Email verification",
+    "verifying": "Verifying your email…",
+    "verified": "Your email is verified.",
+    "goToApp": "Go to the app",
+    "totpCode": "Verification code",
+    "platformLoginDescription": "For the BillingSoft team only.",
+    "totpHint": "Your account has two-step verification on: enter the 6-digit code from your authenticator app."
+  },
+  "shell": {
+    "openMenu": "Open menu",
+    "closeMenu": "Close menu",
+    "navigation": "Main navigation",
+    "accountMenu": "Account menu",
+    "signOut": "Sign out",
+    "language": "Language",
+    "organization": "Organization",
+    "switchOrganization": "Switch organization",
+    "surface": {
+      "tenant": "App",
+      "platform": "Administration"
+    }
+  },
+  "languages": {
+    "es": "Español",
+    "en": "English"
+  },
+  "status": {
+    "checking": "Checking system status…",
+    "api": "API",
+    "database": "Database",
+    "dgiiEnvironment": "DGII environment",
+    "online": "Online",
+    "offline": "Offline"
+  },
+  "tenant": {
+    "nav": {
+      "home": "Home",
+      "roles": "Roles and permissions",
+      "security": "Security",
+      "documents": "Documents",
+      "customers": "Customers",
+      "sequences": "Sequences",
+      "certificate": "Certificate",
+      "received": "Received",
+      "settings": "Settings",
+      "users": "Users",
+      "contingency": "Contingency",
+      "integrations": "Integrations"
+    },
+    "home": {
+      "greeting": "Hello, {name}",
+      "description": "You are working in {organization}.",
+      "account": "Your account",
+      "role": "Your role",
+      "owner": "Organization owner",
+      "noRole": "No role assigned",
+      "status": "System status",
+      "unverifiedEmail": "Your email is not verified yet.",
+      "sendVerification": "Send verification link",
+      "verificationSent": "We sent you a verification link. It expires in 24 hours."
+    },
+    "summary": {
+      "attention": "Needs attention",
+      "awaitingDgii": "{count, plural, =0 {No document is waiting for DGII} one {1 document is waiting for DGII} other {# documents are waiting for DGII}}",
+      "rejected": "{count, plural, =0 {None rejected} one {1 rejected} other {# rejected}}",
+      "nothingToAttend": "All caught up: nothing pending or rejected.",
+      "recent": "Recent documents",
+      "noDocuments": "There are no documents yet.",
+      "sequences": "Sequences",
+      "noSequences": "No sequences recorded yet.",
+      "expires": "Expires {date}",
+      "health": {
+        "ok": "Enough",
+        "low": "Running low",
+        "none": "None left"
+      },
+      "certificate": "Digital certificate",
+      "certificateStates": {
+        "valid": "Valid",
+        "expiring": "Expiring soon",
+        "expired": "Expired",
+        "not_yet_valid": "Not yet valid",
+        "none": "No certificate"
+      },
+      "validUntil": "Valid until {date}",
+      "approvals": "Received documents",
+      "awaitingDecision": "{count, plural, =0 {None awaits your decision} one {1 awaits your decision} other {# await your decision}}",
+      "dgii": "DGII",
+      "environment": "Environment: {environment}",
+      "contingency": "Contingency"
+    },
+    "settings": {
+      "title": "Settings",
+      "description": "The organization's details that DGII requires or prints on every document, and its defaults.",
+      "rnc": "RNC",
+      "rncHint": "The RNC identifies the taxpayer and never changes.",
+      "razonSocial": "Legal name",
+      "tradeName": "Trade name",
+      "address": "Address",
+      "addressHint": "DGII requires it on every document.",
+      "email": "Company e-mail",
+      "optionalHint": "Optional.",
+      "defaultTax": "Default tax of a new line",
+      "save": "Save",
+      "saving": "Saving…",
+      "saved": "Settings saved."
+    },
+    "users": {
+      "title": "Users",
+      "description": "Who can act for the organization, and with which role.",
+      "name": "Name",
+      "email": "E-mail",
+      "role": "Role",
+      "status": "Status",
+      "owner": "Owner",
+      "roleOf": "{name}'s role",
+      "inviteTitle": "Invite a user",
+      "chooseRole": "Choose a role",
+      "invite": "Invite",
+      "inviting": "Inviting…",
+      "invitedNew": "Invitation sent to {email}: they will receive a link to choose their password.",
+      "invitedExisting": "{email} already has an account and now has access to the organization.",
+      "active": "Active",
+      "pending": "Awaiting activation",
+      "inactive": "Inactive",
+      "deactivate": "Deactivate",
+      "reactivate": "Reactivate"
+    },
+    "picker": {
+      "title": "Choose an organization",
+      "description": "Your account has access to several organizations. You can switch at any time from the top bar.",
+      "rnc": "RNC {rnc}"
+    },
+    "noAccess": {
+      "title": "No organizations",
+      "description": "Your account does not have access to any organization yet. Ask an administrator to grant it."
+    },
+    "roles": {
+      "title": "Roles and permissions",
+      "description": "The permissions that exist in BillingSoft, and which ones your role grants you in this organization.",
+      "granted": "Granted",
+      "notGranted": "Not granted"
+    },
+    "forbidden": {
+      "title": "Restricted",
+      "description": "Your role in this organization does not allow you to see this page."
+    },
+    "roleNames": {
+      "admin": "Administrator",
+      "staff": "Staff (read-only)"
+    },
+    "documents": {
+      "title": "Documents",
+      "description": "The electronic fiscal documents the organization has issued.",
+      "new": "New document",
+      "empty": "No documents yet.",
+      "encf": "e-NCF",
+      "type": "Type",
+      "issuedOn": "Date",
+      "customer": "Customer",
+      "total": "Total",
+      "status": "Status",
+      "export": "Export CSV",
+      "filters": "Filter documents",
+      "allTypes": "All types",
+      "allStatuses": "All statuses",
+      "allCustomers": "All customers",
+      "from": "Issued from",
+      "to": "Issued until",
+      "search": "Search by e-NCF",
+      "searchAction": "Search",
+      "clearFilters": "Clear filters",
+      "noMatches": "No document matches the filters.",
+      "modifies": "Modifies {encf}"
+    },
+    "document": {
+      "backToList": "Back to documents",
+      "customer": "Customer",
+      "issuedOn": "Issue date",
+      "total": "Total",
+      "securityCode": "Security code",
+      "creditable": "Left for credit notes",
+      "printed": "View printed representation (PDF)",
+      "xml": "Download XML",
+      "creditNote": "Issue a credit note",
+      "debitNote": "Issue a debit note",
+      "unsent": "This document is signed but has not been sent to DGII yet.",
+      "inProcess": "DGII is validating it. This page updates by itself.",
+      "send": "Send to DGII",
+      "sending": "Sending…",
+      "submissions": "Submissions to DGII",
+      "submittedAt": "Sent on {date}",
+      "trackId": "TrackId: {trackId}",
+      "routes": {
+        "ecf": "e-CF reception",
+        "rfce": "Consumer invoice summary"
+      },
+      "buyerApprovalTitle": "Buyer's commercial approval",
+      "buyerApproved": "The buyer approved this document.",
+      "buyerRejected": "The buyer rejected this document. To cancel it, issue a credit note.",
+      "buyerReason": "Reason: {reason}",
+      "buyerDecidedAt": "Decided on {date}",
+      "modifies": "Modifies document <link>{encf}</link>",
+      "notes": "Notes on this document"
+    },
+    "received": {
+      "title": "Received documents",
+      "description": "The documents other issuers sent the organization as buyer, and their commercial approval.",
+      "empty": "No documents have been received yet.",
+      "noMatches": "No document matches the search.",
+      "filter": "Status",
+      "filters": {
+        "all": "All",
+        "undecided": "Awaiting decision",
+        "approved": "Approved",
+        "rejected": "Rejected"
+      },
+      "search": "Search by issuer, RNC or e-NCF",
+      "searchAction": "Search",
+      "encf": "e-NCF",
+      "type": "Type",
+      "issuer": "Issuer",
+      "issuedOn": "Issued",
+      "total": "Total",
+      "decision": "Approval",
+      "decisions": {
+        "undecided": "Awaiting decision",
+        "approved": "Approved",
+        "rejected": "Rejected"
+      },
+      "backToList": "Back to received",
+      "receivedAt": "Received",
+      "itbis": "ITBIS",
+      "referencedNcf": "Modified NCF",
+      "securityCode": "Security code",
+      "printed": "View printed representation (PDF)",
+      "xml": "Download XML",
+      "acknowledgment": "Download acknowledgment of receipt (ARECF)",
+      "decideTitle": "Commercial approval",
+      "decideHint": "Tell the issuer and DGII whether the organization agrees with this transaction. The decision is signed with the organization's certificate and cannot be changed.",
+      "approve": "Approve",
+      "reject": "Reject",
+      "reason": "Reason for rejection",
+      "reasonHint": "The issuer receives this text. Up to 250 characters.",
+      "submitApprove": "Approve document",
+      "submitReject": "Reject document",
+      "deciding": "Sending…",
+      "decidedApproved": "Approved",
+      "decidedRejected": "Rejected",
+      "decidedBy": "{date}, by {name}",
+      "rejectedReason": "Reason: {reason}",
+      "deliveriesTitle": "Where the decision was sent",
+      "targets": {
+        "dgii": "DGII",
+        "issuer": "Issuer"
+      },
+      "statuses": {
+        "pending": "Pending",
+        "delivered": "Delivered",
+        "refused": "Not accepted",
+        "failed": "Failed"
+      },
+      "attempts": "{count, plural, one {# attempt} other {# attempts}}",
+      "lastAttemptAt": "Last attempt: {date}",
+      "nextAttemptAt": "Next attempt: {date}",
+      "deliveredAt": "Delivered on {date}",
+      "retry": "Retry"
+    },
+    "invoiceForm": {
+      "title": "New document",
+      "description": "Issued with today's date, signed with the organization's certificate and sent to DGII.",
+      "type": "Document type",
+      "customer": "Customer",
+      "chooseCustomer": "Choose a customer",
+      "noCustomer": "No customer",
+      "identifications": {
+        "rnc": "an RNC or cédula",
+        "foreignId": "a foreign ID",
+        "either": "an RNC, cédula or foreign ID"
+      },
+      "customerHints": {
+        "optional": "Optional. If given, it must have {ids}.",
+        "required": "The customer must have {ids}.",
+        "from": "From DOP {amount}, the customer must have {ids}."
+      },
+      "issue": "Issue and send to DGII",
+      "issuing": "Issuing…"
+    },
+    "documentForm": {
+      "incomeType": "Income type",
+      "payment": "Payment",
+      "dueOn": "Payment due date",
+      "lines": "Products and services",
+      "line": "Line {number}",
+      "name": "Description",
+      "kind": "Good or service",
+      "quantity": "Quantity",
+      "unitPrice": "Unit price (before ITBIS)",
+      "tax": "Tax",
+      "addLine": "Add line",
+      "removeLine": "Remove line {number}",
+      "itbisWithheld": "ITBIS withheld",
+      "isrWithheld": "Income tax withheld",
+      "optional": "Optional."
+    },
+    "noteForm": {
+      "backToDocument": "Back to the document",
+      "title": "{type} on {encf}",
+      "description": "Issued with today's date to the document's buyer, signed with the organization's certificate and sent to DGII.",
+      "unmodifiable": "This document admits no notes: it has not been sent to DGII yet, DGII rejected it, or its e-NCF was cancelled.",
+      "fullyCredited": "This document has already been credited in full.",
+      "buyer": "Buyer",
+      "noBuyer": "No buyer",
+      "originalTotal": "Document total",
+      "creditable": "Left to credit",
+      "modification": "Reason",
+      "modifications": {
+        "void": "Voids the document",
+        "correctsText": "Corrects the document’s text",
+        "correctsAmounts": "Corrects the document’s amounts"
+      },
+      "reason": "Explanation",
+      "reasonHint": "Optional. Up to 90 characters.",
+      "issue": "Issue and send to DGII",
+      "issuing": "Issuing…"
+    },
+    "customerPicker": {
+      "search": "Search customers",
+      "inactive": "inactive",
+      "narrow": "Showing {shown} of {total}: type to search.",
+      "none": "There are no customers yet.",
+      "noMatches": "No customer matches.",
+      "newCustomer": "Add a customer"
+    },
+    "customers": {
+      "title": "Customers",
+      "description": "Who the organization invoices.",
+      "new": "New customer",
+      "empty": "No customers yet.",
+      "name": "Name or company name",
+      "rnc": "RNC or cédula",
+      "email": "Email",
+      "address": "Address",
+      "rncHint": "Required for tax credit invoices.",
+      "optionalHint": "Optional.",
+      "createTitle": "New customer",
+      "editTitle": "Customer details",
+      "save": "Save",
+      "saving": "Saving…",
+      "saved": "Customer saved.",
+      "backToList": "Back to customers",
+      "statusFilter": "Show",
+      "statuses": {
+        "active": "Active",
+        "inactive": "Inactive",
+        "all": "All"
+      },
+      "search": "Search by name, RNC, ID or e-mail",
+      "searchAction": "Search",
+      "noMatches": "No customer matches the search.",
+      "identification": "Identification",
+      "idKinds": {
+        "rnc": "RNC or cédula",
+        "foreignId": "Foreign ID",
+        "none": "No identification"
+      },
+      "foreignId": "Foreign ID",
+      "foreignIdHint": "A passport or another country’s tax ID, up to 20 characters.",
+      "inactive": "Inactive",
+      "statusTitle": "Customer status",
+      "deactivateDescription": "An inactive customer is kept, with its documents, but no new document is issued to it.",
+      "reactivateDescription": "This customer is inactive: no new document is issued to it until it is reactivated.",
+      "deactivate": "Deactivate customer",
+      "reactivate": "Reactivate customer"
+    },
+    "sequences": {
+      "title": "Sequences",
+      "description": "The e-NCF ranges DGII authorized the organization. Every document takes its number from here.",
+      "empty": "No ranges recorded yet: nothing can be issued without them.",
+      "type": "Type",
+      "range": "Range",
+      "next": "Next",
+      "remaining": "Left",
+      "expiresOn": "Expires",
+      "noExpiry": "Does not expire",
+      "usable": "In use",
+      "notUsable": "Used up or expired",
+      "recordTitle": "Record an authorized range",
+      "rangeStart": "From",
+      "rangeEnd": "To",
+      "expiresHint": "Leave it empty for consumer invoices (32) and credit notes (34): they do not expire.",
+      "record": "Record range",
+      "recording": "Recording…",
+      "recorded": "Range recorded."
+    },
+    "certificate": {
+      "title": "Digital certificate",
+      "description": "The certificate the organization's documents are signed with for DGII.",
+      "activeTitle": "Active certificate",
+      "none": "The organization has no certificate. Upload it to sign documents and send them to DGII.",
+      "states": {
+        "valid": "Valid",
+        "expiring": "Expiring soon",
+        "expired": "Expired",
+        "not_yet_valid": "Not yet valid"
+      },
+      "expiringNotice": "It expires on {date}. Upload the renewed certificate before then: without a valid certificate no document can be signed.",
+      "expiredNotice": "It expired on {date}. No document can be signed until a valid certificate is uploaded.",
+      "notYetValidNotice": "It becomes valid on {date}; until then no document can be signed.",
+      "holder": "Holder",
+      "issuer": "Issued by",
+      "fingerprint": "Fingerprint",
+      "validFrom": "Valid from",
+      "validTo": "Valid until",
+      "uploaded": "Uploaded",
+      "uploadedOn": "{date}, by {name}",
+      "uploadTitle": "Upload certificate",
+      "replaceTitle": "Replace certificate",
+      "uploadHint": "The .p12 or .pfx file your certification authority gave you, and its password. The password is not kept; the private key is stored encrypted and used only to sign.",
+      "file": "Certificate file (.p12 or .pfx)",
+      "password": "Certificate password",
+      "replaceWarning": "Replacing it deletes the current certificate's private key: from then on only the new one can sign.",
+      "confirmReplace": "I understand the current certificate will no longer be able to sign.",
+      "upload": "Upload certificate",
+      "replace": "Replace certificate",
+      "uploading": "Uploading…",
+      "uploadDone": "Certificate uploaded.",
+      "fileUnreadable": "The selected file could not be read.",
+      "supersededTitle": "Previous certificates",
+      "supersededOn": "Replaced",
+      "logTitle": "Signing log",
+      "logDescription": "Every request to sign with the organization's private key: when, for what, who or what asked, and how it ended.",
+      "logEmpty": "No signature has been requested yet.",
+      "at": "Date",
+      "documentRef": "Document",
+      "actor": "Requested by",
+      "outcome": "Outcome",
+      "semilla": "DGII authentication",
+      "outcomes": {
+        "signed": "Signed",
+        "no_active_certificate": "No certificate",
+        "certificate_not_yet_valid": "Certificate not yet valid",
+        "certificate_expired": "Certificate expired",
+        "failed": "Failed"
+      },
+      "actors": {
+        "apiClient": "Integration {name}",
+        "system": "System ({name})"
+      }
+    },
+    "certificateNotice": {
+      "missing": "The organization has no digital certificate: no document can be signed.",
+      "expiring": "The digital certificate expires on {date}.",
+      "expired": "The digital certificate expired on {date}: no document can be signed.",
+      "not_yet_valid": "The digital certificate becomes valid on {date}: until then no document can be signed.",
+      "action": "Go to Certificate"
+    }
+  },
+  "permissions": {
+    "billing": {
+      "access": "Full access",
+      "invoices": {
+        "view": "View documents",
+        "manage": "Issue and edit documents",
+        "void": "Void documents"
+      },
+      "customers": {
+        "manage": "Manage customers"
+      },
+      "received": {
+        "view": "View received documents",
+        "decide": "Approve or reject received documents"
+      },
+      "certificates": {
+        "manage": "Manage the digital certificate"
+      },
+      "reports": {
+        "view": "View reports"
+      },
+      "users": "Manage users",
+      "roles": "Manage roles",
+      "sequences": {
+        "manage": "Record sequences (e-NCF ranges)"
+      },
+      "settings": {
+        "manage": "Edit the organization's details and defaults"
+      },
+      "contingency": {
+        "manage": "Declare, end and regularize a notified contingency"
+      },
+      "api": {
+        "manage": "Manage API keys and the webhook"
+      }
+    }
+  },
+  "platform": {
+    "nav": {
+      "organizations": "Organizations",
+      "security": "Security",
+      "contingencies": "Contingencies",
+      "onboarding": "Onboarding",
+      "monitoring": "Monitoring"
+    },
+    "organizations": {
+      "title": "Organizations",
+      "description": "BillingSoft's customers and their status.",
+      "new": "New organization",
+      "empty": "There are no organizations yet.",
+      "razonSocial": "Legal name",
+      "rnc": "RNC",
+      "plan": "Plan",
+      "ambiente": "DGII environment",
+      "onboarding": "Onboarding",
+      "status": "Status",
+      "active": "Active",
+      "inactive": "Inactive",
+      "onboardingStatus": {
+        "pending": "Pending",
+        "complete": "Complete"
+      },
+      "address": "Address"
+    },
+    "form": {
+      "createTitle": "New organization",
+      "createDescription": "Creates the organization, its initial roles and its administrator. If the email has no account, it is sent a link to choose a password.",
+      "adminSection": "Initial administrator",
+      "adminName": "Name",
+      "adminEmail": "Email",
+      "create": "Create organization",
+      "creating": "Creating…",
+      "createdInvited": "{name} was created. We sent {email} a link to choose a password.",
+      "createdExisting": "{name} was created. {email} already had an account and now has access.",
+      "editTitle": "Organization details",
+      "rncFixed": "The RNC identifies the taxpayer and cannot be changed.",
+      "saved": "Changes saved.",
+      "statusTitle": "Status",
+      "deactivate": "Deactivate organization",
+      "reactivate": "Reactivate organization",
+      "deactivateHint": "Deactivating deletes nothing: its users lose access and all of its data is kept.",
+      "deactivated": "This organization is deactivated.",
+      "backToList": "Back to organizations",
+      "save": "Save changes",
+      "saving": "Saving…",
+      "addressHint": "As it will appear on its documents: DGII requires it."
+    },
+    "ambientes": {
+      "testecf": "Testing (testecf)",
+      "certecf": "Certification (certecf)",
+      "ecf": "Production (ecf)"
+    },
+    "contingencies": {
+      "title": "Open contingencies",
+      "description": "Every organization's contingencies that are not closed, the most urgent first.",
+      "empty": "There are no open contingencies."
+    },
+    "onboarding": {
+      "title": "Onboarding",
+      "description": "Every active organization’s steps, the furthest behind first.",
+      "empty": "There are no active organizations.",
+      "organization": "Organization",
+      "status": "Status",
+      "done": "Done",
+      "missing": "Missing",
+      "complete": "Complete",
+      "missingSteps": "Missing: {steps}"
+    },
+    "monitoring": {
+      "title": "Monitoring",
+      "description": "The platform's state: open alerts, the services checked every minute, the month's committed availability and the API's traffic. Alerts are also e-mailed to operations.",
+      "alertsTitle": "Open alerts",
+      "noAlerts": "There are no open alerts.",
+      "openedOn": "Since {date}",
+      "severities": {
+        "critical": "Critical",
+        "warning": "Warning"
+      },
+      "resolvedTitle": "Resolved in the last 7 days",
+      "noResolved": "None.",
+      "resolvedOn": "Resolved on {date}",
+      "servicesTitle": "Services",
+      "noServices": "No checks yet.",
+      "targets": {
+        "api": "API (browser → API → MongoDB)",
+        "dashboard": "Customer dashboard",
+        "admin": "Admin console",
+        "marketing": "Public site",
+        "dgii": "DGII (authentication)"
+      },
+      "up": "Up",
+      "down": "Down",
+      "latency": "{ms} ms",
+      "failingFor": "{count, plural, one {failing for 1 check} other {failing for the last # checks}}",
+      "slaTitle": "Availability in {month}",
+      "slaTarget": "Commitment",
+      "slaDowntime": "Downtime so far",
+      "slaMeasured": "Measured",
+      "slaMinutes": "{used} of {allowed} min allowed",
+      "slaNone": "No data",
+      "trafficTitle": "API traffic (last {minutes} min)",
+      "requests": "Requests",
+      "serverErrors": "Server errors",
+      "errorRate": "Error rate",
+      "p95": "p95 latency",
+      "none": "—"
+    }
+  },
+  "marketing": {
+    "skipToContent": "Skip to content",
+    "nav": {
+      "product": "Product",
+      "pricing": "Pricing",
+      "about": "About",
+      "contact": "Contact",
+      "signIn": "Sign in",
+      "requestDemo": "Request a demo",
+      "menu": "Menu",
+      "otherLanguage": "Español",
+      "otherLanguageLabel": "Leer esta página en español"
+    },
+    "footer": {
+      "tagline": "e-CF electronic invoicing for the Dominican Republic.",
+      "product": "Product",
+      "company": "Company",
+      "legal": "Legal",
+      "terms": "Terms of service",
+      "privacy": "Privacy policy",
+      "rights": "© {year} BillingSoft. All rights reserved."
+    },
+    "meta": {
+      "home": {
+        "title": "BillingSoft · e-CF electronic invoicing for the Dominican Republic",
+        "description": "Generate, sign and submit your electronic tax documents (e-CF) to the DGII from an app, or by integrating your own system through an API."
+      },
+      "product": {
+        "title": "Product",
+        "description": "Every e-CF type, digital signing with encrypted certificate custody, DGII submission with status tracking, and an API to connect your ERP, POS or PMS."
+      },
+      "pricing": {
+        "title": "Pricing",
+        "description": "Plans based on your document volume and how you issue: from the app, or by integrating your system through the API."
+      },
+      "about": {
+        "title": "About",
+        "description": "BillingSoft was born in the Dominican Republic to make issuing electronic tax documents simple, secure and reliable."
+      },
+      "contact": {
+        "title": "Contact",
+        "description": "Request a demo or a proposal of BillingSoft for your company."
+      },
+      "terms": {
+        "title": "Terms of service",
+        "description": "The terms under which BillingSoft provides its electronic invoicing service."
+      },
+      "privacy": {
+        "title": "Privacy policy",
+        "description": "How BillingSoft processes personal data under Law 172-13."
+      }
+    },
+    "home": {
+      "eyebrow": "Electronic tax documents",
+      "title": "Electronic invoicing for the Dominican Republic",
+      "lead": "BillingSoft generates, signs and submits your e-CF to the DGII, and tells you the outcome of each one. Issue from our app or from your own system.",
+      "primaryCta": "Request a demo",
+      "secondaryCta": "Explore the product",
+      "featuresTitle": "What BillingSoft does for you",
+      "features": {
+        "types": {
+          "title": "Every e-CF",
+          "description": "Tax-credit and consumer invoices, credit and debit notes, and the other types your business needs."
+        },
+        "signature": {
+          "title": "Secure digital signing",
+          "description": "Your certificate is kept encrypted and every signature is logged: who, which document and when."
+        },
+        "api": {
+          "title": "API for integrators",
+          "description": "Connect your ERP, POS or PMS and issue documents without dealing with the DGII directly."
+        }
+      },
+      "stepsTitle": "How it works",
+      "steps": {
+        "setup": {
+          "title": "Set up your organization",
+          "description": "Upload your digital certificate and your authorized sequences. We guide you through every step."
+        },
+        "issue": {
+          "title": "Issue your documents",
+          "description": "From the app or through the API: BillingSoft builds the XML the DGII requires and signs it."
+        },
+        "track": {
+          "title": "Follow every outcome",
+          "description": "BillingSoft submits to the DGII, checks the status and tells you whether it was accepted or rejected."
+        }
+      },
+      "ctaTitle": "Ready to start?",
+      "ctaDescription": "Tell us about your company and we will show you BillingSoft working with your own cases."
+    },
+    "product": {
+      "title": "Everything you need to issue e-CF",
+      "lead": "One platform to issue, sign, submit and keep your electronic tax documents.",
+      "sections": {
+        "documents": {
+          "title": "Every document type",
+          "description": "Tax-credit invoices (31), consumer invoices (32), debit (33) and credit (34) notes, and the purchase, minor-expense, special-regime, government, export and foreign-payment documents. Every XML is validated against the DGII's official schemas before it is signed."
+        },
+        "signature": {
+          "title": "Signing and certificate custody",
+          "description": "Your digital certificate is stored encrypted and only used inside an isolated signing service. Every signature is recorded in an audit log you can review."
+        },
+        "transmission": {
+          "title": "Submission and tracking",
+          "description": "BillingSoft sends each document to the DGII, checks its status and tells you the outcome: accepted, conditionally accepted or rejected, with the reason."
+        },
+        "integration": {
+          "title": "An API for your system",
+          "description": "Your ERP, POS or PMS creates documents through a REST API and receives status changes through signed webhooks. Retries never issue a document twice."
+        },
+        "organizations": {
+          "title": "Several organizations, one sign-in",
+          "description": "If you manage more than one RNC — as an accounting firm, for example — you switch between organizations without signing out, with a different role in each one."
+        },
+        "security": {
+          "title": "Secure by design",
+          "description": "Each organization's data is isolated, access is controlled by roles and permissions, and sessions can be revoked instantly."
+        }
+      }
+    },
+    "pricing": {
+      "title": "Pricing that fits your volume",
+      "lead": "The price depends on how many documents you issue per month and whether you issue them from the app or by integrating your system through the API. Write to us and we will send you a proposal.",
+      "plans": {
+        "app": {
+          "name": "App",
+          "description": "For businesses that issue their documents from BillingSoft."
+        },
+        "api": {
+          "name": "API",
+          "description": "For companies that integrate their ERP, POS or PMS."
+        },
+        "firms": {
+          "name": "Firms and groups",
+          "description": "For those who manage several RNCs."
+        }
+      },
+      "quote": "Priced by volume",
+      "requestQuote": "Request a proposal",
+      "includedTitle": "Included in every plan",
+      "included": {
+        "support": "Support in Spanish",
+        "updates": "Updates whenever the DGII changes its specifications",
+        "security": "Encrypted certificate custody and a log of every signature"
+      },
+      "features": {
+        "issue": "Issuing of every e-CF type",
+        "users": "Users with roles and permissions",
+        "storage": "Retention of your documents",
+        "everythingInApp": "Everything in App",
+        "api": "REST API and signed webhooks",
+        "keys": "API keys per system, with rotation",
+        "everythingInApi": "Everything in API",
+        "organizations": "Several organizations under one sign-in",
+        "onboarding": "Guided onboarding for each RNC"
+      }
+    },
+    "about": {
+      "title": "Electronic invoicing made in the Dominican Republic",
+      "lead": "BillingSoft exists so that complying with electronic invoicing is a simple, secure task, not a technology project.",
+      "sections": {
+        "mission": {
+          "title": "Our mission",
+          "description": "That any Dominican taxpayer — from a shop to a hotel group — issues its electronic tax documents with confidence, from day one."
+        },
+        "approach": {
+          "title": "How we work",
+          "description": "We build on the specifications the DGII publishes and validate against its own schemas and test environments. When something is unclear, we confirm it before assuming it."
+        },
+        "security": {
+          "title": "Security first",
+          "description": "We keep digital certificates and tax documents with the care that requires: encryption, isolation between customers, an audit log and least-privilege access."
+        }
+      }
+    },
+    "contact": {
+      "title": "Let's talk",
+      "lead": "Tell us about your company and how you issue documents today. We will reply with a demo or a proposal.",
+      "name": "Name",
+      "email": "Email",
+      "company": "Company (optional)",
+      "phone": "Phone (optional)",
+      "message": "How can we help?",
+      "submit": "Send",
+      "sending": "Sending…",
+      "sent": "Thank you! We received your message and will reply soon.",
+      "privacyNote": "We will only use this information to reply to you. See our privacy policy."
+    },
+    "legal": {
+      "updated": "Last updated: {date}"
+    },
+    "notFound": {
+      "title": "Page not found",
+      "description": "The page you are looking for does not exist or has moved.",
+      "home": "Go to the home page"
+    }
+  },
+  "security": {
+    "title": "Security",
+    "description": "How your account is protected when you sign in.",
+    "twoStepTitle": "Two-step verification",
+    "on": "On",
+    "off": "Off",
+    "offDescription": "Optional: besides your password, signing in will ask for a code from an authenticator app (such as Google Authenticator, Microsoft Authenticator or 1Password).",
+    "onDescription": "Signing in asks for your password and the code from your authenticator app.",
+    "enable": "Turn on",
+    "scan": "1. Scan this code with your authenticator app.",
+    "qrAlt": "QR code for your authenticator app",
+    "manualKey": "Can't scan it? Enter this key:",
+    "codeLabel": "2. The 6-digit code the app shows",
+    "confirm": "Confirm and turn on",
+    "cancel": "Cancel",
+    "enabledDone": "Two-step verification is on. We signed out your other open sessions.",
+    "currentPassword": "Current password",
+    "disable": "Turn off",
+    "disabledDone": "Two-step verification is off."
+  },
+  "ecf": {
+    "types": {
+      "31": "Tax credit invoice",
+      "32": "Consumer invoice",
+      "33": "Debit note",
+      "34": "Credit note",
+      "41": "Purchases",
+      "43": "Minor expenses",
+      "44": "Special regimes",
+      "45": "Government",
+      "46": "Exports",
+      "47": "Payments abroad"
+    },
+    "statuses": {
+      "signed": "Signed, not sent",
+      "in_process": "In process",
+      "accepted": "Accepted",
+      "conditionally_accepted": "Conditionally accepted",
+      "rejected": "Rejected",
+      "unresolved": "No answer from DGII",
+      "annulled": "Cancelled"
+    },
+    "taxes": {
+      "itbis18": "ITBIS 18%",
+      "itbis16": "ITBIS 16%",
+      "itbis0": "ITBIS 0%",
+      "exempt": "Exempt"
+    },
+    "kinds": {
+      "good": "Good",
+      "service": "Service"
+    },
+    "incomeTypes": {
+      "01": "Operating income",
+      "02": "Financial income",
+      "03": "Extraordinary income",
+      "04": "Lease income",
+      "05": "Sale of depreciable assets",
+      "06": "Other income"
+    },
+    "payments": {
+      "cash": "Cash",
+      "credit": "Credit",
+      "free": "Free of charge"
+    }
+  },
+  "contingency": {
+    "title": "Contingency",
+    "description": "What to do when documents cannot be sent to DGII, and the deadlines running.",
+    "empty": "There have been no contingencies.",
+    "declareTitle": "Declare a notified contingency",
+    "declareHelp": "If you cannot generate e-CFs at all, notify DGII and issue authorized non-electronic documents for at most 15 calendar days; you then have 30 days to regularize them. Only a notified contingency counts: record the notification here. When the problem is only the connection to DGII, BillingSoft keeps signing and sends the documents as soon as it can, with nothing for you to do.",
+    "startedOn": "First day",
+    "dgiiReference": "Reference of the notification to DGII",
+    "reason": "Reason",
+    "declare": "Declare contingency",
+    "kinds": {
+      "offline_signing": "Signing without a connection to DGII",
+      "notified": "Notified contingency (non-electronic documents)"
+    },
+    "statuses": {
+      "active": "Ongoing",
+      "ended": "Ended",
+      "closed": "Closed"
+    },
+    "since": "Since {date}",
+    "until": "until {date}",
+    "reasonOf": "Reason: {reason}",
+    "referenceOf": "DGII reference: {reference}",
+    "pending": "{count, plural, =0 {No document waiting to be sent} one {1 document waiting to be sent} other {# documents waiting to be sent}}",
+    "deadlines": {
+      "end": "Must end by {date}",
+      "regularize": "Must be regularized by {date}",
+      "transmit": "Documents must be sent to DGII by {date}"
+    },
+    "overdue": "Overdue",
+    "end": "End contingency",
+    "regularize": "Mark as regularized",
+    "documentNote": "Issued in contingency: it is sent to DGII when the connection returns, and its print says so."
+  },
+  "onboarding": {
+    "title": "First steps",
+    "description": "What is left before issuing electronic tax documents.",
+    "complete": "The organization has completed its onboarding.",
+    "done": "Done",
+    "pending": "Pending",
+    "banner": "{count, plural, one {1 step left} other {# steps left}} to complete the organization’s onboarding.",
+    "continue": "Continue",
+    "receptionUrl": "Reception URL",
+    "approvalUrl": "Commercial approval URL",
+    "steps": {
+      "profile": {
+        "title": "Company details",
+        "todo": "Enter the company’s address, which DGII requires on every document.",
+        "action": "Go to Settings"
+      },
+      "certificate": {
+        "title": "Digital certificate",
+        "todo": "Upload the digital certificate (.p12 or .pfx) that signs the documents.",
+        "action": "Go to Certificate"
+      },
+      "sequences": {
+        "title": "Sequences",
+        "todo": "Record the e-NCF ranges DGII authorized for the company.",
+        "action": "Go to Sequences"
+      },
+      "directory": {
+        "title": "DGII directory",
+        "todo": "Register these addresses with DGII, where other issuers will send you documents and approvals. This shows as done once DGII lists the company in its directory."
+      },
+      "first_document": {
+        "title": "First document",
+        "todo": "Issue a document and wait for DGII to accept it.",
+        "action": "Issue a document"
+      }
+    }
+  },
+  "integrations": {
+    "title": "Integrations",
+    "description": "Connect another system to BillingSoft: API keys to issue and look up documents, and a webhook to hear what DGII decides.",
+    "docs": "API documentation",
+    "shownOnce": "Copy it now: it is not shown again.",
+    "keys": {
+      "title": "API keys",
+      "help": "Each key acts for the whole organization. To change a key without a gap, create the new one, set your system up with it, then revoke the old one.",
+      "name": "Key name",
+      "nameHint": "Which system it is for, e.g. “Pilloto, production”.",
+      "create": "Create key",
+      "created": "Your API key",
+      "empty": "There are no keys yet.",
+      "lastUsed": "Last used: {date}",
+      "neverUsed": "Never used",
+      "revoked": "Revoked",
+      "revoke": "Revoke"
+    },
+    "webhook": {
+      "title": "Webhook",
+      "help": "BillingSoft sends this URL, signed, the events: document accepted, rejected or conditionally accepted, document received, contingency and sequence running low. It retries for about 8 hours if your system does not answer.",
+      "current": "Current URL:",
+      "url": "Webhook URL",
+      "urlHint": "Must be https and a public address.",
+      "save": "Save URL",
+      "rotate": "Change the signing secret",
+      "secret": "Signing secret",
+      "deliveries": "Latest deliveries",
+      "statuses": {
+        "pending": "Pending",
+        "delivered": "Delivered",
+        "failed": "Failed"
+      },
+      "attempts": "{count, plural, one {1 attempt} other {# attempts}}"
+    }
+  }
+}

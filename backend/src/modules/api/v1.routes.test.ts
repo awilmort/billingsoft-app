@@ -1,0 +1,221 @@
+import {
+  apiConfigTestResponseSchema,
+  apiDocumentDetailResponseSchema,
+  apiDocumentResponseSchema,
+  apiErrorBodySchema,
+  apiKeyListResponseSchema,
+  createdApiKeyResponseSchema,
+} from '@billingsoft/shared';
+import type { Express } from 'express';
+import request from 'supertest';
+import type { Types } from 'mongoose';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { billingOrganization, billingTestApp, type BillingTestApp } from '../../../test/billing';
+import type { DashboardUser } from '../../../test/dashboard';
+import { useTestDatabase } from '../../../test/database';
+import { dgiiXsdErrors } from '../../../test/dgiiXsd';
+import { runWithTenant } from '../../tenancy/tenantContext';
+import { AuditEvent } from '../audit/auditEvent.model';
+import { ApiClient } from '../apiClients/apiClient.model';
+import { EcfDocument } from '../documents/ecfDocument.model';
+import { EXAMPLES } from './operations';
+
+useTestDatabase();
+
+let context: BillingTestApp;
+let app: Express;
+let organizationId: Types.ObjectId;
+let admin: DashboardUser;
+let key: string;
+
+/** Issues a key through the dashboard, as an integrator's administrator would. */
+async function issueKey(as: DashboardUser, name = 'Pilloto') {
+  const res = await as.post('/api-keys', { name });
+  expect(res.status).toBe(201);
+  return createdApiKeyResponseSchema.parse(res.body);
+}
+
+const api = (token = key) => ({
+  get: (path: string) => request(app).get(`/v1${path}`).set('Authorization', `Bearer ${token}`),
+  post: (path: string, body: object = {}, idempotencyKey?: string) => {
+    const req = request(app).post(`/v1${path}`).set('Authorization', `Bearer ${token}`);
+    return (idempotencyKey ? req.set('Idempotency-Key', idempotencyKey) : req).send(body);
+  },
+});
+
+beforeEach(async () => {
+  context = billingTestApp();
+  ({ app } = context);
+  ({ organizationId, admin } = await billingOrganization(context, '131000001'));
+  ({ key } = await issueKey(admin));
+});
+
+describe('API keys', () => {
+  it('shows the key once, stores only its hash, and lists keys by prefix', async () => {
+    const { apiKey, key: secret } = await issueKey(admin, 'Second');
+
+    expect(secret).toMatch(/^bs_test_/);
+    expect(apiKey.prefix).toBe(secret.slice(0, 12));
+    const list = apiKeyListResponseSchema.parse((await admin.get('/api-keys')).body);
+    expect(JSON.stringify(list)).not.toContain(secret);
+    expect(list.keys.map((k) => k.name)).toEqual(['Second', 'Pilloto']);
+    const stored = await ApiClient.findById(apiKey.id).lean();
+    expect(JSON.stringify(stored)).not.toContain(secret);
+  });
+
+  it('lets old and new keys work together, records use, and stops a revoked key at once', async () => {
+    const second = await issueKey(admin, 'Rotation');
+    expect((await api().get('/config/test')).status).toBe(200);
+    expect((await api(second.key).get('/config/test')).status).toBe(200);
+
+    expect((await admin.post(`/api-keys/${second.apiKey.id}/revoke`)).status).toBe(200);
+
+    expect((await api(second.key).get('/config/test')).status).toBe(401);
+    expect((await api().get('/config/test')).status).toBe(200);
+    const keys = apiKeyListResponseSchema.parse((await admin.get('/api-keys')).body).keys;
+    expect(keys.find((k) => k.id === second.apiKey.id)!.revokedAt).toBeDefined();
+    expect(keys.find((k) => k.name === 'Pilloto')!.lastUsedAt).toBeDefined();
+    const events = await runWithTenant(organizationId, () =>
+      AuditEvent.find().sort({ _id: 1 }).lean(),
+    );
+    expect(events.map((e) => e.action)).toEqual([
+      'api_key.created',
+      'api_key.created',
+      'api_key.revoked',
+    ]);
+  });
+
+  it('is managed only with billing.api.manage, and only within the Organization', async () => {
+    const other = (await billingOrganization(context, '131000002')).admin;
+    const { apiKey } = await issueKey(admin, 'Mine');
+
+    expect(apiKeyListResponseSchema.parse((await other.get('/api-keys')).body).keys).toEqual([]);
+    expect((await other.post(`/api-keys/${apiKey.id}/revoke`)).status).toBe(404);
+  });
+});
+
+describe('issuing through the API', () => {
+  it('creates an invoice from a key alone, then reads its status, XML and PDF', async () => {
+    const res = await api().post('/invoices', EXAMPLES.invoices, 'order-1');
+
+    expect(res.status).toBe(201);
+    const created = apiDocumentResponseSchema.parse(res.body);
+    expect(created).toMatchObject({ type: '31', encf: 'E310000000001', status: 'in_process' });
+    expect(created.trackId).toBeTruthy();
+
+    const detail = apiDocumentDetailResponseSchema.parse(
+      (await api().get(`/documents/${created.documentId}`)).body,
+    ).document;
+    expect(detail).toMatchObject({ buyerName: 'Hotel Ejemplo, S.A.', total: '2950.00' });
+    const xml = await api().get(`/documents/${created.documentId}/xml`);
+    expect(await dgiiXsdErrors('31', xml.text, { signed: true })).toEqual([]);
+    const pdf = await api().get(`/documents/${created.documentId}/pdf`).buffer(true);
+    expect(pdf.headers['content-type']).toBe('application/pdf');
+    const stored = await runWithTenant(organizationId, () =>
+      EcfDocument.findById(created.documentId).lean(),
+    );
+    expect(stored!.issuedBy).toMatch(/^apiClient:/);
+
+    const refreshed = await api().post(`/documents/${created.documentId}/refresh-status`);
+    expect(apiDocumentDetailResponseSchema.parse(refreshed.body).document.status).toBe('accepted');
+  });
+
+  it('issues a credit note and another type through their routes', async () => {
+    const { documentId } = apiDocumentResponseSchema.parse(
+      (await api().post('/invoices', EXAMPLES.invoices, 'a')).body,
+    );
+    await api().post(`/documents/${documentId}/refresh-status`);
+
+    const note = await api().post('/credit-notes', EXAMPLES['credit-notes'], 'b');
+    const expense = await api().post('/other', EXAMPLES.other, 'c');
+
+    expect(apiDocumentResponseSchema.parse(note.body)).toMatchObject({
+      type: '34',
+      encf: 'E340000000001',
+    });
+    expect(apiDocumentResponseSchema.parse(expense.body)).toMatchObject({ type: '43' });
+  });
+
+  it('returns the original response for a repeated Idempotency-Key, issuing once', async () => {
+    const first = await api().post('/invoices', EXAMPLES.invoices, 'same');
+    const again = await api().post('/invoices', EXAMPLES.invoices, 'same');
+
+    expect(again.status).toBe(201);
+    expect(again.headers['idempotent-replayed']).toBe('true');
+    expect(again.body).toEqual(first.body);
+    expect(await runWithTenant(organizationId, () => EcfDocument.countDocuments())).toBe(1);
+  });
+
+  it('issues once when the same key arrives twice at the same time', async () => {
+    const [a, b] = await Promise.all([
+      api().post('/invoices', EXAMPLES.invoices, 'race'),
+      api().post('/invoices', EXAMPLES.invoices, 'race'),
+    ]);
+
+    expect([a.status, b.status].sort()).toEqual([201, 409]);
+    expect(await runWithTenant(organizationId, () => EcfDocument.countDocuments())).toBe(1);
+  });
+
+  it('refuses a key reused for another request, and a missing key, issuing nothing', async () => {
+    await api().post('/invoices', EXAMPLES.invoices, 'k');
+
+    const reused = await api().post('/invoices', { ...EXAMPLES.invoices, type: '32' }, 'k');
+    const missing = await api().post('/invoices', EXAMPLES.invoices);
+
+    expect(reused.status).toBe(409);
+    expect(missing.status).toBe(400);
+    expect(apiErrorBodySchema.parse(missing.body).error.fields).toHaveProperty(['Idempotency-Key']);
+    expect(await runWithTenant(organizationId, () => EcfDocument.countDocuments())).toBe(1);
+  });
+
+  it('names what is wrong, releases the key for the corrected retry, and keeps types to their routes', async () => {
+    const bad = { ...EXAMPLES.invoices, buyer: undefined };
+    const refused = await api().post('/invoices', bad, 'fix');
+    expect(refused.status).toBe(400);
+    expect(apiErrorBodySchema.parse(refused.body).error.fields).toHaveProperty('buyer');
+
+    expect((await api().post('/invoices', EXAMPLES.invoices, 'fix')).status).toBe(201);
+    const wrongRoute = await api().post('/invoices', { ...EXAMPLES.invoices, type: '34' }, 'x');
+    expect(apiErrorBodySchema.parse(wrongRoute.body).error.fields).toHaveProperty('type');
+  });
+
+  it('never reaches another Organization’s documents: 404, as if unknown', async () => {
+    const { documentId } = apiDocumentResponseSchema.parse(
+      (await api().post('/invoices', EXAMPLES.invoices, 'mine')).body,
+    );
+    const other = await billingOrganization(context, '131000002');
+    const otherKey = (await issueKey(other.admin, 'Other')).key;
+
+    for (const path of ['', '/xml', '/pdf']) {
+      expect((await api(otherKey).get(`/documents/${documentId}${path}`)).status).toBe(404);
+    }
+    expect((await api(otherKey).post(`/documents/${documentId}/refresh-status`)).status).toBe(404);
+  });
+
+  it('refuses requests without a valid key', async () => {
+    expect((await request(app).get('/v1/config/test')).status).toBe(401);
+    expect((await api('bs_test_nope').get('/config/test')).status).toBe(401);
+  });
+});
+
+describe('account and sequences', () => {
+  it('tests the key, annuls unused numbers and refuses used ones, and looks up the directory', async () => {
+    const config = apiConfigTestResponseSchema.parse((await api().get('/config/test')).body);
+    expect(config).toMatchObject({
+      organization: { rnc: '131000001' },
+      certificate: 'valid',
+      environment: 'testecf',
+    });
+    expect(config.usableTypes).toHaveLength(10);
+
+    expect((await api().post('/sequences/annul', EXAMPLES.annul)).status).toBe(200);
+    await api().post('/invoices', EXAMPLES.invoices, 'used');
+    const used = await api().post('/sequences/annul', {
+      ranges: [{ documentType: '31', from: 1, to: 1 }],
+    });
+    expect(used.status).toBe(400);
+
+    expect((await api().get('/directory?rnc=abc')).status).toBe(400);
+    expect((await api().get('/directory?rnc=101000002')).status).toBe(404);
+  });
+});

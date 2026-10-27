@@ -1,0 +1,45 @@
+import { model, Schema, type InferSchemaType } from 'mongoose';
+import { tenantScopedPlugin, type TenantOwned } from '../../tenancy/tenantScopedPlugin';
+
+export const AUDIT_ACTIONS = [
+  'organization.settings_updated',
+  'user.invited',
+  'membership.role_changed',
+  'membership.deactivated',
+  'membership.reactivated',
+  'certificate.uploaded',
+  'api_key.created',
+  'api_key.revoked',
+  'webhook.set',
+  'webhook.secret_rotated',
+  'contingency.started',
+  'contingency.ended',
+  'contingency.regularized',
+] as const;
+
+export type AuditAction = (typeof AUDIT_ACTIONS)[number];
+
+/**
+ * What a user of an Organization did to its settings, users and roles (implementation plan 8.2;
+ * BILLINGSOFT_ARCHITECTURE.md §5.3). Append-only: written by `recordAudit`, never updated or
+ * deleted. Signing is audited apart (SigningEvent), platform actions too (PlatformAuditEvent).
+ */
+const auditEventSchema = new Schema(
+  {
+    /** Who acted: `user:<id>`. */
+    actor: { type: String, required: true, maxlength: 100 },
+    action: { type: String, enum: AUDIT_ACTIONS, required: true },
+    /** The user the action concerns, when it concerns one. */
+    targetUserId: { type: Schema.Types.ObjectId, ref: 'User' },
+    /** What changed: `{ field: { from, to } }`, or the values given. */
+    details: { type: Schema.Types.Mixed },
+  },
+  { timestamps: { createdAt: true, updatedAt: false } },
+);
+
+auditEventSchema.plugin(tenantScopedPlugin);
+auditEventSchema.index({ organizationId: 1, createdAt: -1 });
+
+export type AuditEventAttributes = InferSchemaType<typeof auditEventSchema> & TenantOwned;
+
+export const AuditEvent = model<AuditEventAttributes>('AuditEvent', auditEventSchema);

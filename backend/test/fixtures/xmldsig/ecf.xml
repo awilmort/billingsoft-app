@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ECF xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">
+  <Encabezado>
+    <Version>1.0</Version>
+    <IdDoc>
+      <TipoeCF>31</TipoeCF>
+      <eNCF>E310000000001</eNCF>
+      <FechaVencimientoSecuencia>31-12-2027</FechaVencimientoSecuencia>
+      <IndicadorMontoGravado>0</IndicadorMontoGravado>
+      <TipoIngresos>01</TipoIngresos>
+      <TipoPago>1</TipoPago>
+    </IdDoc>
+    <Emisor>
+      <RNCEmisor>101000001</RNCEmisor>
+      <RazonSocialEmisor>Compañía de Prueba &amp; Asociados, S.R.L.</RazonSocialEmisor>
+      <DireccionEmisor>Av. Núñez de Cáceres #12, "Plaza Ñ" &lt;Local 3&gt;</DireccionEmisor>
+      <FechaEmision>22-10-2026</FechaEmision>
+    </Emisor>
+    <Comprador>
+      <RNCComprador>131000002</RNCComprador>
+      <RazonSocialComprador>Cliente 'Ejemplo' SRL</RazonSocialComprador>
+    </Comprador>
+    <Totales>
+      <MontoGravadoTotal>1000.00</MontoGravadoTotal>
+      <MontoGravadoI1>1000.00</MontoGravadoI1>
+      <ITBIS1>18</ITBIS1>
+      <TotalITBIS>180.00</TotalITBIS>
+      <TotalITBIS1>180.00</TotalITBIS1>
+      <MontoTotal>1180.00</MontoTotal>
+    </Totales>
+  </Encabezado>
+  <DetallesItems>
+    <Item>
+      <NumeroLinea>1</NumeroLinea>
+      <IndicadorFacturacion>1</IndicadorFacturacion>
+      <NombreItem>Suscripción mensual — plan estándar</NombreItem>
+      <IndicadorBienoServicio>2</IndicadorBienoServicio>
+      <CantidadItem>1.00</CantidadItem>
+      <PrecioUnitarioItem>1000.00</PrecioUnitarioItem>
+      <MontoItem>1000.00</MontoItem>
+    </Item>
+  </DetallesItems>
+  <FechaHoraFirma>22-10-2026 10:15:00</FechaHoraFirma>
+</ECF>

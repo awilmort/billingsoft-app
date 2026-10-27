@@ -1,22 +1,38 @@
-# Global
-.DS_Store
-*.env
+# Dependencies & build output
+node_modules/
+dist/
+.next/
+out/
+coverage/
+*.tsbuildinfo
+next-env.d.ts
+.vercel/
+
+# Environment & secrets — never commit real values
 .env
-.env.local
+.env.*
+!.env.example
+*accessKeys*.csv
+*credentials*.csv
 
-# Backend
-backend/node_modules
-backend/dist
-backend/.env
-backend/coverage
-
-# Frontend
-frontend/node_modules
-frontend/dist
-frontend/.env
-frontend/coverage
+# Certificates and private keys — client signing certificates must never enter the repository
+*.p12
+*.pfx
+*.pem
+*.key
+*.crt
+*.cer
 
 # Local planning/design docs (not part of the shipped repo)
 *_PLAN.md
 *_ARCHITECTURE.md
 *_STRATEGY.md
+
+# Local scratch output
+tmp/
+
+# OS / editor
+.DS_Store
+.vscode/*
+!.vscode/extensions.json
+.idea/

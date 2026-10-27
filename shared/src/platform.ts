@@ -1,0 +1,120 @@
+import { z } from 'zod';
+import { emailSchema } from './auth';
+import { dgiiEnvironmentSchema } from './dgii';
+import { ecfTextSchema } from './ecf';
+
+/**
+ * Contracts of the platform console's API, `/api/platform/*` (BILLINGSOFT_ARCHITECTURE.md §5.4):
+ * BillingSoft's own operators, never an Organization's users.
+ */
+
+/** `GET /api/platform/me` — the signed-in operator. */
+export const platformMeResponseSchema = z.object({
+  operator: z.object({
+    id: z.string(),
+    email: z.string(),
+    name: z.string(),
+    totpEnabled: z.boolean(),
+  }),
+});
+export type PlatformMeResponse = z.infer<typeof platformMeResponseSchema>;
+
+/** 9 digits for a company's RNC, 11 for a person's cédula. */
+export const rncSchema = z
+  .string()
+  .trim()
+  .regex(/^(\d{9}|\d{11})$/, 'El RNC debe tener 9 dígitos (u 11 si es una cédula).');
+
+/**
+ * Where an Organization stands in onboarding (certificate, sequences, directory registration). Only
+ * a status for now; Phase 10 turns it into the full checklist.
+ */
+export const ONBOARDING_STATUSES = ['pending', 'complete'] as const;
+export const onboardingStatusSchema = z.enum(ONBOARDING_STATUSES);
+export type OnboardingStatus = z.infer<typeof onboardingStatusSchema>;
+
+/** As the RNC registry has it, and as DGII takes it (`RazonSocialEmisor`, at most 150). */
+const razonSocialSchema = ecfTextSchema(150, 'Ingrese la razón social.');
+
+const planSchema = z
+  .string()
+  .trim()
+  .min(1, 'Ingrese el plan.')
+  .max(60, 'El plan no puede pasar de 60 caracteres.');
+
+/**
+ * Where the Organization is, as its e-CFs state it (`DireccionEmisor`): DGII requires it of every
+ * issuer.
+ */
+const addressSchema = ecfTextSchema(100, 'Ingrese la dirección.');
+
+/** An Organization as the platform console sees it. */
+export const platformOrganizationSchema = z.object({
+  id: z.string(),
+  razonSocial: z.string(),
+  rnc: z.string(),
+  plan: z.string(),
+  /** Absent on Organizations provisioned before it was asked for; they cannot issue until set. */
+  address: z.string().optional(),
+  ambiente: dgiiEnvironmentSchema,
+  onboardingStatus: onboardingStatusSchema,
+  isActive: z.boolean(),
+  createdAt: z.iso.datetime(),
+});
+export type PlatformOrganization = z.infer<typeof platformOrganizationSchema>;
+
+/** `GET /api/platform/organizations` — newest first. */
+export const platformOrganizationListResponseSchema = z.object({
+  organizations: z.array(platformOrganizationSchema),
+});
+export type PlatformOrganizationListResponse = z.infer<
+  typeof platformOrganizationListResponseSchema
+>;
+
+/** `GET`/`PATCH /api/platform/organizations/:id`. */
+export const platformOrganizationResponseSchema = z.object({
+  organization: platformOrganizationSchema,
+});
+export type PlatformOrganizationResponse = z.infer<typeof platformOrganizationResponseSchema>;
+
+/**
+ * `POST /api/platform/organizations` — provisions an Organization in one call: the Organization,
+ * its default roles, and its first admin (a new user is emailed a link to choose a password; an
+ * existing one simply gains the membership).
+ */
+export const createOrganizationRequestSchema = z.object({
+  razonSocial: razonSocialSchema,
+  rnc: rncSchema,
+  plan: planSchema,
+  address: addressSchema,
+  ambiente: dgiiEnvironmentSchema.default('testecf'),
+  admin: z.object({
+    name: z.string().trim().min(1, 'Ingrese el nombre.').max(120),
+    email: emailSchema,
+  }),
+});
+export type CreateOrganizationRequest = z.input<typeof createOrganizationRequestSchema>;
+
+/** 201. `invited`: a new user was created and emailed a link to choose their password. */
+export const createOrganizationResponseSchema = z.object({
+  organization: platformOrganizationSchema,
+  admin: z.object({ email: z.string(), invited: z.boolean() }),
+});
+export type CreateOrganizationResponse = z.infer<typeof createOrganizationResponseSchema>;
+
+/**
+ * `PATCH /api/platform/organizations/:id`. The RNC never changes: it is the taxpayer. There is no
+ * DELETE — retention obligations forbid it (§3.8) — so deactivating is `isActive: false`.
+ */
+export const updateOrganizationRequestSchema = z
+  .object({
+    razonSocial: razonSocialSchema,
+    plan: planSchema,
+    address: addressSchema,
+    ambiente: dgiiEnvironmentSchema,
+    isActive: z.boolean(),
+  })
+  .partial()
+  .strict()
+  .refine((update) => Object.keys(update).length > 0, 'Indique al menos un cambio.');
+export type UpdateOrganizationRequest = z.infer<typeof updateOrganizationRequestSchema>;

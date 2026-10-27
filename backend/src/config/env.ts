@@ -1,11 +1,121 @@
-import dotenv from 'dotenv';
+import { dgiiEnvironmentSchema, rncSchema } from '@billingsoft/shared';
+import { z } from 'zod';
 
-dotenv.config();
+const originSchema = z.url({ protocol: /^https?$/ }).transform((url) => new URL(url).origin);
 
-export const env = {
-  nodeEnv: process.env.NODE_ENV ?? 'development',
-  port: Number(process.env.PORT) || 4000,
-  corsOrigins: (process.env.CORS_ORIGINS ?? 'http://localhost:5173')
-    .split(',')
-    .map((origin) => origin.trim()),
-};
+/** A 256-bit key, base64-encoded: `openssl rand -base64 32`. */
+const keySchema = z
+  .string()
+  .refine(
+    (value) => Buffer.from(value, 'base64').length === 32,
+    'must be 32 bytes, base64-encoded (openssl rand -base64 32)',
+  );
+
+const envSchema = z
+  .object({
+    NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+    PORT: z.coerce.number().int().min(1).max(65535).default(4000),
+    MONGODB_URI: z
+      .string()
+      .regex(/^mongodb(\+srv)?:\/\//, 'must be a mongodb:// or mongodb+srv:// URI'),
+    LOG_LEVEL: z
+      .enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'])
+      .default('info'),
+    /**
+     * Reverse-proxy hops to trust for the client IP (Express "trust proxy"): 1 on Render (its load
+     * balancer). Not 2, even though browser traffic also passes Vercel's rewrite: integrators call
+     * the API directly, and trusting a hop they don't pass through lets them forge X-Forwarded-For
+     * (BILLINGSOFT_ARCHITECTURE.md §8). Browser traffic's real client IP arrives with the edge
+     * secret instead (middleware/edge.ts).
+     */
+    TRUST_PROXY: z.coerce.number().int().min(0).default(0),
+    /** Which DGII environment every DGII call targets (BILLINGSOFT_ARCHITECTURE.md §3.5). */
+    DGII_ENVIRONMENT: dgiiEnvironmentSchema,
+    /**
+     * BillingSoft's own RNC: the Organization whose DGII session refreshes the shared DGII
+     * directory cache (implementation plan 3.3). Unset, the cache is not refreshed.
+     */
+    DGII_DIRECTORY_RNC: z.preprocess((value) => value || undefined, rncSchema.optional()),
+    /**
+     * The dashboard's origin: the only `Origin` accepted on its unsafe requests (CSRF guard), and
+     * the base of links in emails. http://app.localhost:3000 locally.
+     */
+    APP_ORIGIN: originSchema,
+    /** The platform console's origin: the only `Origin` accepted on `/api/platform/*` unsafe requests. */
+    ADMIN_ORIGIN: originSchema,
+    /** The marketing site's origin: the only `Origin` accepted on its contact form's requests. */
+    MARKETING_ORIGIN: originSchema,
+    /**
+     * Shared with the frontend, which adds it to every `/api/*` request it forwards. Proves a
+     * request came through the frontend, so the browser API cannot be called directly
+     * (BILLINGSOFT_ARCHITECTURE.md §5.2). Generate with `openssl rand -base64 48`.
+     */
+    EDGE_SECRET: z.string().min(32, 'must be at least 32 characters (openssl rand -base64 48)'),
+    /**
+     * Encrypts the TOTP secrets of accounts with two-step verification on (AES-256-GCM,
+     * lib/secretBox.ts), so a database copy alone cannot generate their codes. Changing it
+     * invalidates every enrolled secret.
+     */
+    TOTP_ENCRYPTION_KEY: keySchema,
+    /** The AWS region of the KMS key below: the same as the database's (us-east-1). */
+    AWS_REGION: z.string().min(1),
+    /**
+     * The KMS key signing certificates' private keys are encrypted under (envelope encryption,
+     * BILLINGSOFT_ARCHITECTURE.md §4.4): its ARN or `alias/...`. Credentials come from the AWS SDK's
+     * usual sources (AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY here) and need only
+     * `kms:GenerateDataKey` and `kms:Decrypt` on this key.
+     */
+    KMS_KEY_ID: z.string().regex(/^(arn:aws:kms:|alias\/)/, 'must be a KMS key ARN or alias/...'),
+    /** Where contact-form requests from the marketing site are sent (BillingSoft's sales inbox). */
+    CONTACT_NOTIFICATION_EMAIL: z.email(),
+    /**
+     * Where operations alerts go (implementation plan 12.1): BillingSoft's own operators, not the
+     * sales inbox. Required in production, where a silent failure is the thing being guarded against.
+     */
+    OPERATIONS_ALERT_EMAIL: z.preprocess((value) => value || undefined, z.email().optional()),
+    /** `log` writes emails to the log instead of sending them (development only); `resend` sends. */
+    EMAIL_TRANSPORT: z.enum(['log', 'resend']).default('log'),
+    /** Sender, e.g. `BillingSoft <no-reply@billingsoft.net>`. Required with `resend`. */
+    EMAIL_FROM: z.string().min(1).optional(),
+    RESEND_API_KEY: z.string().min(1).optional(),
+  })
+  .superRefine((env, ctx) => {
+    if (env.NODE_ENV === 'production' && env.EMAIL_TRANSPORT !== 'resend') {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['EMAIL_TRANSPORT'],
+        message: 'must be resend in production: users would never receive their emails',
+      });
+    }
+    if (env.NODE_ENV === 'production' && !env.OPERATIONS_ALERT_EMAIL) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['OPERATIONS_ALERT_EMAIL'],
+        message: 'is required in production: alerts would reach nobody',
+      });
+    }
+    if (env.EMAIL_TRANSPORT === 'resend') {
+      for (const key of ['EMAIL_FROM', 'RESEND_API_KEY'] as const) {
+        if (!env[key]) {
+          ctx.addIssue({ code: 'custom', path: [key], message: 'is required with resend' });
+        }
+      }
+    }
+  });
+
+export type Env = z.infer<typeof envSchema>;
+
+/**
+ * Validates the environment once at boot. Throws a single error naming every invalid variable
+ * (never echoing values, which may be secrets) so the process fails fast.
+ */
+export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
+  const result = envSchema.safeParse(source);
+  if (!result.success) {
+    const problems = result.error.issues.map(
+      (issue) => `${issue.path.join('.')}: ${issue.message}`,
+    );
+    throw new Error(`Invalid environment configuration:\n  ${problems.join('\n  ')}`);
+  }
+  return result.data;
+}

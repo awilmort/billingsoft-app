@@ -1,0 +1,75 @@
+@import 'tailwindcss';
+@import 'tw-animate-css';
+
+/*
+ * Brand tokens — source of truth: brand/BRAND.md (contrast ratios checked for WCAG AA).
+ * Names follow shadcn/ui conventions so generated components pick them up.
+ */
+:root {
+  --radius: 0.75rem;
+
+  --background: #f5f7fa; /* soft cool gray */
+  --foreground: #0f2233; /* ink: 15.1:1 on background */
+  --card: #ffffff;
+  --card-foreground: #0f2233;
+  --popover: #ffffff;
+  --popover-foreground: #0f2233;
+
+  --primary: #1d5b8c; /* deep blue: white text on it 7.2:1; on background 6.7:1 */
+  --primary-foreground: #ffffff;
+  --primary-deep: #164a72; /* links, small blue text: 8.7:1 on background */
+  --secondary: #e7edf3;
+  --secondary-foreground: #0f2233;
+  --muted: #e7edf3;
+  --muted-foreground: #4b5e70; /* 6.2:1 on background, 5.7:1 on muted */
+  --accent: #e7edf3;
+  --accent-foreground: #0f2233;
+  --destructive: #b42318; /* white text 6.6:1 */
+
+  --border: #e2e8ee; /* decorative separators */
+  --input: #76889c; /* form control outlines: 3.4:1 on background (non-text UI minimum is 3:1) */
+  --ring: #1d5b8c;
+
+  --success: #1f7a4d; /* 5.3:1 on card */
+  --warning: #8a5a0f; /* 5.9:1 on card */
+}
+
+@theme inline {
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary-deep: var(--primary-deep);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground antialiased;
+  }
+}

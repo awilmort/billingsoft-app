@@ -1,30 +1,356 @@
-import cors from 'cors';
-import express, { type Express } from 'express';
+import cookieParser from 'cookie-parser';
+import express, { Router } from 'express';
 import helmet from 'helmet';
-import morgan from 'morgan';
+import { pinoHttp } from 'pino-http';
+import type { Env } from './config/env';
+import type { EmailSender } from './lib/email';
+import type { Logger } from './lib/logger';
+import { createSecretBox } from './lib/secretBox';
+import { csrfGuard } from './middleware/csrf';
+import { requireEdgeSecret } from './middleware/edge';
+import { errorHandler } from './middleware/errorHandler';
+import { notFound } from './middleware/notFound';
+import { globalRateLimit } from './middleware/rateLimit';
+import { loadSession, requireAuth, requireOperator } from './middleware/session';
+import type { SessionSurface } from './modules/sessions/session.model';
+import { authRouter } from './modules/auth/auth.routes';
+import { createAuthService } from './modules/auth/auth.service';
+import { createTwoFactorService } from './modules/auth/twoFactor';
+import { twoFactorRouter } from './modules/auth/twoFactor.routes';
+import { createCertificateCustody } from './modules/certificates/certificateCustody';
+import { certificatesRouter } from './modules/certificates/certificates.routes';
+import { dashboardRouter } from './modules/dashboard/dashboard.routes';
+import type { DataKeyProvider } from './modules/certificates/dataKeys';
+import { contactRouter } from './modules/contact/contact.routes';
+import { customersRouter } from './modules/customers/customers.routes';
+import { createDgiiClient } from './modules/dgii/dgiiClient';
+import { createDgiiSessions } from './modules/dgii/sessions';
+import { createDirectory } from './modules/directory/directory.service';
+import { documentsRouter, invoicesRouter } from './modules/documents/documents.routes';
+import { createApiKeys } from './modules/apiClients/apiKeys.service';
+import { apiKeysRouter } from './modules/apiClients/apiKeys.routes';
+import { createWebhooks } from './modules/webhooks/webhooks.service';
+import { webhooksRouter } from './modules/webhooks/webhooks.routes';
+import { v1Router } from './modules/api/v1.routes';
+import { createAnnulments } from './modules/sequences/annulment.service';
+import { createOnboarding } from './modules/onboarding/onboarding.service';
+import { onboardingRouter } from './modules/onboarding/onboarding.routes';
+import { createContingencies } from './modules/contingency/contingency.service';
+import { contingenciesRouter } from './modules/contingency/contingency.routes';
+import { createInvoicing } from './modules/documents/invoicing.service';
+import { createIssuing } from './modules/documents/issuing.service';
+import { createEcfSigning } from './modules/ecf/ecfSigning';
+import { healthRouter } from './modules/health/health.routes';
+import { meRouter } from './modules/me/me.routes';
+import type { Monitoring } from './modules/monitoring/monitoring.service';
+import type { RequestMetrics } from './modules/monitoring/requestMetrics';
+import { platformRouter } from './modules/platform/platform.routes';
+import { createApprovals } from './modules/receiving/approvals.service';
+import { peerRouter } from './modules/receiving/peer.routes';
+import { createPeerClient } from './modules/receiving/peerClient';
+import { receivedRouter } from './modules/receiving/received.routes';
+import { createPeerReceiver } from './modules/receiving/receiver.service';
+import { createPlatformAuthService } from './modules/platform/platformAuth.service';
+import { recordPlatformAudit } from './modules/platform/platformAudit';
+import { createPlatformOrganizationsService } from './modules/platform/platformOrganizations.service';
+import { PlatformUser } from './modules/platform/platformUser.model';
+import { requirePermission } from './modules/roles/permissions';
+import { permissionsRouter } from './modules/roles/permissions.routes';
+import { organizationSettingsRouter } from './modules/organizations/organizationSettings.routes';
+import { sequencesRouter } from './modules/sequences/sequences.routes';
+import { createSequences } from './modules/sequences/sequences.service';
+import { createTeam } from './modules/users/team.service';
+import { usersRouter } from './modules/users/users.routes';
+import { createTransmission } from './modules/transmission/transmission.service';
+import { User } from './modules/users/user.model';
+import { tenantFromSession } from './tenancy/organizationResolution';
 
-import { env } from './config/env';
+/** Browser-facing routes; the frontend forwards `/api/*` on every surface's host here. */
+export const API_PREFIX = '/api';
 
-export function createApp(): Express {
+export type AppConfig = Pick<
+  Env,
+  | 'TRUST_PROXY'
+  | 'DGII_ENVIRONMENT'
+  | 'APP_ORIGIN'
+  | 'ADMIN_ORIGIN'
+  | 'MARKETING_ORIGIN'
+  | 'EDGE_SECRET'
+  | 'TOTP_ENCRYPTION_KEY'
+  | 'CONTACT_NOTIFICATION_EMAIL'
+>;
+
+/** External services and the clock, injected so tests can stand them in. */
+export interface AppDependencies {
+  /** Operations monitoring: the console's view of it, and the traffic it measures. */
+  monitoring: Pick<Monitoring, 'snapshot'>;
+  metrics: Pick<RequestMetrics, 'middleware'>;
+  pingMongo: () => Promise<boolean>;
+  emailSender: EmailSender;
+  /** The KMS master key that signing certificates' private keys are encrypted under. */
+  dataKeys: DataKeyProvider;
+  now: () => Date;
+  /** How DGII is called: injected in tests, the global `fetch` otherwise. */
+  fetch?: typeof fetch;
+}
+
+/**
+ * The routes of one signed-in surface: unsafe requests must come from that surface's origin
+ * (CSRF), and only a session opened on that surface is recognized (BILLINGSOFT_ARCHITECTURE.md
+ * §5.2). Ends in a 404, so a request never falls through to another surface's routes.
+ */
+function surfaceRouter(
+  origin: string,
+  surface: SessionSurface,
+  now: () => Date,
+  mount: (router: Router) => void,
+): Router {
+  const router = Router();
+  router.use(csrfGuard(origin), cookieParser(), loadSession(surface, now));
+  mount(router);
+  router.use(notFound);
+  return router;
+}
+
+/** Builds the Express app without listening, so tests can drive it with supertest. */
+export function createApp(
+  config: AppConfig,
+  logger: Logger,
+  dependencies: AppDependencies,
+): express.Express {
+  const { emailSender, dataKeys, now } = dependencies;
   const app = express();
 
+  app.set('trust proxy', config.TRUST_PROXY);
+  app.disable('x-powered-by');
+  app.use(pinoHttp({ logger }));
+  app.use(dependencies.metrics.middleware);
   app.use(helmet());
-  app.use(cors({ origin: env.corsOrigins, credentials: true }));
-  app.use(morgan(env.nodeEnv === 'production' ? 'combined' : 'dev'));
-  app.use(express.json());
+  app.use(express.json({ limit: '100kb' }));
 
-  app.get('/api/health', (_req, res) => {
-    res.json({
-      status: 'ok',
-      service: 'billingsoft-backend',
-      environment: env.nodeEnv,
-      timestamp: new Date().toISOString(),
-    });
+  // Public and outside the edge check: Render's health check calls it directly.
+  app.use(
+    API_PREFIX,
+    healthRouter({
+      pingMongo: dependencies.pingMongo,
+      dgiiEnvironment: config.DGII_ENVIRONMENT,
+    }),
+  );
+
+  const totpSecrets = createSecretBox(config.TOTP_ENCRYPTION_KEY);
+  const auth = createAuthService({
+    emailSender,
+    logger,
+    appOrigin: config.APP_ORIGIN,
+    totpSecrets,
+  });
+  const platformAuth = createPlatformAuthService({ logger, totpSecrets });
+  const twoFactor = createTwoFactorService(totpSecrets);
+  const organizations = createPlatformOrganizationsService({ logger, auth });
+  const team = createTeam({ logger, auth, now });
+  const certificateCustody = createCertificateCustody({ dataKeys, logger, now });
+
+  // Issuing and sending documents (implementation plans 2–6), each Organization with its own DGII
+  // session.
+  const environment = config.DGII_ENVIRONMENT;
+  const webhooks = createWebhooks({ secrets: totpSecrets, logger, now });
+  const apiKeys = createApiKeys({ logger, now });
+  const sequences = createSequences({ logger, now, events: webhooks });
+  const issuing = createIssuing({
+    sequences,
+    ecfSigning: createEcfSigning({ custody: certificateCustody, now }),
+    logger,
+    now,
+  });
+  const sessions = createDgiiSessions({
+    environment,
+    custody: certificateCustody,
+    now,
+    fetch: dependencies.fetch,
+  });
+  const dgiiClient = createDgiiClient({ environment, sessions, fetch: dependencies.fetch });
+  const transmission = createTransmission({
+    environment,
+    client: dgiiClient,
+    logger,
+    now,
+    events: webhooks,
+  });
+  const onboarding = createOnboarding({
+    environment,
+    sequences,
+    directory: createDirectory({ environment, client: dgiiClient, logger, now }),
+    logger,
+    now,
+  });
+  const contingencies = createContingencies({ transmission, logger, now, events: webhooks });
+  const invoicing = createInvoicing({ issuing, contingencies, transmission, logger, now });
+  // Commercial approval of received documents (implementation plan 7.2).
+  const approvals = createApprovals({
+    custody: certificateCustody,
+    dgii: dgiiClient,
+    directory: createDirectory({ environment, client: dgiiClient, logger, now }),
+    peers: createPeerClient({ fetch: dependencies.fetch }),
+    logger,
+    now,
   });
 
-  app.use((_req, res) => {
-    res.status(404).json({ error: 'Not found' });
-  });
+  // Everything else under /api is the browser API (BILLINGSOFT_ARCHITECTURE.md §5.2): only via the
+  // frontend, rate-limited per client, then split by the surface each route serves.
+  const browserApi = Router();
+  browserApi.use(requireEdgeSecret(config.EDGE_SECRET));
+  browserApi.use(globalRateLimit());
 
+  // billingsoft.net: the contact form, the only thing the public site calls.
+  const marketing = Router();
+  marketing.use(csrfGuard(config.MARKETING_ORIGIN));
+  marketing.use(
+    contactRouter({ emailSender, logger, notificationEmail: config.CONTACT_NOTIFICATION_EMAIL }),
+  );
+  marketing.use(notFound);
+  browserApi.use('/contact', marketing);
+
+  // admin.billingsoft.net: platform operators only.
+  browserApi.use(
+    '/platform',
+    surfaceRouter(config.ADMIN_ORIGIN, 'platform', now, (router) => {
+      router.use(
+        '/me/totp',
+        requireOperator,
+        twoFactorRouter({
+          twoFactor,
+          model: PlatformUser,
+          identify: async (req) => {
+            const operator = await PlatformUser.findById(req.operator!.platformUserId, {
+              email: 1,
+            });
+            return { id: operator!._id, email: operator!.email };
+          },
+          onChange: (actorId, change) =>
+            recordPlatformAudit({ actorId, action: `platform.totp_${change}` }, logger),
+          now,
+        }),
+      );
+      router.use(
+        platformRouter({
+          platformAuth,
+          organizations,
+          contingencies,
+          onboarding,
+          monitoring: dependencies.monitoring,
+          now,
+        }),
+      );
+    }),
+  );
+
+  // app.billingsoft.net: Organization users.
+  browserApi.use(
+    surfaceRouter(config.APP_ORIGIN, 'tenant', now, (router) => {
+      router.use('/auth', authRouter(auth, now));
+      router.use(
+        '/me/totp',
+        requireAuth,
+        twoFactorRouter({
+          twoFactor,
+          model: User,
+          identify: async (req) => {
+            const user = await User.findById(req.user!.userId, { email: 1 });
+            return { id: user!._id, email: user!.email };
+          },
+          onChange: (userId, change) => {
+            logger.info(
+              { audit: `totp_${change}`, userId: String(userId) },
+              'Two-step verification',
+            );
+            return Promise.resolve();
+          },
+          now,
+        }),
+      );
+      router.use('/me', meRouter(auth));
+      router.use(
+        '/permissions',
+        requireAuth,
+        tenantFromSession,
+        requirePermission('billing.roles'),
+        permissionsRouter(),
+      );
+      router.use(
+        '/certificates',
+        requireAuth,
+        tenantFromSession,
+        requirePermission('billing.certificates.manage'),
+        certificatesRouter(certificateCustody, logger, now),
+      );
+      router.use(
+        '/dashboard',
+        requireAuth,
+        tenantFromSession,
+        dashboardRouter(sequences, contingencies, environment, now),
+      );
+      router.use(
+        '/organization',
+        requireAuth,
+        tenantFromSession,
+        organizationSettingsRouter(logger),
+      );
+      router.use('/onboarding', requireAuth, tenantFromSession, onboardingRouter(onboarding));
+      router.use('/api-keys', requireAuth, tenantFromSession, apiKeysRouter(apiKeys, now));
+      router.use('/webhook', requireAuth, tenantFromSession, webhooksRouter(webhooks));
+      router.use('/users', requireAuth, tenantFromSession, usersRouter(team));
+      router.use(
+        '/contingencies',
+        requireAuth,
+        tenantFromSession,
+        contingenciesRouter(contingencies),
+      );
+      router.use('/customers', requireAuth, tenantFromSession, customersRouter());
+      router.use('/sequences', requireAuth, tenantFromSession, sequencesRouter(sequences));
+      router.use('/invoices', requireAuth, tenantFromSession, invoicesRouter(invoicing));
+      router.use(
+        '/documents',
+        requireAuth,
+        tenantFromSession,
+        documentsRouter(invoicing, environment),
+      );
+      router.use(
+        '/received',
+        requireAuth,
+        tenantFromSession,
+        receivedRouter(approvals, environment),
+      );
+    }),
+  );
+  app.use(API_PREFIX, browserApi);
+
+  // The public API, straight to api.billingsoft.net (implementation plan 11.1).
+  app.use(
+    '/v1',
+    v1Router({
+      invoicing,
+      transmission,
+      annulments: createAnnulments({
+        environment,
+        client: dgiiClient,
+        custody: certificateCustody,
+        logger,
+        now,
+      }),
+      directory: createDirectory({ environment, client: dgiiClient, logger, now }),
+      sequences,
+      environment,
+      now,
+    }),
+  );
+
+  // Other taxpayers' systems, straight to api.billingsoft.net (implementation plan 7.1).
+  app.use(
+    '/fe',
+    peerRouter(createPeerReceiver({ custody: certificateCustody, logger, now, events: webhooks })),
+  );
+
+  app.use(notFound);
+  app.use(errorHandler(logger));
   return app;
 }

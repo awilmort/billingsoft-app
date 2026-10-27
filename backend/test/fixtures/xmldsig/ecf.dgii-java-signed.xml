@@ -1,0 +1,18 @@
+<ECF xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><Encabezado><Version>1.0</Version><IdDoc><TipoeCF>31</TipoeCF><eNCF>E310000000001</eNCF><FechaVencimientoSecuencia>31-12-2027</FechaVencimientoSecuencia><IndicadorMontoGravado>0</IndicadorMontoGravado><TipoIngresos>01</TipoIngresos><TipoPago>1</TipoPago></IdDoc><Emisor><RNCEmisor>101000001</RNCEmisor><RazonSocialEmisor>Compañía de Prueba &amp; Asociados, S.R.L.</RazonSocialEmisor><DireccionEmisor>Av. Núñez de Cáceres #12, "Plaza Ñ" &lt;Local 3&gt;</DireccionEmisor><FechaEmision>22-10-2026</FechaEmision></Emisor><Comprador><RNCComprador>131000002</RNCComprador><RazonSocialComprador>Cliente 'Ejemplo' SRL</RazonSocialComprador></Comprador><Totales><MontoGravadoTotal>1000.00</MontoGravadoTotal><MontoGravadoI1>1000.00</MontoGravadoI1><ITBIS1>18</ITBIS1><TotalITBIS>180.00</TotalITBIS><TotalITBIS1>180.00</TotalITBIS1><MontoTotal>1180.00</MontoTotal></Totales></Encabezado><DetallesItems><Item><NumeroLinea>1</NumeroLinea><IndicadorFacturacion>1</IndicadorFacturacion><NombreItem>Suscripción mensual — plan estándar</NombreItem><IndicadorBienoServicio>2</IndicadorBienoServicio><CantidadItem>1.00</CantidadItem><PrecioUnitarioItem>1000.00</PrecioUnitarioItem><MontoItem>1000.00</MontoItem></Item></DetallesItems><FechaHoraFirma>22-10-2026 10:15:00</FechaHoraFirma><Signature xmlns="http://www.w3.org/2000/09/xmldsig#"><SignedInfo><CanonicalizationMethod Algorithm="http://www.w3.org/TR/2001/REC-xml-c14n-20010315"/><SignatureMethod Algorithm="http://www.w3.org/2001/04/xmldsig-more#rsa-sha256"/><Reference URI=""><Transforms><Transform Algorithm="http://www.w3.org/2000/09/xmldsig#enveloped-signature"/></Transforms><DigestMethod Algorithm="http://www.w3.org/2001/04/xmlenc#sha256"/><DigestValue>J3qDrd/Qp7b/nmOtMlNt7bsLNgNvXfn2gf71BU/KZMc=</DigestValue></Reference></SignedInfo><SignatureValue>pfgG3zdIeCsLDME5seR5+BZk/yt961a3Uu+YyWh7OTyfS7edboGNC0i/u8xF5B0an6Yz3nb2aDYm&#13;
+9n3lk3EUvE9w/ywzi3r/GJWHzAzIy2ia4y4IM0cSKfFweW8rC8NCWAS0igrDT2Kv2xKNXtwu81cx&#13;
+IrCAzYw133KrE+UePlpOnqwro9/TpvNUOOxBu7/tCFTGgaFm1ljbAOeaUDlP19yuP4G5v3TEzXcR&#13;
+LS+dmRgX9+CLtc1kDr0pGUOFmuNfyZL+v7oWe+x8DiiLmrKQ6B+Vrl9V21QstduzRBZIj4Y2Ou84&#13;
+jC2qiUm6HAxTw4N/9mFglVsjWevsZiKfn4ncEg==</SignatureValue><KeyInfo><X509Data><X509Certificate>MIIC6zCCAdOgAwIBAgIEEAAAATANBgkqhkiG9w0BAQsFADAoMRkwFwYDVQQDExBCaWxsaW5nU29m&#13;
+dCBUZXN0MQswCQYDVQQGEwJETzAeFw0yNjAxMDEwMDAwMDBaFw0yNzEyMzEyMzU5NTlaMCgxGTAX&#13;
+BgNVBAMTEEJpbGxpbmdTb2Z0IFRlc3QxCzAJBgNVBAYTAkRPMIIBIjANBgkqhkiG9w0BAQEFAAOC&#13;
+AQ8AMIIBCgKCAQEArgRPqWFoLJ3K0tW3M08ux62mqYIu1hhJ3kv7XucaGgg1RkQysHEEkJzHPTmA&#13;
+j/HBIBO2oWwZZAMuBVUkBormMPSs17WowSAeiXZjRPKEf02mTxRsVPxsIXd0vXv2tGihQ7BmnJ9R&#13;
+8jHUV5PSiCNue5Z4nRni5TyhVaQwyXPPivd57s9XyGgPCVJJ4KiGzslzfJJBXEUbr0G/T8l9ptiB&#13;
+fiXKWjFvjgBNEUYzslLoEhW5U2Uj2UWov4wE3UvlzlL0Z9dHyU2rSGj7y+bcs5FP4O6WjTuURFDF&#13;
+dpEveWBhindQI4c7cg4Rg6Q4vkLjXWyxBR1yjJVKVsSQKAsXKKWhPwIDAQABox0wGzAMBgNVHRME&#13;
+BTADAQH/MAsGA1UdDwQEAwICBDANBgkqhkiG9w0BAQsFAAOCAQEAgqpCNVos2Fp4e8mt4qQ/7hBf&#13;
+LJl4la2pRAcO9v2hGqDmDBCrYuosI1nwXi2M6exUaMj0fO/PEicaXfC/xiQa2Q98XE8TGgCGmxxC&#13;
+YSBI7j80V0Hc4BP0sGfY3WsZXHN2XXs188Q5h07BoIeYptBK2e8tfoNwhV5Y5vztxsFCtO7jvw2O&#13;
+Re6dOKqMLYcG9tuCrZxb5r31nks38uvRPje/oKZwIr352q61AyiUygfy1W25Q7W5sN3tTU+aeUrQ&#13;
+R86OMSbSblesJIi+qGjP0xEvT9CydMqXjpX3EwJPK3Yg83Hq/w0aqIE++LbaVEfk9BGlB/fB1K6p&#13;
+OM7hlCjT0NQ0qw==</X509Certificate></X509Data></KeyInfo></Signature></ECF>

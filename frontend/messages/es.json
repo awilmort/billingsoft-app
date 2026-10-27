@@ -1,0 +1,1046 @@
+{
+  "common": {
+    "loading": "Cargando…",
+    "unexpectedError": "Ocurrió un error inesperado. Intente nuevamente.",
+    "retry": "Reintentar",
+    "previous": "Anterior",
+    "next": "Siguiente",
+    "pageOf": "Página {page} de {pages}"
+  },
+  "titles": {
+    "login": "Iniciar sesión",
+    "forgotPassword": "Restablecer contraseña",
+    "resetPassword": "Nueva contraseña",
+    "accountSetup": "Activar cuenta",
+    "verifyEmail": "Verificar correo",
+    "selectOrganization": "Elegir organización",
+    "home": "Inicio",
+    "roles": "Roles y permisos",
+    "organizations": "Organizaciones",
+    "newOrganization": "Nueva organización",
+    "organization": "Organización",
+    "security": "Seguridad",
+    "documents": "Comprobantes",
+    "newDocument": "Nuevo comprobante",
+    "newNote": "Nueva nota",
+    "document": "Comprobante",
+    "customers": "Clientes",
+    "newCustomer": "Nuevo cliente",
+    "customer": "Cliente",
+    "sequences": "Secuencias",
+    "certificate": "Certificado digital",
+    "received": "Documentos recibidos",
+    "receivedDocument": "Documento recibido",
+    "settings": "Configuración",
+    "users": "Usuarios",
+    "contingency": "Contingencia",
+    "contingencies": "Contingencias",
+    "monitoring": "Monitoreo",
+    "onboarding": "Primeros pasos",
+    "onboardingBoard": "Incorporación",
+    "integrations": "Integraciones"
+  },
+  "notFound": {
+    "title": "Página no encontrada",
+    "description": "La dirección que busca no existe o fue movida.",
+    "home": "Ir al inicio"
+  },
+  "auth": {
+    "email": "Correo",
+    "password": "Contraseña",
+    "signIn": "Iniciar sesión",
+    "signingIn": "Entrando…",
+    "loginDescription": "Entre con el correo de su cuenta de BillingSoft.",
+    "forgotLink": "¿Olvidó su contraseña?",
+    "forgotTitle": "¿Olvidó su contraseña?",
+    "forgotDescription": "Le enviaremos un enlace para elegir una nueva.",
+    "sendLink": "Enviar enlace",
+    "forgotSent": "Si existe una cuenta con ese correo, le enviamos un enlace para restablecer la contraseña. Vence en 10 minutos.",
+    "backToLogin": "Volver a iniciar sesión",
+    "resetTitle": "Elija una nueva contraseña",
+    "newPassword": "Nueva contraseña",
+    "passwordHint": "Al menos {min} caracteres.",
+    "savePassword": "Guardar contraseña",
+    "resetDone": "Su contraseña fue cambiada. Por seguridad, cerramos todas sus sesiones abiertas.",
+    "setupTitle": "Active su cuenta",
+    "setupDescription": "Elija la contraseña con la que entrará a BillingSoft.",
+    "setupDone": "Su cuenta está lista. Ya puede iniciar sesión.",
+    "invalidLink": "El enlace no es válido o ya venció.",
+    "verifyTitle": "Verificación de correo",
+    "verifying": "Verificando su correo…",
+    "verified": "Su correo quedó verificado.",
+    "goToApp": "Ir a la aplicación",
+    "totpCode": "Código de verificación",
+    "platformLoginDescription": "Acceso exclusivo para el equipo de BillingSoft.",
+    "totpHint": "Su cuenta tiene la verificación en dos pasos activada: ingrese el código de 6 dígitos de su aplicación de autenticación."
+  },
+  "shell": {
+    "openMenu": "Abrir menú",
+    "closeMenu": "Cerrar menú",
+    "navigation": "Navegación principal",
+    "accountMenu": "Menú de la cuenta",
+    "signOut": "Cerrar sesión",
+    "language": "Idioma",
+    "organization": "Organización",
+    "switchOrganization": "Cambiar de organización",
+    "surface": {
+      "tenant": "Aplicación",
+      "platform": "Administración"
+    }
+  },
+  "languages": {
+    "es": "Español",
+    "en": "English"
+  },
+  "status": {
+    "checking": "Verificando el estado del sistema…",
+    "api": "API",
+    "database": "Base de datos",
+    "dgiiEnvironment": "Ambiente DGII",
+    "online": "En línea",
+    "offline": "Sin conexión"
+  },
+  "tenant": {
+    "nav": {
+      "home": "Inicio",
+      "roles": "Roles y permisos",
+      "security": "Seguridad",
+      "documents": "Comprobantes",
+      "customers": "Clientes",
+      "sequences": "Secuencias",
+      "certificate": "Certificado",
+      "received": "Recibidos",
+      "settings": "Configuración",
+      "users": "Usuarios",
+      "contingency": "Contingencia",
+      "integrations": "Integraciones"
+    },
+    "home": {
+      "greeting": "Hola, {name}",
+      "description": "Está trabajando en {organization}.",
+      "account": "Su cuenta",
+      "role": "Su rol",
+      "owner": "Propietario de la organización",
+      "noRole": "Sin rol asignado",
+      "status": "Estado del sistema",
+      "unverifiedEmail": "Su correo aún no está verificado.",
+      "sendVerification": "Enviar enlace de verificación",
+      "verificationSent": "Le enviamos un enlace de verificación. Vence en 24 horas."
+    },
+    "summary": {
+      "attention": "Requiere atención",
+      "awaitingDgii": "{count, plural, =0 {Ningún comprobante espera a la DGII} one {1 comprobante espera a la DGII} other {# comprobantes esperan a la DGII}}",
+      "rejected": "{count, plural, =0 {Ninguno rechazado} one {1 rechazado} other {# rechazados}}",
+      "nothingToAttend": "Todo al día: nada pendiente ni rechazado.",
+      "recent": "Comprobantes recientes",
+      "noDocuments": "Todavía no hay comprobantes.",
+      "sequences": "Secuencias",
+      "noSequences": "Todavía no hay secuencias registradas.",
+      "expires": "Vence el {date}",
+      "health": {
+        "ok": "Suficientes",
+        "low": "Por agotarse",
+        "none": "Sin números"
+      },
+      "certificate": "Certificado digital",
+      "certificateStates": {
+        "valid": "Vigente",
+        "expiring": "Por vencer",
+        "expired": "Vencido",
+        "not_yet_valid": "Aún no vigente",
+        "none": "Sin certificado"
+      },
+      "validUntil": "Vigente hasta el {date}",
+      "approvals": "Documentos recibidos",
+      "awaitingDecision": "{count, plural, =0 {Ninguno espera su decisión} one {1 espera su decisión} other {# esperan su decisión}}",
+      "dgii": "DGII",
+      "environment": "Ambiente: {environment}",
+      "contingency": "Contingencia"
+    },
+    "settings": {
+      "title": "Configuración",
+      "description": "Los datos de la organización que la DGII exige o imprime en cada comprobante, y sus valores por defecto.",
+      "rnc": "RNC",
+      "rncHint": "El RNC identifica al contribuyente y no cambia.",
+      "razonSocial": "Razón social",
+      "tradeName": "Nombre comercial",
+      "address": "Dirección",
+      "addressHint": "La DGII la exige en cada comprobante.",
+      "email": "Correo de la empresa",
+      "optionalHint": "Opcional.",
+      "defaultTax": "Impuesto por defecto de una línea nueva",
+      "save": "Guardar",
+      "saving": "Guardando…",
+      "saved": "Configuración guardada."
+    },
+    "users": {
+      "title": "Usuarios",
+      "description": "Quiénes pueden actuar en nombre de la organización, y con qué rol.",
+      "name": "Nombre",
+      "email": "Correo",
+      "role": "Rol",
+      "status": "Estado",
+      "owner": "Propietario",
+      "roleOf": "Rol de {name}",
+      "inviteTitle": "Invitar a un usuario",
+      "chooseRole": "Elija un rol",
+      "invite": "Invitar",
+      "inviting": "Invitando…",
+      "invitedNew": "Invitación enviada a {email}: recibirá un enlace para elegir su contraseña.",
+      "invitedExisting": "{email} ya tiene cuenta y ahora tiene acceso a la organización.",
+      "active": "Activo",
+      "pending": "Pendiente de activar",
+      "inactive": "Inactivo",
+      "deactivate": "Desactivar",
+      "reactivate": "Reactivar"
+    },
+    "picker": {
+      "title": "Elija una organización",
+      "description": "Su cuenta tiene acceso a varias organizaciones. Puede cambiar en cualquier momento desde la barra superior.",
+      "rnc": "RNC {rnc}"
+    },
+    "noAccess": {
+      "title": "Sin organizaciones",
+      "description": "Su cuenta aún no tiene acceso a ninguna organización. Pida a un administrador que se lo dé."
+    },
+    "roles": {
+      "title": "Roles y permisos",
+      "description": "Los permisos que existen en BillingSoft y cuáles le concede su rol en esta organización.",
+      "granted": "Concedido",
+      "notGranted": "No concedido"
+    },
+    "forbidden": {
+      "title": "Acceso restringido",
+      "description": "Su rol en esta organización no le permite ver esta página."
+    },
+    "roleNames": {
+      "admin": "Administrador",
+      "staff": "Personal (solo lectura)"
+    },
+    "documents": {
+      "title": "Comprobantes",
+      "description": "Los comprobantes fiscales electrónicos que emitió la organización.",
+      "new": "Nuevo comprobante",
+      "empty": "Todavía no hay comprobantes.",
+      "encf": "e-NCF",
+      "type": "Tipo",
+      "issuedOn": "Fecha",
+      "customer": "Cliente",
+      "total": "Total",
+      "status": "Estado",
+      "export": "Exportar CSV",
+      "filters": "Filtrar comprobantes",
+      "allTypes": "Todos los tipos",
+      "allStatuses": "Todos los estados",
+      "allCustomers": "Todos los clientes",
+      "from": "Emitidos desde",
+      "to": "Emitidos hasta",
+      "search": "Buscar por e-NCF",
+      "searchAction": "Buscar",
+      "clearFilters": "Quitar filtros",
+      "noMatches": "Ningún comprobante coincide con los filtros.",
+      "modifies": "Modifica {encf}"
+    },
+    "document": {
+      "backToList": "Volver a comprobantes",
+      "customer": "Cliente",
+      "issuedOn": "Fecha de emisión",
+      "total": "Total",
+      "securityCode": "Código de seguridad",
+      "creditable": "Disponible para notas de crédito",
+      "printed": "Ver representación impresa (PDF)",
+      "xml": "Descargar XML",
+      "creditNote": "Emitir nota de crédito",
+      "debitNote": "Emitir nota de débito",
+      "unsent": "Este comprobante está firmado, pero todavía no se ha enviado a la DGII.",
+      "inProcess": "La DGII lo está validando. Esta página se actualiza sola.",
+      "send": "Enviar a la DGII",
+      "sending": "Enviando…",
+      "submissions": "Envíos a la DGII",
+      "submittedAt": "Enviado el {date}",
+      "trackId": "TrackId: {trackId}",
+      "routes": {
+        "ecf": "Recepción de e-CF",
+        "rfce": "Resumen de factura de consumo"
+      },
+      "buyerApprovalTitle": "Aprobación comercial del comprador",
+      "buyerApproved": "El comprador aprobó este comprobante.",
+      "buyerRejected": "El comprador rechazó este comprobante. Para anularlo, emita una nota de crédito.",
+      "buyerReason": "Motivo: {reason}",
+      "buyerDecidedAt": "Decidido el {date}",
+      "modifies": "Modifica el comprobante <link>{encf}</link>",
+      "notes": "Notas sobre este comprobante"
+    },
+    "received": {
+      "title": "Documentos recibidos",
+      "description": "Los comprobantes que otros emisores le enviaron a la organización como compradora, y su aprobación comercial.",
+      "empty": "Todavía no ha recibido documentos.",
+      "noMatches": "Ningún documento coincide con la búsqueda.",
+      "filter": "Estado",
+      "filters": {
+        "all": "Todos",
+        "undecided": "Por decidir",
+        "approved": "Aprobados",
+        "rejected": "Rechazados"
+      },
+      "search": "Buscar por emisor, RNC o e-NCF",
+      "searchAction": "Buscar",
+      "encf": "e-NCF",
+      "type": "Tipo",
+      "issuer": "Emisor",
+      "issuedOn": "Emisión",
+      "total": "Total",
+      "decision": "Aprobación",
+      "decisions": {
+        "undecided": "Por decidir",
+        "approved": "Aprobado",
+        "rejected": "Rechazado"
+      },
+      "backToList": "Volver a recibidos",
+      "receivedAt": "Recibido",
+      "itbis": "ITBIS",
+      "referencedNcf": "NCF modificado",
+      "securityCode": "Código de seguridad",
+      "printed": "Ver representación impresa (PDF)",
+      "xml": "Descargar XML",
+      "acknowledgment": "Descargar acuse de recibo (ARECF)",
+      "decideTitle": "Aprobación comercial",
+      "decideHint": "Informe al emisor y a la DGII si la organización está conforme con esta transacción. La decisión se firma con el certificado de la organización y no se puede cambiar.",
+      "approve": "Aprobar",
+      "reject": "Rechazar",
+      "reason": "Motivo del rechazo",
+      "reasonHint": "El emisor recibe este texto. Hasta 250 caracteres.",
+      "submitApprove": "Aprobar documento",
+      "submitReject": "Rechazar documento",
+      "deciding": "Enviando…",
+      "decidedApproved": "Aprobado",
+      "decidedRejected": "Rechazado",
+      "decidedBy": "{date}, por {name}",
+      "rejectedReason": "Motivo: {reason}",
+      "deliveriesTitle": "Envíos de la decisión",
+      "targets": {
+        "dgii": "DGII",
+        "issuer": "Emisor"
+      },
+      "statuses": {
+        "pending": "Pendiente",
+        "delivered": "Entregado",
+        "refused": "No aceptado",
+        "failed": "Falló"
+      },
+      "attempts": "{count, plural, one {# intento} other {# intentos}}",
+      "lastAttemptAt": "Último intento: {date}",
+      "nextAttemptAt": "Próximo intento: {date}",
+      "deliveredAt": "Entregado el {date}",
+      "retry": "Reintentar"
+    },
+    "invoiceForm": {
+      "title": "Nuevo comprobante",
+      "description": "Se emite con fecha de hoy, se firma con el certificado de la organización y se envía a la DGII.",
+      "type": "Tipo de comprobante",
+      "customer": "Cliente",
+      "chooseCustomer": "Elija un cliente",
+      "noCustomer": "Sin cliente",
+      "identifications": {
+        "rnc": "RNC o cédula",
+        "foreignId": "identificación extranjera",
+        "either": "RNC, cédula o identificación extranjera"
+      },
+      "customerHints": {
+        "optional": "Opcional. Si lo indica, debe tener {ids}.",
+        "required": "El cliente debe tener {ids}.",
+        "from": "Desde DOP {amount}, el cliente debe tener {ids}."
+      },
+      "issue": "Emitir y enviar a la DGII",
+      "issuing": "Emitiendo…"
+    },
+    "documentForm": {
+      "incomeType": "Tipo de ingreso",
+      "payment": "Forma de pago",
+      "dueOn": "Fecha límite de pago",
+      "lines": "Productos y servicios",
+      "line": "Línea {number}",
+      "name": "Descripción",
+      "kind": "Bien o servicio",
+      "quantity": "Cantidad",
+      "unitPrice": "Precio unitario (sin ITBIS)",
+      "tax": "Impuesto",
+      "addLine": "Agregar línea",
+      "removeLine": "Quitar la línea {number}",
+      "itbisWithheld": "ITBIS retenido",
+      "isrWithheld": "ISR retenido",
+      "optional": "Opcional."
+    },
+    "noteForm": {
+      "backToDocument": "Volver al comprobante",
+      "title": "{type} sobre {encf}",
+      "description": "Se emite con fecha de hoy al comprador del comprobante, se firma con el certificado de la organización y se envía a la DGII.",
+      "unmodifiable": "Este comprobante no admite notas: todavía no se ha enviado a la DGII, la DGII lo rechazó o su e-NCF fue anulado.",
+      "fullyCredited": "Este comprobante ya fue acreditado en su totalidad.",
+      "buyer": "Comprador",
+      "noBuyer": "Sin comprador",
+      "originalTotal": "Total del comprobante",
+      "creditable": "Disponible para acreditar",
+      "modification": "Motivo",
+      "modifications": {
+        "void": "Anula el comprobante",
+        "correctsText": "Corrige texto del comprobante",
+        "correctsAmounts": "Corrige montos del comprobante"
+      },
+      "reason": "Explicación",
+      "reasonHint": "Opcional. Hasta 90 caracteres.",
+      "issue": "Emitir y enviar a la DGII",
+      "issuing": "Emitiendo…"
+    },
+    "customerPicker": {
+      "search": "Buscar cliente",
+      "inactive": "inactivo",
+      "narrow": "Se muestran {shown} de {total}: escriba para buscar.",
+      "none": "Todavía no hay clientes.",
+      "noMatches": "Ningún cliente coincide.",
+      "newCustomer": "Registrar un cliente"
+    },
+    "customers": {
+      "title": "Clientes",
+      "description": "A quién factura la organización.",
+      "new": "Nuevo cliente",
+      "empty": "Todavía no hay clientes.",
+      "name": "Nombre o razón social",
+      "rnc": "RNC o cédula",
+      "email": "Correo",
+      "address": "Dirección",
+      "rncHint": "Obligatorio para facturas de crédito fiscal.",
+      "optionalHint": "Opcional.",
+      "createTitle": "Nuevo cliente",
+      "editTitle": "Datos del cliente",
+      "save": "Guardar",
+      "saving": "Guardando…",
+      "saved": "Cliente guardado.",
+      "backToList": "Volver a clientes",
+      "statusFilter": "Mostrar",
+      "statuses": {
+        "active": "Activos",
+        "inactive": "Inactivos",
+        "all": "Todos"
+      },
+      "search": "Buscar por nombre, RNC, identificación o correo",
+      "searchAction": "Buscar",
+      "noMatches": "Ningún cliente coincide con la búsqueda.",
+      "identification": "Identificación",
+      "idKinds": {
+        "rnc": "RNC o cédula",
+        "foreignId": "Identificación extranjera",
+        "none": "Sin identificación"
+      },
+      "foreignId": "Identificación extranjera",
+      "foreignIdHint": "Pasaporte o identificación fiscal de otro país, de hasta 20 caracteres.",
+      "inactive": "Inactivo",
+      "statusTitle": "Estado del cliente",
+      "deactivateDescription": "Un cliente inactivo se conserva, con sus comprobantes, pero no se le emiten comprobantes nuevos.",
+      "reactivateDescription": "Este cliente está inactivo: no se le emiten comprobantes nuevos hasta que se reactive.",
+      "deactivate": "Desactivar cliente",
+      "reactivate": "Reactivar cliente"
+    },
+    "sequences": {
+      "title": "Secuencias",
+      "description": "Los rangos de e-NCF que la DGII autorizó a la organización. Cada comprobante toma su número de aquí.",
+      "empty": "Todavía no hay rangos registrados: no se puede emitir sin ellos.",
+      "type": "Tipo",
+      "range": "Rango",
+      "next": "Próximo",
+      "remaining": "Disponibles",
+      "expiresOn": "Vence",
+      "noExpiry": "No vence",
+      "usable": "En uso",
+      "notUsable": "Agotado o vencido",
+      "recordTitle": "Registrar un rango autorizado",
+      "rangeStart": "Desde",
+      "rangeEnd": "Hasta",
+      "expiresHint": "Déjela vacía en facturas de consumo (32) y notas de crédito (34): no vencen.",
+      "record": "Registrar rango",
+      "recording": "Registrando…",
+      "recorded": "Rango registrado."
+    },
+    "certificate": {
+      "title": "Certificado digital",
+      "description": "El certificado con el que se firman los comprobantes de la organización ante la DGII.",
+      "activeTitle": "Certificado activo",
+      "none": "La organización no tiene un certificado. Cárguelo para poder firmar comprobantes y enviarlos a la DGII.",
+      "states": {
+        "valid": "Vigente",
+        "expiring": "Vence pronto",
+        "expired": "Vencido",
+        "not_yet_valid": "Aún no vigente"
+      },
+      "expiringNotice": "Vence el {date}. Cargue el certificado renovado antes de esa fecha: sin un certificado vigente no se pueden firmar comprobantes.",
+      "expiredNotice": "Venció el {date}. No se pueden firmar comprobantes hasta cargar un certificado vigente.",
+      "notYetValidNotice": "Será válido a partir del {date}; hasta entonces no se pueden firmar comprobantes.",
+      "holder": "Titular",
+      "issuer": "Emitido por",
+      "fingerprint": "Huella",
+      "validFrom": "Válido desde",
+      "validTo": "Válido hasta",
+      "uploaded": "Cargado",
+      "uploadedOn": "{date}, por {name}",
+      "uploadTitle": "Cargar certificado",
+      "replaceTitle": "Reemplazar certificado",
+      "uploadHint": "El archivo .p12 o .pfx que le entregó la entidad certificadora y su contraseña. La contraseña no se guarda; la clave privada se guarda cifrada y solo se usa para firmar.",
+      "file": "Archivo del certificado (.p12 o .pfx)",
+      "password": "Contraseña del certificado",
+      "replaceWarning": "Al reemplazarlo, se elimina la clave privada del certificado actual: desde ese momento solo el nuevo podrá firmar.",
+      "confirmReplace": "Entiendo que el certificado actual dejará de poder firmar.",
+      "upload": "Cargar certificado",
+      "replace": "Reemplazar certificado",
+      "uploading": "Cargando…",
+      "uploadDone": "Certificado cargado.",
+      "fileUnreadable": "No se pudo leer el archivo seleccionado.",
+      "supersededTitle": "Certificados anteriores",
+      "supersededOn": "Reemplazado",
+      "logTitle": "Registro de firmas",
+      "logDescription": "Cada vez que se pidió firmar con la clave privada de la organización: cuándo, para qué, quién o qué lo pidió y con qué resultado.",
+      "logEmpty": "Todavía no se ha pedido ninguna firma.",
+      "at": "Fecha",
+      "documentRef": "Documento",
+      "actor": "Solicitado por",
+      "outcome": "Resultado",
+      "semilla": "Autenticación con la DGII",
+      "outcomes": {
+        "signed": "Firmado",
+        "no_active_certificate": "Sin certificado",
+        "certificate_not_yet_valid": "Certificado aún no vigente",
+        "certificate_expired": "Certificado vencido",
+        "failed": "Falló"
+      },
+      "actors": {
+        "apiClient": "Integración {name}",
+        "system": "Sistema ({name})"
+      }
+    },
+    "certificateNotice": {
+      "missing": "La organización no tiene un certificado digital: no se pueden firmar comprobantes.",
+      "expiring": "El certificado digital vence el {date}.",
+      "expired": "El certificado digital venció el {date}: no se pueden firmar comprobantes.",
+      "not_yet_valid": "El certificado digital será válido a partir del {date}: hasta entonces no se pueden firmar comprobantes.",
+      "action": "Ir a Certificado"
+    }
+  },
+  "permissions": {
+    "billing": {
+      "access": "Acceso total",
+      "invoices": {
+        "view": "Ver comprobantes",
+        "manage": "Emitir y editar comprobantes",
+        "void": "Anular comprobantes"
+      },
+      "customers": {
+        "manage": "Gestionar clientes"
+      },
+      "received": {
+        "view": "Ver documentos recibidos",
+        "decide": "Aprobar o rechazar documentos recibidos"
+      },
+      "certificates": {
+        "manage": "Gestionar el certificado digital"
+      },
+      "reports": {
+        "view": "Ver reportes"
+      },
+      "users": "Gestionar usuarios",
+      "roles": "Gestionar roles",
+      "sequences": {
+        "manage": "Registrar secuencias (rangos de e-NCF)"
+      },
+      "settings": {
+        "manage": "Editar los datos y valores por defecto de la organización"
+      },
+      "contingency": {
+        "manage": "Declarar, terminar y regularizar una contingencia notificada"
+      },
+      "api": {
+        "manage": "Gestionar claves de API y el webhook"
+      }
+    }
+  },
+  "platform": {
+    "nav": {
+      "organizations": "Organizaciones",
+      "security": "Seguridad",
+      "contingencies": "Contingencias",
+      "onboarding": "Incorporación",
+      "monitoring": "Monitoreo"
+    },
+    "organizations": {
+      "title": "Organizaciones",
+      "description": "Los clientes de BillingSoft y su estado.",
+      "new": "Nueva organización",
+      "empty": "Todavía no hay organizaciones.",
+      "razonSocial": "Razón social",
+      "rnc": "RNC",
+      "plan": "Plan",
+      "ambiente": "Ambiente DGII",
+      "onboarding": "Incorporación",
+      "status": "Estado",
+      "active": "Activa",
+      "inactive": "Inactiva",
+      "onboardingStatus": {
+        "pending": "Pendiente",
+        "complete": "Completa"
+      },
+      "address": "Dirección"
+    },
+    "form": {
+      "createTitle": "Nueva organización",
+      "createDescription": "Crea la organización, sus roles iniciales y su administrador. Si el correo no tiene cuenta, se le envía un enlace para elegir su contraseña.",
+      "adminSection": "Administrador inicial",
+      "adminName": "Nombre",
+      "adminEmail": "Correo",
+      "create": "Crear organización",
+      "creating": "Creando…",
+      "createdInvited": "Se creó {name}. Enviamos a {email} un enlace para elegir su contraseña.",
+      "createdExisting": "Se creó {name}. {email} ya tenía cuenta y ahora tiene acceso.",
+      "editTitle": "Datos de la organización",
+      "rncFixed": "El RNC identifica al contribuyente y no se puede cambiar.",
+      "saved": "Cambios guardados.",
+      "statusTitle": "Estado",
+      "deactivate": "Desactivar organización",
+      "reactivate": "Reactivar organización",
+      "deactivateHint": "Desactivar no borra nada: sus usuarios pierden el acceso y todos sus datos se conservan.",
+      "deactivated": "La organización está desactivada.",
+      "backToList": "Volver a organizaciones",
+      "save": "Guardar cambios",
+      "saving": "Guardando…",
+      "addressHint": "Como aparecerá en sus comprobantes: la DGII la exige."
+    },
+    "ambientes": {
+      "testecf": "Pruebas (testecf)",
+      "certecf": "Certificación (certecf)",
+      "ecf": "Producción (ecf)"
+    },
+    "contingencies": {
+      "title": "Contingencias abiertas",
+      "description": "Las contingencias de todas las organizaciones que no se han cerrado, las más urgentes primero.",
+      "empty": "No hay contingencias abiertas."
+    },
+    "onboarding": {
+      "title": "Incorporación",
+      "description": "Los pasos de cada organización activa, las más atrasadas primero.",
+      "empty": "No hay organizaciones activas.",
+      "organization": "Organización",
+      "status": "Estado",
+      "done": "Hecho",
+      "missing": "Falta",
+      "complete": "Completa",
+      "missingSteps": "Falta: {steps}"
+    },
+    "monitoring": {
+      "title": "Monitoreo",
+      "description": "El estado de la plataforma: las alertas abiertas, los servicios que se chequean cada minuto, la disponibilidad comprometida del mes y el tráfico de la API. Las alertas también llegan por correo a operaciones.",
+      "alertsTitle": "Alertas abiertas",
+      "noAlerts": "No hay alertas abiertas.",
+      "openedOn": "Desde {date}",
+      "severities": {
+        "critical": "Crítica",
+        "warning": "Aviso"
+      },
+      "resolvedTitle": "Resueltas en los últimos 7 días",
+      "noResolved": "Ninguna.",
+      "resolvedOn": "Resuelta el {date}",
+      "servicesTitle": "Servicios",
+      "noServices": "Todavía no hay chequeos.",
+      "targets": {
+        "api": "API (navegador → API → MongoDB)",
+        "dashboard": "Panel de clientes",
+        "admin": "Consola de administración",
+        "marketing": "Sitio público",
+        "dgii": "DGII (autenticación)"
+      },
+      "up": "Responde",
+      "down": "No responde",
+      "latency": "{ms} ms",
+      "failingFor": "{count, plural, one {falla desde hace 1 chequeo} other {fallan los últimos # chequeos}}",
+      "slaTitle": "Disponibilidad de {month}",
+      "slaTarget": "Compromiso",
+      "slaDowntime": "Caída acumulada",
+      "slaMeasured": "Medida",
+      "slaMinutes": "{used} de {allowed} min permitidos",
+      "slaNone": "Sin datos",
+      "trafficTitle": "Tráfico de la API (últimos {minutes} min)",
+      "requests": "Solicitudes",
+      "serverErrors": "Errores del servidor",
+      "errorRate": "Tasa de error",
+      "p95": "Latencia p95",
+      "none": "—"
+    }
+  },
+  "marketing": {
+    "skipToContent": "Saltar al contenido",
+    "nav": {
+      "product": "Producto",
+      "pricing": "Precios",
+      "about": "Nosotros",
+      "contact": "Contacto",
+      "signIn": "Iniciar sesión",
+      "requestDemo": "Solicitar demostración",
+      "menu": "Menú",
+      "otherLanguage": "English",
+      "otherLanguageLabel": "Read this page in English"
+    },
+    "footer": {
+      "tagline": "Facturación electrónica e-CF para República Dominicana.",
+      "product": "Producto",
+      "company": "Empresa",
+      "legal": "Legal",
+      "terms": "Términos del servicio",
+      "privacy": "Política de privacidad",
+      "rights": "© {year} BillingSoft. Todos los derechos reservados."
+    },
+    "meta": {
+      "home": {
+        "title": "BillingSoft · Facturación electrónica e-CF para República Dominicana",
+        "description": "Genere, firme y transmita sus comprobantes fiscales electrónicos (e-CF) a la DGII desde una aplicación o integrando su sistema por API."
+      },
+      "product": {
+        "title": "Producto",
+        "description": "Todos los tipos de e-CF, firma digital con custodia cifrada, transmisión a la DGII con seguimiento de estado y una API para integrar su ERP, POS o PMS."
+      },
+      "pricing": {
+        "title": "Precios",
+        "description": "Planes según su volumen de comprobantes y su forma de emitir: desde la aplicación o integrando su sistema por API."
+      },
+      "about": {
+        "title": "Nosotros",
+        "description": "BillingSoft nace en República Dominicana para que emitir comprobantes fiscales electrónicos sea simple, seguro y confiable."
+      },
+      "contact": {
+        "title": "Contacto",
+        "description": "Solicite una demostración o una propuesta de BillingSoft para su empresa."
+      },
+      "terms": {
+        "title": "Términos del servicio",
+        "description": "Las condiciones en que BillingSoft presta su servicio de facturación electrónica."
+      },
+      "privacy": {
+        "title": "Política de privacidad",
+        "description": "Cómo BillingSoft trata los datos personales conforme a la Ley 172-13."
+      }
+    },
+    "home": {
+      "eyebrow": "Comprobantes fiscales electrónicos",
+      "title": "Facturación electrónica para República Dominicana",
+      "lead": "BillingSoft genera, firma y transmite sus e-CF a la DGII, y le avisa del resultado de cada uno. Emita desde nuestra aplicación o desde su propio sistema.",
+      "primaryCta": "Solicitar una demostración",
+      "secondaryCta": "Conocer el producto",
+      "featuresTitle": "Lo que BillingSoft hace por usted",
+      "features": {
+        "types": {
+          "title": "Todos los e-CF",
+          "description": "Facturas de crédito fiscal y de consumo, notas de crédito y débito, y los demás tipos que su negocio necesite."
+        },
+        "signature": {
+          "title": "Firma digital segura",
+          "description": "Su certificado se custodia cifrado y cada firma queda registrada: quién, qué documento y cuándo."
+        },
+        "api": {
+          "title": "API para integradores",
+          "description": "Conecte su ERP, POS o PMS y emita comprobantes sin tratar directamente con la DGII."
+        }
+      },
+      "stepsTitle": "Cómo funciona",
+      "steps": {
+        "setup": {
+          "title": "Configure su organización",
+          "description": "Cargue su certificado digital y sus secuencias autorizadas. Le acompañamos en cada paso."
+        },
+        "issue": {
+          "title": "Emita sus comprobantes",
+          "description": "Desde la aplicación o por API: BillingSoft arma el XML que exige la DGII y lo firma."
+        },
+        "track": {
+          "title": "Siga cada resultado",
+          "description": "BillingSoft transmite a la DGII, consulta el estado y le informa si fue aceptado o rechazado."
+        }
+      },
+      "ctaTitle": "¿Listo para empezar?",
+      "ctaDescription": "Cuéntenos sobre su empresa y le mostramos BillingSoft funcionando con sus casos."
+    },
+    "product": {
+      "title": "Todo lo que necesita para emitir e-CF",
+      "lead": "Una sola plataforma para emitir, firmar, transmitir y conservar sus comprobantes fiscales electrónicos.",
+      "sections": {
+        "documents": {
+          "title": "Todos los tipos de comprobante",
+          "description": "Factura de crédito fiscal (31), factura de consumo (32), notas de débito (33) y crédito (34), y los comprobantes de compras, gastos menores, regímenes especiales, gubernamentales, exportaciones y pagos al exterior. Cada XML se valida contra los esquemas oficiales de la DGII antes de firmarse."
+        },
+        "signature": {
+          "title": "Firma y custodia del certificado",
+          "description": "Su certificado digital se guarda cifrado y solo se usa dentro de un servicio de firma aislado. Cada firma queda en un registro de auditoría que usted puede consultar."
+        },
+        "transmission": {
+          "title": "Transmisión y seguimiento",
+          "description": "BillingSoft envía cada comprobante a la DGII, consulta su estado y le informa del resultado: aceptado, aceptado condicional o rechazado, con el motivo."
+        },
+        "integration": {
+          "title": "API para su sistema",
+          "description": "Su ERP, POS o PMS crea comprobantes con una API REST y recibe los cambios de estado por webhooks firmados. Los reintentos nunca emiten un comprobante dos veces."
+        },
+        "organizations": {
+          "title": "Varias organizaciones, un acceso",
+          "description": "Si administra más de un RNC —por ejemplo, como firma contable— cambia entre organizaciones sin cerrar sesión, con un rol distinto en cada una."
+        },
+        "security": {
+          "title": "Seguridad desde el diseño",
+          "description": "Los datos de cada organización están aislados, los accesos se controlan por roles y permisos, y las sesiones se pueden revocar al instante."
+        }
+      }
+    },
+    "pricing": {
+      "title": "Precios a la medida de su volumen",
+      "lead": "El precio depende de cuántos comprobantes emite al mes y de si los emite desde la aplicación o integrando su sistema por API. Escríbanos y le enviamos una propuesta.",
+      "plans": {
+        "app": {
+          "name": "Aplicación",
+          "description": "Para negocios que emiten sus comprobantes desde BillingSoft."
+        },
+        "api": {
+          "name": "API",
+          "description": "Para empresas que integran su ERP, POS o PMS."
+        },
+        "firms": {
+          "name": "Firmas y grupos",
+          "description": "Para quienes gestionan varios RNC."
+        }
+      },
+      "quote": "Precio según volumen",
+      "requestQuote": "Solicitar propuesta",
+      "includedTitle": "Incluido en todos los planes",
+      "included": {
+        "support": "Soporte en español",
+        "updates": "Actualizaciones cuando la DGII cambia sus especificaciones",
+        "security": "Certificado custodiado con cifrado y registro de cada firma"
+      },
+      "features": {
+        "issue": "Emisión de todos los tipos de e-CF",
+        "users": "Usuarios con roles y permisos",
+        "storage": "Conservación de sus comprobantes",
+        "everythingInApp": "Todo lo de Aplicación",
+        "api": "API REST y webhooks firmados",
+        "keys": "Llaves de API por sistema, con rotación",
+        "everythingInApi": "Todo lo de API",
+        "organizations": "Varias organizaciones en un mismo acceso",
+        "onboarding": "Acompañamiento en la incorporación de cada RNC"
+      }
+    },
+    "about": {
+      "title": "Facturación electrónica hecha en República Dominicana",
+      "lead": "BillingSoft existe para que cumplir con la facturación electrónica sea una tarea simple y segura, no un proyecto de tecnología.",
+      "sections": {
+        "mission": {
+          "title": "Nuestra misión",
+          "description": "Que cualquier contribuyente dominicano —de una tienda a un grupo hotelero— emita sus comprobantes fiscales electrónicos con confianza, desde el primer día."
+        },
+        "approach": {
+          "title": "Cómo trabajamos",
+          "description": "Construimos sobre las especificaciones publicadas por la DGII y las validamos contra sus propios esquemas y ambientes de prueba. Cuando algo no está claro, lo confirmamos antes de suponerlo."
+        },
+        "security": {
+          "title": "La seguridad primero",
+          "description": "Custodiamos certificados digitales y documentos fiscales con la seriedad que eso exige: cifrado, aislamiento entre clientes, registro de auditoría y acceso mínimo necesario."
+        }
+      }
+    },
+    "contact": {
+      "title": "Hablemos",
+      "lead": "Cuéntenos sobre su empresa y cómo emite hoy. Le respondemos con una demostración o una propuesta.",
+      "name": "Nombre",
+      "email": "Correo",
+      "company": "Empresa (opcional)",
+      "phone": "Teléfono (opcional)",
+      "message": "¿En qué le podemos ayudar?",
+      "submit": "Enviar",
+      "sending": "Enviando…",
+      "sent": "¡Gracias! Recibimos su mensaje y le responderemos pronto.",
+      "privacyNote": "Usaremos estos datos solo para responderle. Vea nuestra política de privacidad."
+    },
+    "legal": {
+      "updated": "Última actualización: {date}"
+    },
+    "notFound": {
+      "title": "Página no encontrada",
+      "description": "La página que busca no existe o fue movida.",
+      "home": "Ir al inicio"
+    }
+  },
+  "security": {
+    "title": "Seguridad",
+    "description": "Cómo protege su cuenta al iniciar sesión.",
+    "twoStepTitle": "Verificación en dos pasos",
+    "on": "Activada",
+    "off": "Desactivada",
+    "offDescription": "Opcional: además de su contraseña, al iniciar sesión se le pedirá el código de una aplicación de autenticación (como Google Authenticator, Microsoft Authenticator o 1Password).",
+    "onDescription": "Al iniciar sesión se le pide su contraseña y el código de su aplicación de autenticación.",
+    "enable": "Activar",
+    "scan": "1. Escanee este código con su aplicación de autenticación.",
+    "qrAlt": "Código QR para su aplicación de autenticación",
+    "manualKey": "¿No puede escanearlo? Ingrese esta clave:",
+    "codeLabel": "2. Código de 6 dígitos que muestra la aplicación",
+    "confirm": "Confirmar y activar",
+    "cancel": "Cancelar",
+    "enabledDone": "La verificación en dos pasos quedó activada. Cerramos sus otras sesiones abiertas.",
+    "currentPassword": "Contraseña actual",
+    "disable": "Desactivar",
+    "disabledDone": "La verificación en dos pasos quedó desactivada."
+  },
+  "ecf": {
+    "types": {
+      "31": "Factura de crédito fiscal",
+      "32": "Factura de consumo",
+      "33": "Nota de débito",
+      "34": "Nota de crédito",
+      "41": "Compras",
+      "43": "Gastos menores",
+      "44": "Regímenes especiales",
+      "45": "Gubernamental",
+      "46": "Exportaciones",
+      "47": "Pagos al exterior"
+    },
+    "statuses": {
+      "signed": "Firmado, sin enviar",
+      "in_process": "En proceso",
+      "accepted": "Aceptado",
+      "conditionally_accepted": "Aceptado condicional",
+      "rejected": "Rechazado",
+      "unresolved": "Sin respuesta de la DGII",
+      "annulled": "Anulado"
+    },
+    "taxes": {
+      "itbis18": "ITBIS 18%",
+      "itbis16": "ITBIS 16%",
+      "itbis0": "ITBIS 0%",
+      "exempt": "Exento"
+    },
+    "kinds": {
+      "good": "Bien",
+      "service": "Servicio"
+    },
+    "incomeTypes": {
+      "01": "Ingresos por operaciones",
+      "02": "Ingresos financieros",
+      "03": "Ingresos extraordinarios",
+      "04": "Ingresos por arrendamientos",
+      "05": "Venta de activo depreciable",
+      "06": "Otros ingresos"
+    },
+    "payments": {
+      "cash": "Contado",
+      "credit": "Crédito",
+      "free": "Gratuito"
+    }
+  },
+  "contingency": {
+    "title": "Contingencia",
+    "description": "Qué hacer cuando no se pueden enviar comprobantes a la DGII, y los plazos que corren.",
+    "empty": "No ha habido contingencias.",
+    "declareTitle": "Declarar una contingencia notificada",
+    "declareHelp": "Si no puede generar e-CF en absoluto, notifique a la DGII y emita documentos no electrónicos autorizados por un máximo de 15 días calendario; luego tiene 30 días para regularizarlos. Solo cuenta una contingencia notificada: registre aquí la notificación. Cuando el problema es solo de conexión con la DGII, BillingSoft sigue firmando y envía los comprobantes en cuanto pueda, sin que usted haga nada.",
+    "startedOn": "Primer día",
+    "dgiiReference": "Referencia de la notificación a la DGII",
+    "reason": "Motivo",
+    "declare": "Declarar contingencia",
+    "kinds": {
+      "offline_signing": "Firma sin conexión con la DGII",
+      "notified": "Contingencia notificada (documentos no electrónicos)"
+    },
+    "statuses": {
+      "active": "En curso",
+      "ended": "Terminada",
+      "closed": "Cerrada"
+    },
+    "since": "Desde {date}",
+    "until": "hasta {date}",
+    "reasonOf": "Motivo: {reason}",
+    "referenceOf": "Referencia de la DGII: {reference}",
+    "pending": "{count, plural, =0 {Ningún comprobante pendiente de enviar} one {1 comprobante pendiente de enviar} other {# comprobantes pendientes de enviar}}",
+    "deadlines": {
+      "end": "Debe terminar a más tardar el {date}",
+      "regularize": "Debe regularizarse a más tardar el {date}",
+      "transmit": "Debe enviar los comprobantes a la DGII a más tardar el {date}"
+    },
+    "overdue": "Vencido",
+    "end": "Terminar contingencia",
+    "regularize": "Marcar como regularizada",
+    "documentNote": "Emitido en contingencia: se envía a la DGII cuando haya conexión, y su impresión lo indica."
+  },
+  "onboarding": {
+    "title": "Primeros pasos",
+    "description": "Lo que falta para emitir comprobantes fiscales electrónicos.",
+    "complete": "La organización completó su incorporación.",
+    "done": "Hecho",
+    "pending": "Pendiente",
+    "banner": "{count, plural, one {Falta 1 paso} other {Faltan # pasos}} para completar la incorporación de la organización.",
+    "continue": "Continuar",
+    "receptionUrl": "URL de recepción",
+    "approvalUrl": "URL de aprobación comercial",
+    "steps": {
+      "profile": {
+        "title": "Datos de la empresa",
+        "todo": "Indique la dirección de la empresa, que la DGII exige en cada comprobante.",
+        "action": "Ir a Configuración"
+      },
+      "certificate": {
+        "title": "Certificado digital",
+        "todo": "Suba el certificado digital (.p12 o .pfx) con el que se firmarán los comprobantes.",
+        "action": "Ir a Certificado"
+      },
+      "sequences": {
+        "title": "Secuencias",
+        "todo": "Registre los rangos de e-NCF que la DGII autorizó a la empresa.",
+        "action": "Ir a Secuencias"
+      },
+      "directory": {
+        "title": "Directorio de la DGII",
+        "todo": "Registre ante la DGII estas direcciones, con las que otros emisores le enviarán comprobantes y aprobaciones. Aparece aquí cuando la DGII la incluya en su directorio."
+      },
+      "first_document": {
+        "title": "Primer comprobante",
+        "todo": "Emita un comprobante y espere a que la DGII lo acepte.",
+        "action": "Emitir un comprobante"
+      }
+    }
+  },
+  "integrations": {
+    "title": "Integraciones",
+    "description": "Conecte otro sistema a BillingSoft: claves de API para emitir y consultar comprobantes, y un webhook para enterarse de lo que decide la DGII.",
+    "docs": "Documentación de la API",
+    "shownOnce": "Cópiela ahora: no se vuelve a mostrar.",
+    "keys": {
+      "title": "Claves de API",
+      "help": "Cada clave actúa en nombre de toda la organización. Para cambiar una clave sin interrupciones, cree la nueva, configure el sistema con ella y después revoque la anterior.",
+      "name": "Nombre de la clave",
+      "nameHint": "Para qué sistema es, por ejemplo «Pilloto, producción».",
+      "create": "Crear clave",
+      "created": "Su clave de API",
+      "empty": "Todavía no hay claves.",
+      "lastUsed": "Último uso: {date}",
+      "neverUsed": "Sin uso",
+      "revoked": "Revocada",
+      "revoke": "Revocar"
+    },
+    "webhook": {
+      "title": "Webhook",
+      "help": "BillingSoft envía a esta URL, firmados, los eventos: comprobante aceptado, rechazado o aceptado condicional, documento recibido, contingencia y secuencia por agotarse. Se reintenta durante unas 8 horas si su sistema no responde.",
+      "current": "URL actual:",
+      "url": "URL del webhook",
+      "urlHint": "Debe ser https y una dirección pública.",
+      "save": "Guardar URL",
+      "rotate": "Cambiar el secreto de firma",
+      "secret": "Secreto de firma",
+      "deliveries": "Últimos envíos",
+      "statuses": {
+        "pending": "Pendiente",
+        "delivered": "Entregado",
+        "failed": "Fallido"
+      },
+      "attempts": "{count, plural, one {1 intento} other {# intentos}}"
+    }
+  }
+}

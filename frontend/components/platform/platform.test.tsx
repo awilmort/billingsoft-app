@@ -1,0 +1,259 @@
+/** @vitest-environment jsdom */
+import type { PlatformOrganization } from '@billingsoft/shared';
+import { fireEvent, screen, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { requestsMade, sentBody, stubApi, UNAUTHENTICATED } from '@/test/api-stub';
+import { renderWithProviders } from '@/test/render';
+import { CreateOrganizationForm } from './create-organization-form';
+import { OrganizationDetail } from './organization-detail';
+import { OrganizationsList } from './organizations-list';
+import { PlatformShell } from './platform-shell';
+
+const router = { replace: vi.fn(), refresh: vi.fn() };
+vi.mock('next/navigation', () => ({
+  useRouter: () => router,
+  usePathname: () => '/organizaciones',
+}));
+
+const ORGANIZATION: PlatformOrganization = {
+  id: '0123456789abcdef01234567',
+  razonSocial: 'Hotel Ejemplo SRL',
+  rnc: '131000001',
+  plan: 'standard',
+  ambiente: 'testecf',
+  onboardingStatus: 'pending',
+  isActive: true,
+  createdAt: '2026-10-06T12:00:00.000Z',
+};
+const ORGANIZATION_PATH = `/api/platform/organizations/${ORGANIZATION.id}`;
+
+beforeEach(() => {
+  router.replace.mockReset();
+  window.history.pushState({}, '', '/organizaciones');
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+const type = (label: string, value: string) =>
+  fireEvent.change(screen.getByLabelText(label), { target: { value } });
+
+describe('PlatformShell', () => {
+  it('shows the console to an operator, with their name in the account menu', async () => {
+    stubApi({
+      '/api/platform/me': {
+        status: 200,
+        body: {
+          operator: {
+            id: 'p1',
+            email: 'ops@billingsoft.net',
+            name: 'Operadora',
+            totpEnabled: false,
+          },
+        },
+      },
+    });
+    renderWithProviders(
+      <PlatformShell>
+        <p>consola</p>
+      </PlatformShell>,
+    );
+
+    expect(await screen.findByText('consola')).toBeDefined();
+    expect(screen.getByRole('link', { name: 'Organizaciones' }).getAttribute('aria-current')).toBe(
+      'page',
+    );
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Menú de la cuenta' }), { key: 'Enter' });
+    expect(await screen.findByText('ops@billingsoft.net')).toBeDefined();
+  });
+
+  it('sends anyone without an operator session to the console login, and back', async () => {
+    stubApi({ '/api/platform/me': UNAUTHENTICATED });
+    renderWithProviders(
+      <PlatformShell>
+        <p>consola</p>
+      </PlatformShell>,
+    );
+
+    await vi.waitFor(() =>
+      expect(router.replace).toHaveBeenCalledWith('/login?next=%2Forganizaciones'),
+    );
+    expect(screen.queryByText('consola')).toBeNull();
+  });
+});
+
+describe('OrganizationsList', () => {
+  it('lists Organizations with their status, linking to each', async () => {
+    stubApi({
+      '/api/platform/organizations': {
+        status: 200,
+        body: {
+          organizations: [
+            ORGANIZATION,
+            { ...ORGANIZATION, id: 'x', razonSocial: 'Otra', isActive: false },
+          ],
+        },
+      },
+    });
+    renderWithProviders(<OrganizationsList />);
+
+    const link = await screen.findByRole('link', { name: 'Hotel Ejemplo SRL' });
+    expect(link.getAttribute('href')).toBe(`/organizaciones/${ORGANIZATION.id}`);
+    const row = link.closest('tr')!;
+    expect(within(row).getByText('131000001')).toBeDefined();
+    expect(within(row).getByText('Pendiente')).toBeDefined();
+    expect(within(row).getByText('Activa')).toBeDefined();
+    expect(
+      within(screen.getByRole('link', { name: 'Otra' }).closest('tr')!).getByText('Inactiva'),
+    ).toBeDefined();
+  });
+
+  it('says so when there are none', async () => {
+    stubApi({ '/api/platform/organizations': { status: 200, body: { organizations: [] } } });
+    renderWithProviders(<OrganizationsList />);
+
+    expect(await screen.findByText('Todavía no hay organizaciones.')).toBeDefined();
+  });
+});
+
+describe('CreateOrganizationForm', () => {
+  function fill() {
+    type('Razón social', 'Hotel Ejemplo SRL');
+    type('RNC', '131000001');
+    type('Plan', 'standard');
+    type('Dirección', 'Calle El Conde 1, Santo Domingo');
+    fireEvent.change(screen.getByLabelText('Ambiente DGII'), { target: { value: 'certecf' } });
+    type('Nombre', 'Ana Admin');
+    type('Correo', 'ana@hotel.example');
+    fireEvent.click(screen.getByRole('button', { name: 'Crear organización' }));
+  }
+
+  it('provisions the Organization and its admin in one call, and reports the invitation', async () => {
+    const fetchMock = stubApi({
+      'POST /api/platform/organizations': {
+        status: 201,
+        body: { organization: ORGANIZATION, admin: { email: 'ana@hotel.example', invited: true } },
+      },
+    });
+    renderWithProviders(<CreateOrganizationForm />);
+
+    fill();
+
+    expect((await screen.findByRole('status')).textContent).toBe(
+      'Se creó Hotel Ejemplo SRL. Enviamos a ana@hotel.example un enlace para elegir su contraseña.',
+    );
+    expect(sentBody(fetchMock)).toEqual({
+      razonSocial: 'Hotel Ejemplo SRL',
+      rnc: '131000001',
+      plan: 'standard',
+      address: 'Calle El Conde 1, Santo Domingo',
+      ambiente: 'certecf',
+      admin: { name: 'Ana Admin', email: 'ana@hotel.example' },
+    });
+    expect(screen.getByRole('link', { name: 'Hotel Ejemplo SRL' }).getAttribute('href')).toBe(
+      `/organizaciones/${ORGANIZATION.id}`,
+    );
+  });
+
+  it("shows the API's field errors next to their fields, the admin's included", async () => {
+    stubApi({
+      'POST /api/platform/organizations': {
+        status: 409,
+        body: {
+          error: {
+            code: 'CONFLICT',
+            message: 'Ya existe una organización con ese RNC.',
+            fields: {
+              rnc: 'Ya existe una organización con ese RNC.',
+              'admin.email': 'Desactivado.',
+            },
+          },
+        },
+      },
+    });
+    renderWithProviders(<CreateOrganizationForm />);
+
+    fill();
+
+    expect(await screen.findByRole('alert')).toBeDefined();
+    expect(screen.getByLabelText('RNC').getAttribute('aria-invalid')).toBe('true');
+    expect(screen.getByLabelText('Correo').getAttribute('aria-invalid')).toBe('true');
+  });
+});
+
+describe('OrganizationDetail', () => {
+  it('saves only the fields that changed', async () => {
+    const fetchMock = stubApi({
+      [ORGANIZATION_PATH]: { status: 200, body: { organization: ORGANIZATION } },
+      [`PATCH ${ORGANIZATION_PATH}`]: {
+        status: 200,
+        body: { organization: { ...ORGANIZATION, plan: 'pro' } },
+      },
+    });
+    renderWithProviders(<OrganizationDetail id={ORGANIZATION.id} />);
+
+    await screen.findByRole('heading', { name: 'Hotel Ejemplo SRL' });
+    expect((screen.getByLabelText('RNC') as HTMLInputElement).readOnly).toBe(true);
+    type('Plan', 'pro');
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }));
+
+    expect((await screen.findByRole('status')).textContent).toBe('Cambios guardados.');
+    const index = requestsMade(fetchMock).indexOf(`PATCH ${ORGANIZATION_PATH}`);
+    expect(sentBody(fetchMock, index)).toEqual({ plan: 'pro' });
+  });
+
+  it('adds the address an Organization provisioned before it was asked for lacks', async () => {
+    const fetchMock = stubApi({
+      [ORGANIZATION_PATH]: { status: 200, body: { organization: ORGANIZATION } },
+      [`PATCH ${ORGANIZATION_PATH}`]: {
+        status: 200,
+        body: { organization: { ...ORGANIZATION, address: 'Calle El Conde 1' } },
+      },
+    });
+    renderWithProviders(<OrganizationDetail id={ORGANIZATION.id} />);
+
+    await screen.findByRole('heading', { name: 'Hotel Ejemplo SRL' });
+    type('Dirección', 'Calle El Conde 1');
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }));
+
+    await screen.findByRole('status');
+    const index = requestsMade(fetchMock).indexOf(`PATCH ${ORGANIZATION_PATH}`);
+    expect(sentBody(fetchMock, index)).toEqual({ address: 'Calle El Conde 1' });
+  });
+
+  it('deactivates instead of deleting, and can reactivate', async () => {
+    let organization = ORGANIZATION;
+    const fetchMock = stubApi({
+      [ORGANIZATION_PATH]: () => ({ status: 200, body: { organization } }),
+      [`PATCH ${ORGANIZATION_PATH}`]: () => {
+        organization = { ...organization, isActive: !organization.isActive };
+        return { status: 200, body: { organization } };
+      },
+    });
+    renderWithProviders(<OrganizationDetail id={ORGANIZATION.id} />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Desactivar organización' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Reactivar organización' }));
+    await screen.findByRole('button', { name: 'Desactivar organización' });
+
+    const patches = requestsMade(fetchMock)
+      .map((request, index) => [request, index] as const)
+      .filter(([request]) => request.startsWith('PATCH'))
+      .map(([, index]) => sentBody(fetchMock, index));
+    expect(patches).toEqual([{ isActive: false }, { isActive: true }]);
+    expect(requestsMade(fetchMock).some((request) => request.startsWith('DELETE'))).toBe(false);
+  });
+
+  it('reports an unknown Organization', async () => {
+    stubApi({
+      [ORGANIZATION_PATH]: {
+        status: 404,
+        body: { error: { code: 'NOT_FOUND', message: 'Recurso no encontrado.' } },
+      },
+    });
+    renderWithProviders(<OrganizationDetail id={ORGANIZATION.id} />);
+
+    expect((await screen.findByRole('alert')).textContent).toBe('Recurso no encontrado.');
+  });
+});

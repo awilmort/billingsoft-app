@@ -1,0 +1,73 @@
+# Render Blueprint for the API (BILLINGSOFT_ARCHITECTURE.md §8). Secrets are declared with
+# `sync: false`: Render asks for their values when the Blueprint is applied and never reads them
+# from this file.
+services:
+  - type: web
+    name: billingsoft-api
+    runtime: node
+    region: virginia
+    plan: starter
+    branch: main
+    rootDir: backend
+    # --include=dev: the build needs devDependencies (esbuild), which NODE_ENV=production omits.
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: node dist/index.js
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NODE_VERSION
+        value: '22'
+      - key: LOG_LEVEL
+        value: info
+      # Render's load balancer only. Never more: integrators reach the API directly, and trusting a
+      # hop that isn't there lets them forge X-Forwarded-For (BILLINGSOFT_ARCHITECTURE.md §8).
+      - key: TRUST_PROXY
+        value: '1'
+      - key: DGII_ENVIRONMENT
+        value: testecf
+      # BillingSoft's own RNC: its Organization's DGII session refreshes the DGII directory cache.
+      # Set once that Organization exists with its certificate; until then the refresh is skipped.
+      - key: DGII_DIRECTORY_RNC
+        sync: false
+      - key: MONGODB_URI
+        sync: false
+      # The dashboard's origin: CSRF origin check and the base of links in emails.
+      - key: APP_ORIGIN
+        value: https://app.billingsoft.net
+      # The admin console's and the marketing site's origins: CSRF origins of their requests.
+      - key: ADMIN_ORIGIN
+        value: https://admin.billingsoft.net
+      - key: MARKETING_ORIGIN
+        value: https://billingsoft.net
+      # Encrypts two-step verification (TOTP) secrets at rest (openssl rand -base64 32). Never rotate it
+      # without everyone who turned it on setting it up again: their sealed secrets stop opening.
+      - key: TOTP_ENCRYPTION_KEY
+        sync: false
+      # KMS key for signing certificates' private keys, and an IAM user allowed only
+      # kms:GenerateDataKey + kms:Decrypt on it (COMPLIANCE_CHECKLIST.md #19). Never the dev key:
+      # each environment has its own (BILLINGSOFT_ARCHITECTURE.md §8.4).
+      - key: AWS_REGION
+        value: us-east-1
+      - key: KMS_KEY_ID
+        sync: false
+      - key: AWS_ACCESS_KEY_ID
+        sync: false
+      - key: AWS_SECRET_ACCESS_KEY
+        sync: false
+      # BillingSoft's sales inbox: where marketing-site contact requests are sent.
+      - key: CONTACT_NOTIFICATION_EMAIL
+        sync: false
+      # BillingSoft's operators' inbox: where operations alerts go (plan 12.1).
+      - key: OPERATIONS_ALERT_EMAIL
+        sync: false
+      # Same value as the Vercel project's EDGE_SECRET (openssl rand -base64 48).
+      - key: EDGE_SECRET
+        sync: false
+      - key: EMAIL_TRANSPORT
+        value: resend
+      - key: EMAIL_FROM
+        value: BillingSoft <no-reply@billingsoft.net>
+      - key: RESEND_API_KEY
+        sync: false
