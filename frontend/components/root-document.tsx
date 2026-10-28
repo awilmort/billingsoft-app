@@ -1,11 +1,11 @@
-import { Inter } from 'next/font/google';
+import { Rubik } from 'next/font/google';
 import type { ReactNode } from 'react';
 import '@/app/globals.css';
 
-// Inter has tabular figures, which keep amounts aligned in invoice tables.
-const inter = Inter({
+// The brand's typeface (brand/BRAND.md). Its tabular figures keep amounts aligned in invoice tables.
+const rubik = Rubik({
   subsets: ['latin'],
-  variable: '--font-inter',
+  variable: '--font-rubik',
   display: 'swap',
 });
 
@@ -15,7 +15,7 @@ const inter = Inter({
  */
 export function RootDocument({ lang, children }: { lang: string; children: ReactNode }) {
   return (
-    <html lang={lang} className={inter.variable}>
+    <html lang={lang} className={rubik.variable}>
       <body className="min-h-dvh font-sans">{children}</body>
     </html>
   );

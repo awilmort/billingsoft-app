@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Wordmark } from '@/components/brand/wordmark';
+import { Logo } from '@/components/brand/logo';
 import { Card, CardContent, CardDescription, CardHeader } from '@/components/ui/card';
 
 /** The signed-out pages of a surface (login, password and email links): a centered card. */
@@ -9,7 +9,7 @@ export function AuthCard({
   description,
   children,
 }: {
-  /** The surface's name under the wordmark ("Aplicación", "Administración"). */
+  /** The surface's name under the logo ("Aplicación", "Administración"). */
   surfaceLabel: string;
   title: string;
   description?: string;
@@ -17,7 +17,7 @@ export function AuthCard({
 }) {
   return (
     <main className="flex min-h-dvh flex-col items-center justify-center gap-8 p-4">
-      <Wordmark label={surfaceLabel} />
+      <Logo label={surfaceLabel} />
       <Card className="w-full max-w-sm">
         <CardHeader>
           <h1 className="text-lg leading-none font-semibold">{title}</h1>

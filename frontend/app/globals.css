@@ -8,34 +8,40 @@
 :root {
   --radius: 0.75rem;
 
-  --background: #f5f7fa; /* soft cool gray */
-  --foreground: #0f2233; /* ink: 15.1:1 on background */
+  --background: #eff5f0; /* Mist: page tint */
+  --foreground: #0f2a1e; /* Deep leaf: 13.9:1 on background */
   --card: #ffffff;
-  --card-foreground: #0f2233;
+  --card-foreground: #0f2a1e;
   --popover: #ffffff;
-  --popover-foreground: #0f2233;
+  --popover-foreground: #0f2a1e;
 
-  --primary: #1d5b8c; /* deep blue: white text on it 7.2:1; on background 6.7:1 */
+  --primary: #1f6f4a; /* Forest: white text on it 6.1:1; on background 5.5:1 */
   --primary-foreground: #ffffff;
-  --primary-deep: #164a72; /* links, small blue text: 8.7:1 on background */
-  --secondary: #e7edf3;
-  --secondary-foreground: #0f2233;
-  --muted: #e7edf3;
-  --muted-foreground: #4b5e70; /* 6.2:1 on background, 5.7:1 on muted */
-  --accent: #e7edf3;
-  --accent-foreground: #0f2233;
+  --primary-deep: #185c3d; /* Forest 600 — links, small green text: 7.4:1 on background */
+  --secondary: #e3ede6;
+  --secondary-foreground: #0f2a1e;
+  --muted: #e3ede6;
+  --muted-foreground: #46604f; /* Sage: 6.2:1 on background, 5.8:1 on muted */
+  --accent: #e3ede6;
+  --accent-foreground: #0f2a1e;
   --destructive: #b42318; /* white text 6.6:1 */
 
-  --border: #e2e8ee; /* decorative separators */
-  --input: #76889c; /* form control outlines: 3.4:1 on background (non-text UI minimum is 3:1) */
-  --ring: #1d5b8c;
+  --border: #d8e5dc; /* decorative separators */
+  --input: #6f8a78; /* form control outlines: 3.5:1 on background (non-text UI minimum is 3:1) */
+  --ring: #1f6f4a;
 
   --success: #1f7a4d; /* 5.3:1 on card */
   --warning: #8a5a0f; /* 5.9:1 on card */
+
+  /* Dark surfaces (marketing bands, footer, code samples). */
+  --inverse: #0f2a1e; /* Deep leaf */
+  --inverse-foreground: #ffffff; /* 15.3:1 on inverse */
+  --inverse-muted-foreground: #c8d9cf; /* 10.4:1 on inverse */
+  --highlight: #a3d65c; /* Lime: accents on dark surfaces only (9.0:1 on inverse), never text on light */
 }
 
 @theme inline {
-  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--font-rubik), ui-sans-serif, system-ui, sans-serif;
 
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -58,11 +64,25 @@
   --color-ring: var(--ring);
   --color-success: var(--success);
   --color-warning: var(--warning);
+  --color-inverse: var(--inverse);
+  --color-inverse-foreground: var(--inverse-foreground);
+  --color-inverse-muted-foreground: var(--inverse-muted-foreground);
+  --color-highlight: var(--highlight);
 
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
   --radius-xl: calc(var(--radius) + 4px);
+}
+
+/* The logo's leaf: a square with its top-left and bottom-right corners rounded. */
+@utility leaf {
+  border-radius: 50% 0;
+}
+
+/* The leaf at icon-tile scale, where a full 50% curve would crowd the icon. */
+@utility leaf-tile {
+  border-radius: 0.875rem 0.25rem;
 }
 
 @layer base {

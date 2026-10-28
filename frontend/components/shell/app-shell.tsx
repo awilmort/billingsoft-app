@@ -6,7 +6,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { useState, type ReactNode } from 'react';
-import { Wordmark } from '@/components/brand/wordmark';
+import { Logo } from '@/components/brand/logo';
 import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetTrigger } from '@/components/ui/sheet';
 import { cn } from '@/lib/utils';
@@ -78,7 +78,7 @@ export function AppShell({
   return (
     <div className="min-h-dvh lg:pl-64">
       <aside className="fixed inset-y-0 left-0 z-40 hidden w-64 flex-col gap-8 border-r bg-card p-4 lg:flex">
-        <Wordmark label={surfaceLabel} />
+        <Logo label={surfaceLabel} />
         <ShellNav items={nav} />
       </aside>
 
@@ -95,7 +95,7 @@ export function AppShell({
             </Button>
           </SheetTrigger>
           <SheetContent title={t('navigation')} closeLabel={t('closeMenu')}>
-            <Wordmark label={surfaceLabel} className="pt-1" />
+            <Logo label={surfaceLabel} className="pt-1" />
             <ShellNav items={nav} onNavigate={() => setDrawerOpen(false)} />
           </SheetContent>
         </Sheet>

@@ -30,7 +30,7 @@ export function ContactForm({ privacyHref }: { privacyHref: string }) {
 
   if (sent) {
     return (
-      <div className="rounded-xl border bg-card p-6">
+      <div className="rounded-2xl border bg-card p-6 shadow-sm sm:p-8">
         <FormStatus>{t('sent')}</FormStatus>
       </div>
     );
@@ -39,7 +39,7 @@ export function ContactForm({ privacyHref }: { privacyHref: string }) {
   return (
     <form
       onSubmit={onSubmit}
-      className="flex flex-col gap-4 rounded-xl border bg-card p-6"
+      className="flex flex-col gap-4 rounded-2xl border bg-card p-6 shadow-sm sm:p-8"
       noValidate
     >
       <div className="grid gap-4 sm:grid-cols-2">

@@ -31,7 +31,7 @@ async function OrganizationStructuredData({ locale }: { locale: 'es' | 'en' }) {
     '@type': 'Organization',
     name: 'BillingSoft',
     url: marketing,
-    logo: `${marketing}/icon.svg`,
+    logo: `${marketing}/icon-512.png`,
     description: t('tagline'),
     areaServed: { '@type': 'Country', name: 'República Dominicana' },
   };

@@ -692,7 +692,15 @@
       "legal": "Legal",
       "terms": "Términos del servicio",
       "privacy": "Política de privacidad",
+      "apiDocs": "Documentación de la API",
+      "madeIn": "Hecho en República Dominicana",
       "rights": "© {year} BillingSoft. Todos los derechos reservados."
+    },
+    "cta": {
+      "title": "Facture electrónicamente, sin complicaciones",
+      "description": "Cuéntenos sobre su empresa y le mostramos BillingSoft funcionando con sus propios casos.",
+      "primary": "Solicitar una demostración",
+      "secondary": "Ver precios"
     },
     "meta": {
       "home": {
@@ -701,11 +709,11 @@
       },
       "product": {
         "title": "Producto",
-        "description": "Todos los tipos de e-CF, firma digital con custodia cifrada, transmisión a la DGII con seguimiento de estado y una API para integrar su ERP, POS o PMS."
+        "description": "Todos los tipos de e-CF, firma digital con custodia cifrada, transmisión a la DGII con seguimiento de estado, recepción de comprobantes, contingencias y una API para integrar su ERP, POS o PMS."
       },
       "pricing": {
         "title": "Precios",
-        "description": "Planes según su volumen de comprobantes y su forma de emitir: desde la aplicación o integrando su sistema por API."
+        "description": "Planes según su volumen de comprobantes y su forma de emitir: desde la aplicación, integrando su sistema por API o administrando varios RNC."
       },
       "about": {
         "title": "Nosotros",
@@ -725,77 +733,294 @@
       }
     },
     "home": {
-      "eyebrow": "Comprobantes fiscales electrónicos",
-      "title": "Facturación electrónica para República Dominicana",
-      "lead": "BillingSoft genera, firma y transmite sus e-CF a la DGII, y le avisa del resultado de cada uno. Emita desde nuestra aplicación o desde su propio sistema.",
+      "eyebrow": "Facturación electrónica e-CF · República Dominicana",
+      "title": "Facturación electrónica sin complicaciones",
+      "lead": "BillingSoft genera, firma y envía sus comprobantes fiscales electrónicos a la DGII, y le avisa del resultado de cada uno. Emita desde nuestra aplicación o conecte su propio sistema por API.",
       "primaryCta": "Solicitar una demostración",
       "secondaryCta": "Conocer el producto",
-      "featuresTitle": "Lo que BillingSoft hace por usted",
+      "highlights": {
+        "types": "Los 10 tipos de e-CF",
+        "schemas": "XML conforme a los esquemas de la DGII",
+        "support": "Soporte en español"
+      },
+      "preview": {
+        "label": "Ejemplo de una factura de crédito fiscal emitida en BillingSoft y aceptada por la DGII",
+        "customer": "Cliente",
+        "quantity": "Cant.",
+        "lines": {
+          "subscription": "Suscripción mensual",
+          "setup": "Implementación"
+        },
+        "subtotal": "Subtotal",
+        "total": "Total",
+        "timeline": {
+          "signed": "Firmado",
+          "sent": "Enviado a la DGII",
+          "accepted": "Aceptado"
+        },
+        "webhook": "Su sistema recibe el resultado"
+      },
+      "types": {
+        "eyebrow": "Comprobantes",
+        "title": "Todos los comprobantes que define la DGII",
+        "lead": "Facturas, notas y comprobantes especiales. Para las facturas de consumo menores de RD$250,000, BillingSoft envía además el resumen que exige la DGII."
+      },
       "features": {
-        "types": {
-          "title": "Todos los e-CF",
-          "description": "Facturas de crédito fiscal y de consumo, notas de crédito y débito, y los demás tipos que su negocio necesite."
-        },
-        "signature": {
-          "title": "Firma digital segura",
-          "description": "Su certificado se custodia cifrado y cada firma queda registrada: quién, qué documento y cuándo."
-        },
-        "api": {
-          "title": "API para integradores",
-          "description": "Conecte su ERP, POS o PMS y emita comprobantes sin tratar directamente con la DGII."
+        "eyebrow": "Funciones",
+        "title": "Todo el ciclo del comprobante, en un solo lugar",
+        "lead": "Desde que emite una factura hasta que la DGII la acepta, y durante los años que debe conservarla.",
+        "items": {
+          "issue": {
+            "title": "Emisión completa",
+            "description": "Facturas, notas de crédito y débito y comprobantes especiales, con ITBIS, retenciones y compradores extranjeros. Las reglas de cada tipo se verifican antes de firmar."
+          },
+          "signature": {
+            "title": "Firma y custodia del certificado",
+            "description": "Su certificado digital se guarda cifrado y solo se usa para firmar. Cada firma queda registrada: quién, qué documento y cuándo."
+          },
+          "transmission": {
+            "title": "Envío y seguimiento ante la DGII",
+            "description": "BillingSoft envía cada comprobante, consulta su estado y le informa si fue aceptado, aceptado condicional o rechazado, con el motivo."
+          },
+          "printing": {
+            "title": "Representación impresa con QR",
+            "description": "Descargue el PDF de cada comprobante con el código QR y el código de seguridad con que su cliente lo verifica en la DGII."
+          },
+          "receiving": {
+            "title": "Recepción y aprobación comercial",
+            "description": "Reciba los e-CF que le emiten sus proveedores, con el acuse de recibo automático, y apruébelos o rechácelos desde BillingSoft."
+          },
+          "contingency": {
+            "title": "Preparado para contingencias",
+            "description": "Si la DGII no responde, BillingSoft sigue firmando y envía los comprobantes en cuanto puede. En una contingencia notificada, le muestra los plazos que corren."
+          }
         }
       },
-      "stepsTitle": "Cómo funciona",
       "steps": {
-        "setup": {
-          "title": "Configure su organización",
-          "description": "Cargue su certificado digital y sus secuencias autorizadas. Le acompañamos en cada paso."
-        },
-        "issue": {
-          "title": "Emita sus comprobantes",
-          "description": "Desde la aplicación o por API: BillingSoft arma el XML que exige la DGII y lo firma."
-        },
-        "track": {
-          "title": "Siga cada resultado",
-          "description": "BillingSoft transmite a la DGII, consulta el estado y le informa si fue aceptado o rechazado."
+        "eyebrow": "Cómo funciona",
+        "title": "De la configuración a su primer comprobante aceptado",
+        "lead": "BillingSoft le muestra en todo momento lo que falta para empezar a emitir.",
+        "items": {
+          "setup": {
+            "title": "Configure su organización",
+            "description": "Registre los datos de la empresa, cargue su certificado digital y las secuencias de e-NCF que la DGII le autorizó. Le acompañamos en cada paso."
+          },
+          "issue": {
+            "title": "Emita sus comprobantes",
+            "description": "Desde la aplicación o por API. BillingSoft asigna el e-NCF, arma el XML que exige la DGII y lo firma."
+          },
+          "submit": {
+            "title": "BillingSoft lo envía a la DGII",
+            "description": "Transmite cada comprobante, consulta su estado y vuelve a intentar si la DGII no está disponible."
+          },
+          "track": {
+            "title": "Usted conoce cada resultado",
+            "description": "Vea el estado en el panel o recíbalo en su sistema por webhook. Descargue el PDF y el XML cuando los necesite."
+          }
         }
       },
-      "ctaTitle": "¿Listo para empezar?",
-      "ctaDescription": "Cuéntenos sobre su empresa y le mostramos BillingSoft funcionando con sus casos."
+      "audiences": {
+        "eyebrow": "Para quién",
+        "title": "Una plataforma, tres formas de trabajar",
+        "items": {
+          "business": {
+            "title": "Negocios y empresas",
+            "description": "Emita facturas y notas desde el navegador, sin instalar nada. Invite a su equipo con el rol que corresponde a cada persona.",
+            "link": "Conocer la aplicación"
+          },
+          "integrators": {
+            "title": "Desarrolladores e integradores",
+            "description": "Su ERP, POS o PMS emite comprobantes con una API REST y recibe los resultados por webhooks firmados, sin tratar con la DGII directamente.",
+            "link": "Conocer la API"
+          },
+          "firms": {
+            "title": "Firmas contables y grupos",
+            "description": "Administre varios RNC con un solo acceso y cambie de organización sin cerrar sesión, con un rol distinto en cada una.",
+            "link": "Ver planes"
+          }
+        }
+      },
+      "api": {
+        "eyebrow": "Para desarrolladores",
+        "title": "Una API para integrarse una sola vez",
+        "lead": "Envíe un JSON con los datos del comprobante. BillingSoft se encarga del e-NCF, el XML, la firma y la comunicación con la DGII.",
+        "points": {
+          "keys": "Claves de API por sistema, que se rotan sin interrupciones",
+          "idempotency": "Un reintento con la misma Idempotency-Key nunca emite un comprobante dos veces",
+          "webhooks": "Webhooks firmados: aceptado, rechazado, documento recibido, contingencia y secuencia por agotarse",
+          "docs": "Documentación OpenAPI con ejemplos de cada operación"
+        },
+        "docs": "Ver la documentación de la API"
+      },
+      "security": {
+        "eyebrow": "Seguridad",
+        "title": "Seguridad desde el diseño",
+        "lead": "Custodiamos certificados digitales y documentos fiscales con la seriedad que eso exige.",
+        "items": {
+          "custody": {
+            "title": "Certificado cifrado",
+            "description": "La clave privada de su certificado se guarda cifrada y solo se usa para firmar."
+          },
+          "isolation": {
+            "title": "Datos aislados",
+            "description": "Cada organización ve solo lo suyo: el aislamiento se aplica en cada consulta."
+          },
+          "roles": {
+            "title": "Roles y permisos",
+            "description": "Decida quién emite, quién anula y quién administra en cada organización."
+          },
+          "twoFactor": {
+            "title": "Verificación en dos pasos",
+            "description": "Proteja cada cuenta con una aplicación de autenticación."
+          },
+          "audit": {
+            "title": "Registro de auditoría",
+            "description": "Cada firma y cada acción sensible quedan registradas."
+          },
+          "retention": {
+            "title": "Conservación por diez años",
+            "description": "Los comprobantes firmados se conservan, sin posibilidad de borrarse, durante al menos diez años."
+          }
+        }
+      }
+    },
+    "apiSample": {
+      "label": "Ejemplo: emitir una factura de crédito fiscal por API",
+      "request": "Solicitud",
+      "response": "Respuesta"
+    },
+    "faq": {
+      "eyebrow": "Preguntas frecuentes",
+      "title": "Lo que suelen preguntarnos",
+      "items": {
+        "what": {
+          "question": "¿Qué es un e-CF?",
+          "answer": "Es un comprobante fiscal electrónico: la versión digital de las facturas y notas con NCF. Cada e-CF lleva un número e-NCF, se firma con el certificado digital del emisor y se envía a la DGII, que lo acepta o lo rechaza."
+        },
+        "start": {
+          "question": "¿Qué necesito para empezar a emitir?",
+          "answer": "Los datos de su empresa, su certificado digital (.p12 o .pfx) y las secuencias de e-NCF que la DGII le autorizó. BillingSoft le guía para cargarlos y para registrar ante la DGII las direcciones en las que recibirá comprobantes."
+        },
+        "system": {
+          "question": "¿Puedo seguir usando mi sistema actual?",
+          "answer": "Sí. Su ERP, POS o PMS puede emitir por nuestra API y recibir los resultados por webhook. Si prefiere no integrar nada, emita desde la aplicación de BillingSoft."
+        },
+        "offline": {
+          "question": "¿Qué pasa si la DGII no está disponible?",
+          "answer": "BillingSoft sigue firmando sus comprobantes y los envía en cuanto la DGII responde. Si no puede generar e-CF en absoluto, le ayuda a registrar la contingencia notificada y le muestra los plazos para regularizar."
+        },
+        "consumer": {
+          "question": "¿Cómo manejan las facturas de consumo menores de RD$250,000?",
+          "answer": "Para esas facturas la DGII recibe solo un resumen (RFCE). BillingSoft lo genera a partir del comprobante firmado, lo envía y conserva el e-CF completo."
+        },
+        "price": {
+          "question": "¿Cuánto cuesta?",
+          "answer": "Depende de cuántos comprobantes emite al mes, de si emite desde la aplicación o por API y de cuántos RNC administra. Escríbanos y le enviamos una propuesta."
+        },
+        "onboarding": {
+          "question": "¿Me acompañan en la incorporación?",
+          "answer": "Sí. Le guiamos para registrar los datos de la empresa, cargar el certificado, registrar las secuencias y dar a la DGII sus direcciones de recepción. BillingSoft le muestra en todo momento lo que falta."
+        },
+        "integrate": {
+          "question": "¿Tengo que integrar mi sistema?",
+          "answer": "No. El plan Aplicación le permite emitir desde el navegador, sin integrar nada. Si más adelante conecta su sistema, el plan API lo permite."
+        }
+      }
     },
     "product": {
+      "eyebrow": "Producto",
       "title": "Todo lo que necesita para emitir e-CF",
-      "lead": "Una sola plataforma para emitir, firmar, transmitir y conservar sus comprobantes fiscales electrónicos.",
+      "lead": "Una sola plataforma para emitir, firmar, transmitir, recibir y conservar sus comprobantes fiscales electrónicos.",
+      "jumpTo": "En esta página",
       "sections": {
         "documents": {
           "title": "Todos los tipos de comprobante",
-          "description": "Factura de crédito fiscal (31), factura de consumo (32), notas de débito (33) y crédito (34), y los comprobantes de compras, gastos menores, regímenes especiales, gubernamentales, exportaciones y pagos al exterior. Cada XML se valida contra los esquemas oficiales de la DGII antes de firmarse."
+          "description": "Factura de crédito fiscal y de consumo, notas de débito y crédito, y los comprobantes de compras, gastos menores, regímenes especiales, gubernamentales, exportaciones y pagos al exterior.",
+          "points": {
+            "sequence": "El e-NCF se asigna solo, del rango que vence primero",
+            "taxes": "ITBIS, exentos, retenciones y compradores extranjeros",
+            "rules": "Las reglas de cada tipo se verifican antes de firmar"
+          }
         },
         "signature": {
           "title": "Firma y custodia del certificado",
-          "description": "Su certificado digital se guarda cifrado y solo se usa dentro de un servicio de firma aislado. Cada firma queda en un registro de auditoría que usted puede consultar."
+          "description": "Su certificado digital se guarda cifrado y solo se descifra para firmar. Usted decide quién puede administrarlo.",
+          "points": {
+            "upload": "Carga del certificado .p12 o .pfx, una sola vez",
+            "expiry": "Avisos por correo antes de que el certificado venza",
+            "log": "Registro de cada firma: quién, qué documento y cuándo"
+          }
         },
         "transmission": {
           "title": "Transmisión y seguimiento",
-          "description": "BillingSoft envía cada comprobante a la DGII, consulta su estado y le informa del resultado: aceptado, aceptado condicional o rechazado, con el motivo."
+          "description": "BillingSoft envía cada comprobante a la DGII, consulta su estado y le informa del resultado con el motivo, en palabras.",
+          "points": {
+            "retries": "Consulta del estado con reintentos automáticos",
+            "summary": "Resumen RFCE para las facturas de consumo menores de RD$250,000",
+            "annulment": "Anulación de secuencias no utilizadas"
+          }
+        },
+        "printing": {
+          "title": "PDF y XML de cada comprobante",
+          "description": "La representación impresa se genera siempre desde el documento firmado, así que nunca dice algo distinto de lo que recibió la DGII.",
+          "points": {
+            "qr": "PDF con código QR y código de seguridad para verificarlo en la DGII",
+            "xml": "XML firmado, tal como se envió",
+            "anytime": "Disponibles en el panel y por API"
+          }
+        },
+        "receiving": {
+          "title": "Recepción y aprobación comercial",
+          "description": "Los comprobantes que le emiten otros contribuyentes llegan a BillingSoft, que responde por usted lo que exige la DGII.",
+          "points": {
+            "inbox": "Bandeja de comprobantes recibidos",
+            "receipt": "Acuse de recibo automático",
+            "approval": "Aprobación o rechazo comercial, enviado al emisor y a la DGII"
+          }
+        },
+        "contingency": {
+          "title": "Contingencias",
+          "description": "Cuando la DGII no responde, usted sigue facturando. Cuando hay que declarar una contingencia, BillingSoft lleva la cuenta de los plazos.",
+          "points": {
+            "offline": "Firma sin conexión y envío en cuanto la DGII responde",
+            "notified": "Registro de contingencias notificadas a la DGII",
+            "deadlines": "Los plazos de envío y regularización, siempre a la vista"
+          }
         },
         "integration": {
-          "title": "API para su sistema",
-          "description": "Su ERP, POS o PMS crea comprobantes con una API REST y recibe los cambios de estado por webhooks firmados. Los reintentos nunca emiten un comprobante dos veces."
+          "title": "API y webhooks",
+          "description": "Su ERP, POS o PMS crea comprobantes con una API REST y recibe cada cambio de estado por webhooks firmados.",
+          "points": {
+            "rest": "API REST con documentación OpenAPI",
+            "idempotency": "Idempotencia: un reintento nunca duplica un comprobante",
+            "webhooks": "Webhooks firmados, con reintentos si su sistema no responde"
+          }
         },
         "organizations": {
-          "title": "Varias organizaciones, un acceso",
-          "description": "Si administra más de un RNC —por ejemplo, como firma contable— cambia entre organizaciones sin cerrar sesión, con un rol distinto en cada una."
+          "title": "Organizaciones y equipo",
+          "description": "Si administra más de un RNC —por ejemplo, como firma contable— cambia entre organizaciones sin cerrar sesión.",
+          "points": {
+            "switch": "Varias organizaciones con un solo acceso",
+            "roles": "Un rol distinto en cada organización",
+            "invite": "Invitaciones por correo para su equipo"
+          }
         },
         "security": {
           "title": "Seguridad desde el diseño",
-          "description": "Los datos de cada organización están aislados, los accesos se controlan por roles y permisos, y las sesiones se pueden revocar al instante."
+          "description": "Los datos de cada organización están aislados y cada acceso se controla por roles y permisos.",
+          "points": {
+            "isolation": "Datos aislados por organización",
+            "twoFactor": "Verificación en dos pasos",
+            "sessions": "Sesiones que se pueden revocar al instante",
+            "audit": "Registro de auditoría de cada acción sensible"
+          }
         }
       }
     },
     "pricing": {
+      "eyebrow": "Precios",
       "title": "Precios a la medida de su volumen",
-      "lead": "El precio depende de cuántos comprobantes emite al mes y de si los emite desde la aplicación o integrando su sistema por API. Escríbanos y le enviamos una propuesta.",
+      "lead": "El precio depende de cuántos comprobantes emite al mes y de cómo los emite. Escríbanos y le enviamos una propuesta.",
       "plans": {
         "app": {
           "name": "Aplicación",
@@ -812,43 +1037,91 @@
       },
       "quote": "Precio según volumen",
       "requestQuote": "Solicitar propuesta",
+      "factors": {
+        "title": "Cómo calculamos su precio",
+        "items": {
+          "volume": {
+            "title": "Volumen",
+            "description": "Cuántos comprobantes emite al mes."
+          },
+          "channel": {
+            "title": "Forma de emitir",
+            "description": "Desde la aplicación o integrando su sistema por API."
+          },
+          "organizations": {
+            "title": "Organizaciones",
+            "description": "Cuántos RNC administra con BillingSoft."
+          }
+        }
+      },
+      "compare": {
+        "title": "Compare los planes",
+        "feature": "Función",
+        "included": "Incluido",
+        "notIncluded": "No incluido"
+      },
       "includedTitle": "Incluido en todos los planes",
       "included": {
         "support": "Soporte en español",
         "updates": "Actualizaciones cuando la DGII cambia sus especificaciones",
-        "security": "Certificado custodiado con cifrado y registro de cada firma"
+        "security": "Certificado custodiado con cifrado y registro de cada firma",
+        "onboarding": "Acompañamiento hasta su primer comprobante aceptado"
       },
       "features": {
         "issue": "Emisión de todos los tipos de e-CF",
         "users": "Usuarios con roles y permisos",
+        "printing": "PDF con QR y XML de cada comprobante",
+        "receiving": "Recepción y aprobación comercial",
         "storage": "Conservación de sus comprobantes",
         "everythingInApp": "Todo lo de Aplicación",
-        "api": "API REST y webhooks firmados",
-        "keys": "Llaves de API por sistema, con rotación",
+        "api": "API REST",
+        "webhooks": "Webhooks firmados",
+        "keys": "Claves de API por sistema, con rotación",
         "everythingInApi": "Todo lo de API",
         "organizations": "Varias organizaciones en un mismo acceso",
         "onboarding": "Acompañamiento en la incorporación de cada RNC"
       }
     },
     "about": {
+      "eyebrow": "Nosotros",
       "title": "Facturación electrónica hecha en República Dominicana",
       "lead": "BillingSoft existe para que cumplir con la facturación electrónica sea una tarea simple y segura, no un proyecto de tecnología.",
-      "sections": {
-        "mission": {
-          "title": "Nuestra misión",
-          "description": "Que cualquier contribuyente dominicano —de una tienda a un grupo hotelero— emita sus comprobantes fiscales electrónicos con confianza, desde el primer día."
-        },
-        "approach": {
-          "title": "Cómo trabajamos",
-          "description": "Construimos sobre las especificaciones publicadas por la DGII y las validamos contra sus propios esquemas y ambientes de prueba. Cuando algo no está claro, lo confirmamos antes de suponerlo."
-        },
-        "security": {
-          "title": "La seguridad primero",
-          "description": "Custodiamos certificados digitales y documentos fiscales con la seriedad que eso exige: cifrado, aislamiento entre clientes, registro de auditoría y acceso mínimo necesario."
+      "story": {
+        "title": "Por qué existe BillingSoft",
+        "paragraphs": {
+          "law": "La Ley 32-23 hace obligatoria la facturación electrónica para los contribuyentes dominicanos. Para muchas empresas eso significa, de pronto, entender esquemas XML, certificados digitales y servicios web de la DGII.",
+          "us": "BillingSoft se encarga de esa parte técnica. Usted emite sus comprobantes como siempre —desde nuestra aplicación o desde su propio sistema— y nosotros nos ocupamos de que lleguen a la DGII como ella los exige."
+        }
+      },
+      "mission": {
+        "title": "Nuestra misión",
+        "description": "Que cualquier contribuyente dominicano —de una tienda a un grupo hotelero— emita sus comprobantes fiscales electrónicos con confianza, desde el primer día."
+      },
+      "principles": {
+        "eyebrow": "Principios",
+        "title": "Lo que nos guía",
+        "items": {
+          "clarity": {
+            "title": "Claridad",
+            "description": "Explicamos cada estado y cada plazo en palabras simples. Un rechazo siempre viene con su motivo."
+          },
+          "rigor": {
+            "title": "Rigor",
+            "description": "Construimos sobre las especificaciones de la DGII y probamos contra sus propios esquemas y ambientes. Si algo no está claro, lo confirmamos antes de suponerlo."
+          },
+          "security": {
+            "title": "Seguridad",
+            "description": "Cifrado, aislamiento entre clientes, registro de auditoría y el acceso mínimo necesario."
+          },
+          "closeness": {
+            "title": "Cercanía",
+            "description": "Soporte en español, de un equipo que conoce la normativa dominicana."
+          }
         }
       }
     },
     "contact": {
+      "eyebrow": "Contacto",
       "title": "Hablemos",
       "lead": "Cuéntenos sobre su empresa y cómo emite hoy. Le respondemos con una demostración o una propuesta.",
       "name": "Nombre",
@@ -860,6 +1133,29 @@
       "sending": "Enviando…",
       "sent": "¡Gracias! Recibimos su mensaje y le responderemos pronto.",
       "privacyNote": "Usaremos estos datos solo para responderle. Vea nuestra política de privacidad."
+    },
+    "contactPage": {
+      "nextTitle": "Qué pasa después",
+      "next": {
+        "reply": {
+          "title": "Le respondemos",
+          "description": "Le escribimos para entender cómo emite hoy y qué necesita."
+        },
+        "demo": {
+          "title": "Le mostramos BillingSoft",
+          "description": "Una demostración con sus propios tipos de comprobante y su forma de trabajar."
+        },
+        "proposal": {
+          "title": "Le enviamos una propuesta",
+          "description": "Según su volumen y su forma de emitir: aplicación, API o varios RNC."
+        }
+      },
+      "includeTitle": "Para ayudarle mejor, cuéntenos",
+      "include": {
+        "volume": "Cuántos comprobantes emite al mes, aproximadamente",
+        "system": "Qué sistema usa hoy: ERP, POS, PMS u otro",
+        "organizations": "Cuántos RNC administra"
+      }
     },
     "legal": {
       "updated": "Última actualización: {date}"

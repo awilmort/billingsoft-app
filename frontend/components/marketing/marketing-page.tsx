@@ -3,17 +3,20 @@ import { Menu } from 'lucide-react';
 import Link from 'next/link';
 import { getTranslations } from 'next-intl/server';
 import type { ReactNode } from 'react';
-import { Wordmark } from '@/components/brand/wordmark';
+import { Logo } from '@/components/brand/logo';
+import { CONTAINER, Eyebrow } from '@/components/marketing/section';
 import { Button } from '@/components/ui/button';
+import { API_DOCS_URL } from '@/lib/api-docs';
 import { marketingPath, type MarketingPage as Page } from '@/lib/marketing-routes';
 import { loadSurfaceOrigins } from '@/lib/surfaces';
+import { cn } from '@/lib/utils';
 
 const { tenant } = loadSurfaceOrigins();
 
 const NAV_PAGES = ['product', 'pricing', 'about', 'contact'] as const satisfies readonly Page[];
 
 const linkClass =
-  'rounded-md px-3 py-2 text-sm font-medium outline-none hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/50';
+  'rounded-md px-3 py-2 text-sm font-medium outline-none hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-[current=page]:text-primary-deep';
 
 /**
  * Every marketing page's frame: header (navigation, the same page in the other language, sign-in
@@ -63,14 +66,13 @@ export async function MarketingPage({
       >
         {t('skipToContent')}
       </a>
-      <header className="border-b bg-card">
-        <div className="mx-auto flex w-full max-w-6xl items-center justify-between gap-4 px-4 py-3 sm:px-6">
+      <header className="sticky top-0 z-40 border-b bg-card/95 backdrop-blur supports-[backdrop-filter]:bg-card/80">
+        <div className={cn(CONTAINER, 'flex h-16 items-center justify-between gap-4')}>
           <Link
             href={href('home')}
-            aria-label="BillingSoft"
             className="rounded-md outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
           >
-            <Wordmark />
+            <Logo />
           </Link>
           <nav aria-label={t('nav.menu')} className="hidden items-center gap-1 lg:flex">
             {navLinks}
@@ -80,7 +82,7 @@ export async function MarketingPage({
             <a href={tenant} className={linkClass}>
               {t('nav.signIn')}
             </a>
-            <Button asChild className="h-11">
+            <Button asChild className="h-11 px-5">
               <Link href={href('contact')}>{t('nav.requestDemo')}</Link>
             </Button>
           </div>
@@ -111,28 +113,38 @@ export async function MarketingPage({
         {children}
       </main>
 
-      <footer className="border-t bg-card">
-        <div className="mx-auto grid w-full max-w-6xl gap-8 px-4 py-10 sm:grid-cols-2 sm:px-6 lg:grid-cols-4">
-          <div className="flex flex-col gap-3">
-            <Wordmark />
-            <p className="text-sm text-muted-foreground">{t('footer.tagline')}</p>
+      <footer className="bg-inverse text-inverse-foreground">
+        <div className={cn(CONTAINER, 'grid gap-10 py-14 sm:grid-cols-2 lg:grid-cols-5')}>
+          <div className="flex flex-col gap-4 lg:col-span-2">
+            <Logo tone="reversed" />
+            <p className="max-w-xs text-sm text-inverse-muted-foreground">{t('footer.tagline')}</p>
           </div>
           <FooterColumn title={t('footer.product')}>
             <FooterLink href={href('product')}>{t('nav.product')}</FooterLink>
             <FooterLink href={href('pricing')}>{t('nav.pricing')}</FooterLink>
+            <FooterLink href={API_DOCS_URL}>{t('footer.apiDocs')}</FooterLink>
           </FooterColumn>
           <FooterColumn title={t('footer.company')}>
             <FooterLink href={href('about')}>{t('nav.about')}</FooterLink>
             <FooterLink href={href('contact')}>{t('nav.contact')}</FooterLink>
+            <FooterLink href={tenant}>{t('nav.signIn')}</FooterLink>
           </FooterColumn>
           <FooterColumn title={t('footer.legal')}>
             <FooterLink href={href('terms')}>{t('footer.terms')}</FooterLink>
             <FooterLink href={href('privacy')}>{t('footer.privacy')}</FooterLink>
           </FooterColumn>
         </div>
-        <p className="mx-auto w-full max-w-6xl px-4 pb-8 text-sm text-muted-foreground sm:px-6">
-          {t('footer.rights', { year: new Date().getFullYear() })}
-        </p>
+        <div className="border-t border-white/10">
+          <div
+            className={cn(
+              CONTAINER,
+              'flex flex-col gap-2 py-6 text-sm text-inverse-muted-foreground sm:flex-row sm:justify-between',
+            )}
+          >
+            <p>{t('footer.rights', { year: new Date().getFullYear() })}</p>
+            <p>{t('footer.madeIn')}</p>
+          </div>
+        </div>
       </footer>
     </div>
   );
@@ -141,7 +153,7 @@ export async function MarketingPage({
 function FooterColumn({ title, children }: { title: string; children: ReactNode }) {
   return (
     <div className="flex flex-col gap-2">
-      <h2 className="text-sm font-semibold">{title}</h2>
+      <h2 className="text-sm font-semibold text-highlight">{title}</h2>
       <ul className="flex flex-col">{children}</ul>
     </div>
   );
@@ -152,7 +164,7 @@ function FooterLink({ href, children }: { href: string; children: ReactNode }) {
     <li>
       <Link
         href={href}
-        className="inline-flex min-h-11 items-center text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
+        className="inline-flex min-h-11 items-center text-sm text-inverse-muted-foreground underline-offset-4 outline-none hover:text-inverse-foreground hover:underline focus-visible:ring-[3px] focus-visible:ring-highlight/60"
       >
         {children}
       </Link>
@@ -160,15 +172,38 @@ function FooterLink({ href, children }: { href: string; children: ReactNode }) {
   );
 }
 
-/** A marketing page's opening: its heading and lead paragraph. */
-export function PageIntro({ title, lead }: { title: string; lead: string }) {
+/**
+ * A marketing page's opening: its eyebrow, heading and lead, over the logo's leaf drawn large and
+ * faint. `children` follow the lead (the product page's in-page navigation).
+ */
+export function PageIntro({
+  eyebrow,
+  title,
+  lead,
+  children,
+}: {
+  eyebrow: string;
+  title: string;
+  lead: string;
+  children?: ReactNode;
+}) {
   return (
-    <section className="border-b bg-card">
-      <div className="mx-auto flex w-full max-w-6xl flex-col gap-4 px-4 py-14 sm:px-6 sm:py-20">
+    <section className="relative overflow-hidden border-b bg-card">
+      <div
+        aria-hidden
+        className="absolute top-10 -right-40 hidden size-[26rem] leaf bg-secondary sm:block"
+      />
+      <div
+        aria-hidden
+        className="absolute top-6 right-64 hidden size-20 leaf bg-highlight/40 lg:block"
+      />
+      <div className={cn(CONTAINER, 'relative flex flex-col gap-5 py-16 sm:py-24')}>
+        <Eyebrow>{eyebrow}</Eyebrow>
         <h1 className="max-w-3xl text-4xl font-semibold tracking-tight text-balance sm:text-5xl">
           {title}
         </h1>
         <p className="max-w-2xl text-lg text-pretty text-muted-foreground">{lead}</p>
+        {children}
       </div>
     </section>
   );

@@ -2,9 +2,12 @@ import type { Metadata, Viewport } from 'next';
 import type { Messages } from 'next-intl';
 import { getTranslations } from 'next-intl/server';
 
-/** Every surface's viewport: the brand's deep blue for the browser chrome. */
+/** The brand's Forest green (brand/BRAND.md): the browser chrome and the installed app's theme. */
+export const BRAND_COLOR = '#1f6f4a';
+
+/** Every surface's viewport. */
 export const VIEWPORT: Viewport = {
-  themeColor: '#1d5b8c',
+  themeColor: BRAND_COLOR,
   width: 'device-width',
   initialScale: 1,
 };

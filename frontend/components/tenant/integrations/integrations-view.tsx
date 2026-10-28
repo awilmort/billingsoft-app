@@ -17,13 +17,13 @@ import { QueryStatus } from '@/components/tenant/billing/loading';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { api } from '@/lib/api';
+import { API_DOCS_URL } from '@/lib/api-docs';
 import { useApiForm } from '@/lib/use-api-form';
 import { useMoment } from '@/lib/use-moment';
 import { useSubmit } from '@/lib/use-submit';
 
 const KEYS_QUERY_KEY = ['api-keys'] as const;
 const WEBHOOK_QUERY_KEY = ['webhook'] as const;
-export const DOCS_URL = 'https://api.billingsoft.net/v1/docs';
 
 /** A secret shown once, with the reminder that it cannot be shown again. */
 function ShownOnce({ label, secret }: { label: string; secret: string }) {
@@ -50,7 +50,7 @@ export function IntegrationsView() {
         description={t('description')}
         action={
           <Button asChild variant="outline" className="h-11">
-            <a href={DOCS_URL} target="_blank" rel="noopener">
+            <a href={API_DOCS_URL} target="_blank" rel="noopener">
               {t('docs')}
             </a>
           </Button>

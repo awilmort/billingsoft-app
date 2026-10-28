@@ -1,7 +1,7 @@
 import type { Locale } from '@billingsoft/shared';
 import Link from 'next/link';
 import { getTranslations } from 'next-intl/server';
-import { Wordmark } from '@/components/brand/wordmark';
+import { Logo } from '@/components/brand/logo';
 
 /** A surface's 404, inside its own root layout and language (or `locale`, outside any). */
 export async function NotFoundScreen({
@@ -16,7 +16,7 @@ export async function NotFoundScreen({
     : await getTranslations('notFound');
   return (
     <main className="flex min-h-dvh flex-col items-center justify-center gap-6 p-4 text-center">
-      <Wordmark label={surfaceLabel} />
+      <Logo label={surfaceLabel} />
       <div className="flex flex-col gap-2">
         <h1 className="text-2xl font-semibold">{t('title')}</h1>
         <p className="text-muted-foreground">{t('description')}</p>
