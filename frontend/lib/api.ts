@@ -167,6 +167,9 @@ const documentPath = (id: string) => `/documents/${encodeURIComponent(id)}`;
 export const documentFileUrl = (id: string, file: 'pdf' | 'xml') =>
   `/api${documentPath(id)}/${file}`;
 
+/** Where the browser listens for the status changes of the Organization's documents (SSE). */
+export const documentEventsUrl = '/api/documents/events';
+
 /** `filters`' query string, without the parameters left empty. */
 function filterParams(filters: DocumentFilters): URLSearchParams {
   const params = new URLSearchParams();

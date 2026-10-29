@@ -5,6 +5,7 @@ import { useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { DocumentStatusBadge } from '@/components/tenant/billing/document-status-badge';
+import { useDocumentEvents } from '@/components/tenant/billing/documents';
 import { ContingencyDeadline } from '@/components/tenant/contingency/contingency-deadline';
 import { QueryStatus } from '@/components/tenant/billing/loading';
 import { Badge } from '@/components/ui/badge';
@@ -63,6 +64,7 @@ export function DashboardSummary() {
   const tCertificate = useTranslations('tenant.summary.certificateStates');
   const calendarDate = useCalendarDate();
   const summary = useQuery({ queryKey: ['dashboard'], queryFn: api.dashboard });
+  useDocumentEvents(Boolean(summary.data?.documents));
 
   if (!summary.data) return <QueryStatus isPending={summary.isPending} error={summary.error} />;
   const { documents, sequences, certificate, approvals, contingencies, dgii } = summary.data;

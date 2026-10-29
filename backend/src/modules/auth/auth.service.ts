@@ -158,7 +158,7 @@ export function createAuthService({
 
       const token = await issueAuthToken(user._id, 'password_reset', now);
       sendInBackground(
-        passwordResetEmail(user.email, linkTo('/restablecer-contrasena', token)),
+        passwordResetEmail(user.email, linkTo('/restablecer-contrasena', token), appOrigin),
         'password_reset',
       );
     },
@@ -177,7 +177,12 @@ export function createAuthService({
     ) {
       const token = await issueAuthToken(user._id, 'account_setup', now);
       sendInBackground(
-        accountSetupEmail(user.email, organizationName, linkTo('/activar-cuenta', token)),
+        accountSetupEmail(
+          user.email,
+          organizationName,
+          linkTo('/activar-cuenta', token),
+          appOrigin,
+        ),
         'account_setup',
       );
     },
@@ -192,7 +197,7 @@ export function createAuthService({
 
       const token = await issueAuthToken(user._id, 'email_verification', now);
       sendInBackground(
-        emailVerificationEmail(user.email, linkTo('/verificar-correo', token)),
+        emailVerificationEmail(user.email, linkTo('/verificar-correo', token), appOrigin),
         'email_verification',
       );
     },

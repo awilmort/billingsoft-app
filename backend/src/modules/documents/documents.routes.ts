@@ -24,8 +24,10 @@ import { parseQuery, validateBody } from '../../middleware/validate';
 import { renderPdf } from '../printing/pdf';
 import { BuyerApproval } from '../receiving/buyerApproval.model';
 import { printedDocument } from '../printing/printedDocument';
+import { currentOrganizationId } from '../../tenancy/tenantContext';
 import { requirePermission } from '../roles/permissions';
 import { DgiiSubmission } from '../transmission/dgiiSubmission.model';
+import type { DocumentEvents } from './documentEvents';
 import { EcfDocument, type EcfDocumentAttributes } from './ecfDocument.model';
 import type { Invoicing } from './invoicing.service';
 import { issuedContent } from './issuedContent';
@@ -40,6 +42,10 @@ type ListedDocument = Omit<StoredDocument, 'xml' | 'summaryXml'>;
 export const WITHOUT_XML = { xml: 0, summaryXml: 0 } as const;
 
 /** Newest first, as every list of documents is. */
+/** How often an idle status stream says it is alive, so proxies do not close it. */
+export const HEARTBEAT_MS = 15_000;
+/** How long a status stream stays open before the browser reconnects. */
+export const STREAM_LIFETIME_MS = 5 * 60_000;
 const NEWEST_FIRST = { createdAt: -1, _id: -1 } as const;
 
 export function toSummary(document: ListedDocument): DocumentSummary {
@@ -193,7 +199,10 @@ const exportRecord = (document: ListedDocument) =>
  * sending one again and issuing a note, `billing.invoices.manage`; a note voiding a document, also
  * `billing.invoices.void`.
  */
-export function documentsRouter(invoicing: Pick<Invoicing, 'issueNote' | 'submit'>) {
+export function documentsRouter(
+  invoicing: Pick<Invoicing, 'issueNote' | 'submit'>,
+  documentEvents: Pick<DocumentEvents, 'subscribe'>,
+) {
   const router = Router();
   const canView = requirePermission('billing.invoices.view');
   const canManage = requirePermission('billing.invoices.manage');
@@ -227,6 +236,31 @@ export function documentsRouter(invoicing: Pick<Invoicing, 'issueNote' | 'submit
       res.write(exportRecord(document));
     }
     res.end();
+  });
+
+  // Server-Sent Events: each change of a document's status, as DGII's verdicts arrive, so the
+  // dashboard asks for the new state instead of polling for it. The stream ends after
+  // STREAM_LIFETIME_MS, and the browser reconnects: the session is checked again, and no proxy in
+  // between keeps an idle connection for ever.
+  router.get('/events', canView, (req, res) => {
+    res.writeHead(200, {
+      'Content-Type': 'text/event-stream',
+      'Cache-Control': 'no-cache, no-transform',
+      Connection: 'keep-alive',
+      'X-Accel-Buffering': 'no',
+    });
+    res.write(': connected\n\n');
+    const unsubscribe = documentEvents.subscribe(
+      String(currentOrganizationId('Streaming document changes')),
+      ({ documentId, status }) => res.write(`data: ${JSON.stringify({ documentId, status })}\n\n`),
+    );
+    const heartbeat = setInterval(() => res.write(': keep-alive\n\n'), HEARTBEAT_MS);
+    const lifetime = setTimeout(() => res.end(), STREAM_LIFETIME_MS);
+    res.on('close', () => {
+      unsubscribe();
+      clearInterval(heartbeat);
+      clearTimeout(lifetime);
+    });
   });
 
   router.get('/:id', canView, async (req, res) => {

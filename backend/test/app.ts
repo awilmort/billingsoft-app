@@ -3,6 +3,7 @@ import { createApp, type AppConfig, type AppDependencies } from '../src/app';
 import type { EmailMessage, EmailSender } from '../src/lib/email';
 import { EDGE_SECRET_HEADER } from '../src/middleware/edge';
 import { REQUESTED_WITH_HEADER, REQUESTED_WITH_VALUE } from '../src/middleware/csrf';
+import { createDocumentEvents } from '../src/modules/documents/documentEvents';
 import { createMonitoring } from '../src/modules/monitoring/monitoring.service';
 import { createRequestMetrics } from '../src/modules/monitoring/requestMetrics';
 import { LocalDataKeys } from './dataKeys';
@@ -69,16 +70,18 @@ export function buildTestApp(overrides: Partial<AppDependencies> = {}) {
     now: clock.now,
   });
   const dataKeys = new LocalDataKeys();
+  const documentEvents = createDocumentEvents();
   const app = createApp(testConfig, logger, {
     monitoring,
     metrics,
     pingMongo: () => Promise.resolve(true),
     emailSender: outbox,
     dataKeys,
+    documentEvents,
     now: clock.now,
     ...overrides,
   });
-  return { app, outbox, clock, dataKeys, metrics, monitoring };
+  return { app, outbox, clock, dataKeys, metrics, monitoring, documentEvents };
 }
 
 /** The headers the frontend's forwarding and API client add to a browser request on `origin`. */

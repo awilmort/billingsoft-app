@@ -26,7 +26,7 @@ import {
 } from 'lucide-react';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { FormError, FormField, SelectField } from '@/components/auth/form-parts';
 import { PageHeader } from '@/components/shell/page-header';
 import { Pager } from '@/components/shell/pager';
@@ -35,7 +35,7 @@ import { DocumentStatusBadge } from '@/components/tenant/billing/document-status
 import { QueryStatus } from '@/components/tenant/billing/loading';
 import { Can } from '@/components/tenant/can';
 import { Button } from '@/components/ui/button';
-import { api, documentFileUrl, documentsExportUrl } from '@/lib/api';
+import { api, documentEventsUrl, documentFileUrl, documentsExportUrl } from '@/lib/api';
 import { DOCUMENTS_PATH } from '@/lib/tenant-routes';
 import { useCalendarDate, useMoment } from '@/lib/use-moment';
 import { useSubmit } from '@/lib/use-submit';
@@ -43,8 +43,31 @@ import { cn } from '@/lib/utils';
 
 export const DOCUMENTS_QUERY_KEY = ['documents'] as const;
 
-/** While DGII validates a document, its page asks again this often. */
-export const IN_PROCESS_REFRESH_MS = 5_000;
+/**
+ * Keeps the documents on screen current: the API tells the browser each time a document changes
+ * status (DGII's verdicts arrive while a page is open), and what depends on documents is read again.
+ * After a dropped connection the changes missed meanwhile are read again too. `enabled` is false
+ * for a user who may not see documents.
+ */
+export function useDocumentEvents(enabled = true) {
+  const queryClient = useQueryClient();
+  useEffect(() => {
+    if (!enabled) return;
+    const refresh = () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: DOCUMENTS_QUERY_KEY }),
+        queryClient.invalidateQueries({ queryKey: ['dashboard'] }),
+      ]);
+    const source = new EventSource(documentEventsUrl);
+    let connected = false;
+    source.onopen = () => {
+      if (connected) void refresh();
+      connected = true;
+    };
+    source.onmessage = () => void refresh();
+    return () => source.close();
+  }, [enabled, queryClient]);
+}
 
 /** The filters a list starts with, and returns to: every document. */
 const NO_FILTERS: DocumentFilters = {};
@@ -72,6 +95,7 @@ export function DocumentsList() {
     placeholderData: keepPreviousData,
     enabled: parsed.success,
   });
+  useDocumentEvents();
 
   /** Applies `changes` to the filters, from the first page. */
   function filter(changes: DocumentFilters) {
@@ -267,10 +291,8 @@ export function DocumentDetail({ id }: { id: string }) {
   const document = useQuery({
     queryKey: [...DOCUMENTS_QUERY_KEY, id],
     queryFn: () => api.document(id),
-    // DGII's verdict comes from the API's polling job: ask again until it has one.
-    refetchInterval: (query) =>
-      query.state.data?.document.status === 'in_process' ? IN_PROCESS_REFRESH_MS : false,
   });
+  useDocumentEvents();
 
   return (
     <div className="flex max-w-3xl flex-col gap-6">

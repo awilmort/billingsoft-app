@@ -19,6 +19,7 @@ import type { Monitoring } from '../modules/monitoring/monitoring.service';
 import { PROBE_INTERVAL_MS } from '../modules/monitoring/probes';
 import { createApprovals } from '../modules/receiving/approvals.service';
 import { createPeerClient } from '../modules/receiving/peerClient';
+import type { DocumentEventPublisher } from '../modules/documents/documentEvents';
 import { createTransmission } from '../modules/transmission/transmission.service';
 import { runWithTenant } from '../tenancy/tenantContext';
 import { runPeriodically, type PeriodicJob } from './periodic';
@@ -48,6 +49,8 @@ export interface BackgroundJobsDependencies {
   monitoring?: Pick<Monitoring, 'runProbes' | 'runFleetChecks'>;
   emailSender: EmailSender;
   dataKeys: DataKeyProvider;
+  /** Tells the dashboards open on an Organization of the verdicts the polling job receives. */
+  documentEvents?: DocumentEventPublisher;
   now: () => Date;
   /** Injected in tests; the global `fetch` otherwise. */
   fetch?: typeof fetch;
@@ -82,7 +85,7 @@ async function refreshDirectory(
 export function startBackgroundJobs(
   config: BackgroundJobsConfig,
   logger: Logger,
-  { monitoring, emailSender, dataKeys, now, fetch }: BackgroundJobsDependencies,
+  { monitoring, emailSender, dataKeys, documentEvents, now, fetch }: BackgroundJobsDependencies,
 ): () => Promise<void> {
   const custody = createCertificateCustody({ dataKeys, logger, now });
   const clients = createDgiiClients({ custody, now, fetch });
@@ -91,7 +94,13 @@ export function startBackgroundJobs(
     logger,
     now,
   });
-  const transmission = createTransmission({ clients, logger, now, events: webhooks });
+  const transmission = createTransmission({
+    clients,
+    logger,
+    now,
+    events: webhooks,
+    documentEvents,
+  });
   const expiryWarnings = createExpiryWarnings({ emailSender, logger, now });
   const contingencies = createContingencies({ transmission, logger, now, events: webhooks });
   const directory = createDirectory({ clients, logger, now });

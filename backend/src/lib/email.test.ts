@@ -36,6 +36,18 @@ describe('resendEmailSender', () => {
     expect(JSON.parse(init.body as string)).toMatchObject({ reply_to: 'visitante@example.com' });
   });
 
+  it('sends the HTML version alongside the text when there is one', async () => {
+    const fetchFn = vi.fn().mockResolvedValue(new Response('{}', { status: 200 }));
+
+    await resendEmailSender('re_key', 'from', fetchFn).send({ ...message, html: '<p>Cuerpo</p>' });
+
+    const init = fetchFn.mock.calls[0]![1] as RequestInit;
+    expect(JSON.parse(init.body as string)).toMatchObject({
+      text: 'Cuerpo',
+      html: '<p>Cuerpo</p>',
+    });
+  });
+
   it('throws when Resend refuses the email', async () => {
     const fetchFn = vi.fn().mockResolvedValue(new Response('{}', { status: 422 }));
 

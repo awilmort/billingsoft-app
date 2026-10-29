@@ -16,6 +16,7 @@ import {
 } from '../certificates/certificateCustody';
 import { createDgiiClients } from '../dgii/clients';
 import { DgiiRequestError } from '../dgii/http';
+import { createDocumentEvents, type DocumentStatusChange } from '../documents/documentEvents';
 import { EcfDocument } from '../documents/ecfDocument.model';
 import type { Issuing } from '../documents/issuing.service';
 import type { EcfInvoiceLine } from '../ecf/ecfInvoice';
@@ -45,6 +46,7 @@ let custody: CertificateCustody;
 let issuing: Issuing;
 let sequences: ReturnType<typeof issuingServices>['sequences'];
 let transmission: Transmission;
+let changes: DocumentStatusChange[];
 let issuerA: Issuer;
 let issuerB: Issuer;
 
@@ -62,13 +64,19 @@ beforeEach(async () => {
   const services = issuingServices(custody, logger, clock.now);
   issuing = services.issuing;
   sequences = services.sequences;
+  const documentEvents = createDocumentEvents();
+  changes = [];
   transmission = createTransmission({
     clients: createDgiiClients({ custody, now: clock.now, fetch: dgii.fetch }),
     logger,
     now: clock.now,
+    documentEvents,
   });
   issuerA = await issuer('131000001', services.sequences);
   issuerB = await issuer('131000002', services.sequences);
+  for (const { organizationId } of [issuerA, issuerB]) {
+    documentEvents.subscribe(String(organizationId), (change) => changes.push(change));
+  }
 });
 
 /** Issues a document of `issuer`, in its tenant context. */
@@ -199,6 +207,24 @@ describe('submit', () => {
     },
   );
 
+  it('tells the Organization’s dashboards the document is in process, then its RFCE verdict', async () => {
+    const { document } = await issueAndSubmit(issuerA, '32', MIXED_RATES);
+
+    expect(changes).toEqual([
+      expect.objectContaining({ documentId: String(document._id), status: 'in_process' }),
+      expect.objectContaining({ documentId: String(document._id), status: 'accepted' }),
+    ]);
+  });
+
+  it('tells the dashboards the document is signed again when DGII cannot be reached', async () => {
+    const document = await issue(issuerA, '31');
+    dgii.failNext = new TypeError('fetch failed');
+
+    await expect(submitIn(issuerA, document._id)).rejects.toThrow('fetch failed');
+
+    expect(changes.map(({ status }) => status)).toEqual(['in_process', 'signed']);
+  });
+
   it('refuses a document that is not waiting to be sent, without calling DGII', async () => {
     const { document } = await issueAndSubmit(issuerA, '31');
     dgii.calls.length = 0;
@@ -272,6 +298,7 @@ describe('pollDue', () => {
     expect(result!.history.map((entry) => entry.dgiiStatus)).toEqual(['received', 'rejected']);
     expect(result!.nextPollAt).toBeUndefined();
     expect(await documentStatuses(issuerA)).toEqual(['rejected']);
+    expect(changes.map(({ status }) => status)).toEqual(['in_process', 'rejected']);
     expect(await transmission.pollDue()).toBe(0);
   });
 

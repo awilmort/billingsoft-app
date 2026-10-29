@@ -5,6 +5,8 @@ export interface EmailMessage {
   to: string;
   subject: string;
   text: string;
+  /** The styled version; clients that cannot show it fall back to `text`. */
+  html?: string;
   /** Where replies go, when not to the sender (e.g. the visitor who filled in the contact form). */
   replyTo?: string;
 }
@@ -23,7 +25,7 @@ export function resendEmailSender(
   fetchFn: typeof fetch = fetch,
 ): EmailSender {
   return {
-    async send({ to, subject, text, replyTo }) {
+    async send({ to, subject, text, html, replyTo }) {
       const res = await fetchFn(RESEND_API_URL, {
         method: 'POST',
         headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
@@ -32,6 +34,7 @@ export function resendEmailSender(
           to: [to],
           subject,
           text,
+          ...(html && { html }),
           ...(replyTo && { reply_to: replyTo }),
         }),
       });

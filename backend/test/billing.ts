@@ -19,10 +19,10 @@ export const HOTEL = {
  */
 export function billingTestApp() {
   const dgii = new FakeDgii();
-  const { app, clock, dataKeys } = buildTestApp({ fetch: dgii.fetch });
+  const { app, clock, dataKeys, documentEvents } = buildTestApp({ fetch: dgii.fetch });
   clock.advance(new Date('2026-10-22T14:05:09Z').getTime() - clock.now().getTime());
   dgii.now = clock.now;
-  return { app, clock, dataKeys, dgii };
+  return { app, clock, dataKeys, dgii, documentEvents };
 }
 
 export type BillingTestApp = ReturnType<typeof billingTestApp>;

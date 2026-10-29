@@ -1,4 +1,4 @@
-import type { DgiiEnvironment, SubmissionStatus } from '@billingsoft/shared';
+import type { DgiiEnvironment, DocumentStatus, SubmissionStatus } from '@billingsoft/shared';
 import mongoose, { type ClientSession, type HydratedDocument, type Types } from 'mongoose';
 import type { Logger } from '../../lib/logger';
 import type { WebhookEmitter } from '../webhooks/webhooks.service';
@@ -8,6 +8,7 @@ import {
   runWithTenant,
 } from '../../tenancy/tenantContext';
 import type { DgiiClient, DgiiMessage, DgiiStatus } from '../dgii/dgiiClient';
+import type { DocumentEventPublisher } from '../documents/documentEvents';
 import { EcfDocument } from '../documents/ecfDocument.model';
 import { DgiiSubmission, type DgiiSubmissionAttributes } from './dgiiSubmission.model';
 
@@ -68,9 +69,28 @@ export interface TransmissionDependencies {
   now: () => Date;
   /** Tells the Organization's webhook about each verdict. */
   events?: WebhookEmitter;
+  /** Tells the dashboards open on the Organization that a document changed status. */
+  documentEvents?: DocumentEventPublisher;
 }
 
-export function createTransmission({ clients, logger, now, events }: TransmissionDependencies) {
+export function createTransmission({
+  clients,
+  logger,
+  now,
+  events,
+  documentEvents,
+}: TransmissionDependencies) {
+  const statusChanged = (
+    organizationId: Types.ObjectId | string,
+    documentId: Types.ObjectId,
+    status: DocumentStatus,
+  ) =>
+    documentEvents?.publish({
+      organizationId: String(organizationId),
+      documentId: String(documentId),
+      status,
+    });
+
   /** One entry of a submission's history. */
   const answer = (
     dgiiStatus: DgiiStatus | 'received',
@@ -132,6 +152,7 @@ export function createTransmission({ clients, logger, now, events }: Transmissio
       { returnDocument: 'after' },
     );
     if (!document) throw new DocumentNotSubmittableError(documentId);
+    statusChanged(organizationId, documentId, 'in_process');
 
     const { environment } = document;
     const client = clients(environment);
@@ -152,6 +173,7 @@ export function createTransmission({ clients, logger, now, events }: Transmissio
         { _id: documentId, status: 'in_process' },
         { $set: { status: 'signed', statusChangedAt: now() } },
       );
+      statusChanged(organizationId, documentId, 'signed');
       throw err;
     }
 
@@ -192,6 +214,7 @@ export function createTransmission({ clients, logger, now, events }: Transmissio
       await setDocumentStatus(documentId, status, session);
       return submission!;
     });
+    statusChanged(organizationId, documentId, status);
     await announce(status, { documentId, encf: document.encf }, rfce.messages);
     return recorded;
   }
@@ -231,6 +254,7 @@ export function createTransmission({ clients, logger, now, events }: Transmissio
       );
       await setDocumentStatus(submission.documentId, status, session);
     });
+    statusChanged(submission.organizationId, submission.documentId, status);
     await announce(status, submission, (fields.messages as DgiiMessage[] | undefined) ?? undefined);
   }
 

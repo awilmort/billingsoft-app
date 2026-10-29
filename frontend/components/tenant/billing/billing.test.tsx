@@ -1,8 +1,9 @@
 /** @vitest-environment jsdom */
 import type { Customer, DocumentDetail as Detail } from '@billingsoft/shared';
-import { fireEvent, screen, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { requestsMade, sentBody, stubApi, type StubResponse } from '@/test/api-stub';
+import { FakeEventSource } from '@/test/event-source';
 import { renderAsTenantPage } from '@/test/render';
 import { DocumentDetail, DocumentsList } from './documents';
 import { InvoiceForm } from './invoice-form';
@@ -82,6 +83,10 @@ const listOf = (documents: Detail[], total = documents.length): StubResponse => 
   status: 200,
   body: { documents, page: 1, pageSize: 25, total },
 });
+
+/** How many times the documents' first page was read. */
+const listReads = (fetchMock: ReturnType<typeof stubApi>) =>
+  requestsMade(fetchMock).filter((request) => request === 'GET /api/documents?page=1').length;
 
 const submit = () =>
   fireEvent.click(screen.getByRole('button', { name: 'Emitir y enviar a la DGII' }));
@@ -366,6 +371,42 @@ describe('DocumentsList', () => {
     expect(screen.queryByRole('button', { name: 'Siguiente' })).toBeNull();
   });
 
+  it('shows a document’s verdict as DGII sends it, without asking again until then', async () => {
+    let answers = 0;
+    const fetchMock = stubApi({
+      '/api/documents?page=1': () =>
+        listOf([answers++ === 0 ? DOCUMENT : { ...DOCUMENT, status: 'accepted' }]),
+    });
+    renderAsTenantPage(<DocumentsList />);
+    const link = await screen.findByRole('link', { name: 'E310000000001' });
+    expect(within(link.closest('tr')!).getByText('En proceso')).toBeDefined();
+
+    const [stream] = FakeEventSource.instances;
+    expect(stream!.url).toBe('/api/documents/events');
+    expect(listReads(fetchMock)).toBe(1);
+    act(() => stream!.emit({ documentId: DOCUMENT.id, status: 'accepted' }));
+
+    await waitFor(() =>
+      expect(within(screen.getByRole('table')).getByText('Aceptado')).toBeDefined(),
+    );
+    expect(within(screen.getByRole('table')).queryByText('En proceso')).toBeNull();
+  });
+
+  it('reads the list again after the stream reconnects, for what it missed, and stops on leaving', async () => {
+    const fetchMock = stubApi({ '/api/documents?page=1': listOf([DOCUMENT]) });
+    const { unmount } = renderAsTenantPage(<DocumentsList />);
+    await screen.findByRole('link', { name: 'E310000000001' });
+    const [stream] = FakeEventSource.instances;
+
+    act(() => stream!.open());
+    expect(listReads(fetchMock)).toBe(1);
+    act(() => stream!.open());
+    await waitFor(() => expect(listReads(fetchMock)).toBe(2));
+
+    unmount();
+    expect(stream!.closed).toBe(true);
+  });
+
   it('says which document a note modifies', async () => {
     stubApi({
       '/api/documents?page=1': listOf([
@@ -484,6 +525,23 @@ describe('DocumentDetail', () => {
       `${DOCUMENT_PATH}/xml`,
     );
     expect(screen.getByRole('status').textContent).toContain('La DGII lo está validando');
+  });
+
+  it('shows the verdict on the page when DGII sends it', async () => {
+    let answers = 0;
+    stubApi({
+      [DOCUMENT_PATH]: () => ({
+        status: 200,
+        body: { document: answers++ === 0 ? DOCUMENT : { ...DOCUMENT, status: 'accepted' } },
+      }),
+    });
+    renderAsTenantPage(<DocumentDetail id={DOCUMENT.id} />);
+    expect(await screen.findByRole('status')).toBeDefined();
+
+    act(() => FakeEventSource.instances[0]!.emit({ documentId: DOCUMENT.id, status: 'accepted' }));
+
+    await waitFor(() => expect(screen.queryByRole('status')).toBeNull());
+    expect(screen.getByText('Aceptado')).toBeDefined();
   });
 
   it('offers notes on a document that reached DGII, saying what is left to credit', async () => {

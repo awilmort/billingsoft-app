@@ -25,6 +25,7 @@ import { contactRouter } from './modules/contact/contact.routes';
 import { customersRouter } from './modules/customers/customers.routes';
 import { createDgiiClients } from './modules/dgii/clients';
 import { createDirectory } from './modules/directory/directory.service';
+import type { DocumentEvents } from './modules/documents/documentEvents';
 import { documentsRouter, invoicesRouter } from './modules/documents/documents.routes';
 import { createApiKeys } from './modules/apiClients/apiKeys.service';
 import { apiKeysRouter } from './modules/apiClients/apiKeys.routes';
@@ -91,6 +92,8 @@ export interface AppDependencies {
   emailSender: EmailSender;
   /** The KMS master key that signing certificates' private keys are encrypted under. */
   dataKeys: DataKeyProvider;
+  /** Where the polling job and the routes meet: what the status streams tell the dashboards. */
+  documentEvents: DocumentEvents;
   now: () => Date;
   /** How DGII is called: injected in tests, the global `fetch` otherwise. */
   fetch?: typeof fetch;
@@ -120,7 +123,7 @@ export function createApp(
   logger: Logger,
   dependencies: AppDependencies,
 ): express.Express {
-  const { emailSender, dataKeys, now } = dependencies;
+  const { emailSender, dataKeys, documentEvents, now } = dependencies;
   const app = express();
 
   app.set('trust proxy', config.TRUST_PROXY);
@@ -178,6 +181,7 @@ export function createApp(
     logger,
     now,
     events: webhooks,
+    documentEvents,
   });
   const onboarding = createOnboarding({
     sequences,
@@ -326,7 +330,12 @@ export function createApp(
       router.use('/customers', requireAuth, tenantFromSession, customersRouter());
       router.use('/sequences', requireAuth, tenantFromSession, sequencesRouter(sequences));
       router.use('/invoices', requireAuth, tenantFromSession, invoicesRouter(invoicing));
-      router.use('/documents', requireAuth, tenantFromSession, documentsRouter(invoicing));
+      router.use(
+        '/documents',
+        requireAuth,
+        tenantFromSession,
+        documentsRouter(invoicing, documentEvents),
+      );
       router.use('/received', requireAuth, tenantFromSession, receivedRouter(approvals));
     }),
   );
