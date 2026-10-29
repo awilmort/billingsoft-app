@@ -18,6 +18,7 @@ import {
 import { SigningEvent } from '../certificates/signingEvent.model';
 import { createEcfSigning, type EcfSigning, type UnsignedEcfInvoice } from './ecfSigning';
 import { EcfInvoiceError } from './ecfInvoice';
+import { generateEcfXml } from './ecfXml';
 
 useTestDatabase();
 
@@ -160,6 +161,48 @@ describe('createEcfSigning, with the Organization’s uploaded certificate', () 
     expect(error).toBeInstanceOf(EcfInvoiceError);
     expect((error as EcfInvoiceError).issues.map((issue) => issue.path)).toContain(path);
     expect(await signingEvents()).toEqual([]);
+  });
+
+  describe('for an e-CF generated elsewhere', () => {
+    const generated = (overrides: Partial<UnsignedEcfInvoice> = {}) =>
+      generateEcfXml({
+        ...unsignedInvoice('31', SINGLE_LINE, { encf: 'E310000000042', ...overrides }),
+        signedAt: currentTime,
+      });
+    const signGenerated = (ecf: ReturnType<typeof generated>) =>
+      runWithTenant(organizationId, () =>
+        signing.signGenerated({ organizationId, ecf, actor: ACTOR }),
+      );
+
+    it('signs it as it is: valid against DGII’s XSD, and the signature verifies', async () => {
+      const ecf = generated();
+
+      const signed = await signGenerated(ecf);
+
+      expect(signed.fileName).toBe(ecf.fileName);
+      expect(signed.xml.replace(/<Signature[\s\S]*<\/Signature>/, '')).toBe(ecf.xml);
+      expect(await dgiiXsdErrors('31', signed.xml, { signed: true })).toEqual([]);
+      expect(verifiesXmlSignature(signed.xml, certificate.certificateDer)).toBe(true);
+    });
+
+    it('records the signing under its e-NCF, with who asked', async () => {
+      await signGenerated(generated());
+
+      expect(await signingEvents()).toEqual([
+        expect.objectContaining({ documentRef: 'E310000000042', actor: ACTOR, outcome: 'signed' }),
+      ]);
+    });
+
+    it('refuses a document issued in another taxpayer’s name without asking custody to sign', async () => {
+      const ecf = generated({
+        issuer: { rnc: '101000001', razonSocial: 'Otra Empresa, S.A.', address: 'Santiago' },
+      });
+
+      const error = await signGenerated(ecf).catch((err: unknown) => err);
+
+      expect(error).toBeInstanceOf(EcfInvoiceError);
+      expect(await signingEvents()).toEqual([]);
+    });
   });
 });
 

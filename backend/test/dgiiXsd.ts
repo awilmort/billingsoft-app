@@ -52,6 +52,9 @@ function schema(type: DgiiSchema) {
   return { fileName, contents: contents.replace(/^\uFEFF/, '') };
 }
 
+/** The text of DGII's schema `type`, as `dgiiXsdErrors` validates against. */
+export const dgiiSchemaText = (type: DgiiSchema) => schema(type).contents;
+
 /** What every schema's mandatory last element (`<xs:any processContents="skip"/>`) stands for. */
 const SIGNATURE_PLACEHOLDER = '<Signature xmlns="http://www.w3.org/2000/09/xmldsig#"></Signature>';
 

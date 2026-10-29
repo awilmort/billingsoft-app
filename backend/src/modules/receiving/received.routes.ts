@@ -3,7 +3,6 @@ import {
   deliveryTargetSchema,
   receivedFilterSchema,
   type DecideRequest,
-  type DgiiEnvironment,
   type ReceivedDocumentDetail,
   type ReceivedDocumentListResponse,
   type ReceivedDocumentResponse,
@@ -23,6 +22,7 @@ import { requirePermission } from '../roles/permissions';
 import { User } from '../users/user.model';
 import { ApprovalDelivery } from './approvalDelivery.model';
 import type { Approvals } from './approvals.service';
+import { currentEnvironment } from '../organizations/environment';
 import { ReceivedDocument, type ReceivedDocumentAttributes } from './receivedDocument.model';
 
 export const RECEIVED_PAGE_SIZE = 25;
@@ -107,7 +107,7 @@ function listFilter({ filter, q }: z.infer<typeof listQuerySchema>) {
  * it — and the Organization's commercial approval of them. Mounted behind `tenantFromSession`.
  * Reading needs `billing.received.view`; deciding and retrying a delivery, `billing.received.decide`.
  */
-export function receivedRouter(approvals: Approvals, environment: DgiiEnvironment) {
+export function receivedRouter(approvals: Approvals) {
   const router = Router();
   const canView = requirePermission('billing.received.view');
   const canDecide = requirePermission('billing.received.decide');
@@ -166,7 +166,10 @@ export function receivedRouter(approvals: Approvals, environment: DgiiEnvironmen
 
   router.get('/:id/pdf', canView, async (req, res) => {
     const document = await approvals.findReceived(String(req.params.id));
-    const printed = printedDocument(document.xml, { environment, summarized: false });
+    const printed = printedDocument(document.xml, {
+      environment: await currentEnvironment(),
+      summarized: false,
+    });
     const fileName = document.fileName.replace(/\.xml$/, '.pdf');
     sendFiscalFile(
       res,

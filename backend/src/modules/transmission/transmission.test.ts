@@ -14,12 +14,12 @@ import {
   createCertificateCustody,
   type CertificateCustody,
 } from '../certificates/certificateCustody';
-import { createDgiiClient } from '../dgii/dgiiClient';
+import { createDgiiClients } from '../dgii/clients';
 import { DgiiRequestError } from '../dgii/http';
-import { createDgiiSessions } from '../dgii/sessions';
 import { EcfDocument } from '../documents/ecfDocument.model';
 import type { Issuing } from '../documents/issuing.service';
 import type { EcfInvoiceLine } from '../ecf/ecfInvoice';
+import { Organization } from '../organizations/organization.model';
 import { DgiiSubmission } from './dgiiSubmission.model';
 import {
   createTransmission,
@@ -43,15 +43,10 @@ let clock: TestClock;
 let dgii: FakeDgii;
 let custody: CertificateCustody;
 let issuing: Issuing;
+let sequences: ReturnType<typeof issuingServices>['sequences'];
 let transmission: Transmission;
 let issuerA: Issuer;
 let issuerB: Issuer;
-
-function transmissionFor(environment: 'testecf' | 'certecf') {
-  const sessions = createDgiiSessions({ environment, custody, now: clock.now, fetch: dgii.fetch });
-  const client = createDgiiClient({ environment, sessions, fetch: dgii.fetch });
-  return createTransmission({ environment, client, logger, now: clock.now });
-}
 
 async function issuer(rnc: string, sequences: Parameters<typeof recordRanges>[0]) {
   const { organizationId } = await createIssuer(custody, dgii, rnc);
@@ -66,7 +61,12 @@ beforeEach(async () => {
   custody = createCertificateCustody({ dataKeys: new LocalDataKeys(), logger, now: clock.now });
   const services = issuingServices(custody, logger, clock.now);
   issuing = services.issuing;
-  transmission = transmissionFor('testecf');
+  sequences = services.sequences;
+  transmission = createTransmission({
+    clients: createDgiiClients({ custody, now: clock.now, fetch: dgii.fetch }),
+    logger,
+    now: clock.now,
+  });
   issuerA = await issuer('131000001', services.sequences);
   issuerB = await issuer('131000002', services.sequences);
 });
@@ -363,11 +363,47 @@ describe('pollDue', () => {
     expect(dgii.callsTo('consultaresultado')).toHaveLength(3);
   });
 
-  it('polls only the submissions sent to its own DGII environment', async () => {
-    await issueAndSubmit(issuerA, '31');
-    clock.advance(2_000);
+  describe('in the DGII environment the Organization is in', () => {
+    /** Moves the Organization to another environment, where DGII authorized it numbers of its own. */
+    async function moveTo(issuer: Issuer, ambiente: 'testecf' | 'certecf') {
+      await Organization.updateOne({ _id: issuer.organizationId }, { ambiente });
+      await recordRanges(sequences, issuer.organizationId);
+    }
 
-    expect(await transmissionFor('certecf').pollDue()).toBe(0);
-    expect(dgii.callsTo('consultaresultado')).toEqual([]);
+    it('sends a document to the environment it was issued for, and polls it there', async () => {
+      await moveTo(issuerA, 'certecf');
+
+      const { document, submission } = await issueAndSubmit(issuerA, '31');
+      await pollWhenDue(issuerA);
+
+      expect(document.environment).toBe('certecf');
+      expect(submission.environment).toBe('certecf');
+      expect(dgii.callsTo('recepcion').map((call) => call.environment)).toEqual(['certecf']);
+      expect(dgii.callsTo('consultaresultado').map((call) => call.environment)).toEqual([
+        'certecf',
+      ]);
+    });
+
+    it('keeps a document at the environment it was issued for when the Organization moves on', async () => {
+      const document = await issue(issuerA, '31');
+      await moveTo(issuerA, 'certecf');
+
+      const submission = await submitIn(issuerA, document._id);
+
+      expect(submission.environment).toBe('testecf');
+      expect(dgii.callsTo('recepcion').map((call) => call.environment)).toEqual(['testecf']);
+    });
+
+    it('keeps each Organization’s documents apart', async () => {
+      await moveTo(issuerB, 'certecf');
+
+      await issueAndSubmit(issuerA, '31');
+      await issueAndSubmit(issuerB, '31');
+
+      expect(dgii.callsTo('recepcion').map((call) => [call.rnc, call.environment])).toEqual([
+        ['131000001', 'testecf'],
+        ['131000002', 'certecf'],
+      ]);
+    });
   });
 });

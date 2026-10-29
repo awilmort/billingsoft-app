@@ -5,3 +5,4 @@ coverage/
 package-lock.json
 *_PLAN.md
 *_ARCHITECTURE.md
+backend/src/modules/certification/dgiiSchemaTrees.json

@@ -38,7 +38,8 @@
     "monitoring": "Monitoreo",
     "onboarding": "Primeros pasos",
     "onboardingBoard": "Incorporación",
-    "integrations": "Integraciones"
+    "integrations": "Integraciones",
+    "certification": "Certificación como emisor"
   },
   "notFound": {
     "title": "Página no encontrada",
@@ -113,7 +114,8 @@
       "settings": "Configuración",
       "users": "Usuarios",
       "contingency": "Contingencia",
-      "integrations": "Integraciones"
+      "integrations": "Integraciones",
+      "certification": "Certificación"
     },
     "home": {
       "greeting": "Hola, {name}",
@@ -522,6 +524,305 @@
       "expired": "El certificado digital venció el {date}: no se pueden firmar comprobantes.",
       "not_yet_valid": "El certificado digital será válido a partir del {date}: hasta entonces no se pueden firmar comprobantes.",
       "action": "Ir a Certificado"
+    },
+    "certification": {
+      "title": "Certificación como emisor electrónico",
+      "description": "Le guiamos paso a paso por el proceso de la DGII para que su empresa pueda emitir comprobantes fiscales electrónicos (e-CF). BillingSoft hace por usted lo que se puede hacer aquí y le dice qué hacer en el portal de la DGII.",
+      "copy": "Copiar",
+      "copied": "Copiado",
+      "copyValue": "Copiar {label}",
+      "where": {
+        "here": "En BillingSoft",
+        "portal": "En el portal de la DGII",
+        "stepDone": "Paso completado"
+      },
+      "confirm": {
+        "undo": "Deshacer"
+      },
+      "intro": {
+        "heading": "Antes de empezar",
+        "body": "La DGII exige que cada empresa pase por un proceso de pruebas antes de autorizarla a emitir e-CF. Son varias etapas, y algunas se hacen en el portal de la DGII. Este asistente las ordena, hace por usted lo que BillingSoft puede hacer y recuerda en qué punto va.",
+        "points": {
+          "signs": "Firma con su certificado los archivos que genera el portal de la DGII.",
+          "tests": "Prepara y envía los documentos de prueba que la DGII le entrega en archivos Excel.",
+          "guides": "Le indica, paso a paso, qué hacer en el portal de la DGII y qué datos escribir.",
+          "resumes": "Recuerda lo que ya hizo: puede cerrar la página y continuar después."
+        },
+        "environment": "Al empezar, los comprobantes de su organización se enviarán al ambiente de certificación de la DGII, donde no tienen efecto fiscal, hasta que termine el proceso.",
+        "noCertificate": "Necesita un certificado digital vigente para firmar.",
+        "uploadCertificate": "Subir el certificado",
+        "start": "Empezar la certificación",
+        "starting": "Empezando…"
+      },
+      "stepper": {
+        "label": "Etapas de la certificación",
+        "progress": "{done} de {total} etapas completadas",
+        "allDone": "Todas las etapas están completas.",
+        "jump": "Ir a la etapa",
+        "done": "Completada",
+        "current": "En curso",
+        "upcoming": "Pendiente",
+        "upcomingNote": "Esta etapa viene después. Puede leerla, pero complete primero las anteriores."
+      },
+      "stages": {
+        "requirements": {
+          "title": "Antes de empezar",
+          "summary": "Su certificado digital y su Oficina Virtual (OFV) deben estar listos."
+        },
+        "application": {
+          "title": "Solicitud",
+          "summary": "Presente la postulación en el portal de la DGII, firmada con su certificado."
+        },
+        "data_tests": {
+          "title": "Pruebas de datos",
+          "summary": "Genere y envíe los comprobantes que la DGII le indica en su set de datos."
+        },
+        "approval_tests": {
+          "title": "Aprobaciones comerciales",
+          "summary": "Genere y envíe las aprobaciones comerciales del set de datos de la DGII."
+        },
+        "simulation": {
+          "title": "Simulación",
+          "summary": "Emita comprobantes con datos de su operación real, en el ambiente de certificación."
+        },
+        "printed": {
+          "title": "Representación impresa",
+          "summary": "Envíe el PDF de un comprobante de cada tipo para que la DGII lo valide."
+        },
+        "communication": {
+          "title": "Pruebas de comunicación",
+          "summary": "La DGII le envía comprobantes y aprobaciones de prueba, y BillingSoft los recibe."
+        },
+        "production": {
+          "title": "Producción y declaración jurada",
+          "summary": "Registre sus URLs de producción, firme la declaración jurada y termine."
+        }
+      },
+      "kinds": {
+        "31": "Factura de crédito fiscal (31)",
+        "32_large": "Factura de consumo de RD$250,000 o más (32)",
+        "33": "Nota de débito (33)",
+        "34": "Nota de crédito (34)",
+        "41": "Compras (41)",
+        "43": "Gastos menores (43)",
+        "44": "Regímenes especiales (44)",
+        "45": "Gubernamental (45)",
+        "46": "Exportaciones (46)",
+        "47": "Pagos al exterior (47)",
+        "32_summary": "Factura de consumo menor de RD$250,000 (32)"
+      },
+      "sign": {
+        "sign": "Firmar archivo",
+        "signing": "Firmando…",
+        "signed": "Archivo firmado: {fileName}. Ya se descargó.",
+        "downloadAgain": "Descargar de nuevo",
+        "unreadable": "No se pudo leer el archivo.",
+        "application": {
+          "file": "Archivo de la postulación (XML)",
+          "hint": "El que descargó con «Generar archivo» en el portal de la DGII."
+        },
+        "declaration": {
+          "file": "Archivo de la declaración jurada (XML)",
+          "hint": "El que descargó con «Generar archivo» en el paso de la declaración jurada."
+        }
+      },
+      "set": {
+        "file": "Archivo Excel de la DGII",
+        "replaceFile": "Usar otro archivo Excel",
+        "hint": {
+          "data": "El que descargó con «Descargar comprobantes» en el portal.",
+          "approvals": "El que descargó con «Descargar aprobaciones comerciales» en el portal."
+        },
+        "prepare": "Preparar documentos",
+        "preparing": "Preparando y firmando…",
+        "unreadable": "No se pudo leer el archivo.",
+        "phase": {
+          "ready": "Los {total} documentos están listos para enviarse.",
+          "sending": "Enviando a la DGII: {accepted} de {total} aceptados.",
+          "blocked": "La DGII rechazó un documento.",
+          "complete": "La DGII aceptó los {total} documentos."
+        },
+        "progress": "{accepted} de {total} documentos aceptados",
+        "blocked": "Según las reglas de la DGII, hay que empezar de nuevo con un set nuevo. Descargue otro set de datos en el portal, súbalo aquí y vuelva a enviar. Lea abajo los motivos para corregir lo que haga falta.",
+        "send": "Enviar a la DGII",
+        "resume": "Continuar el envío",
+        "pause": "Pausar",
+        "sending": "Enviando… puede pausar cuando quiera.",
+        "status": {
+          "ready": "Por enviar",
+          "in_process": "En proceso",
+          "accepted": "Aceptado",
+          "conditionally_accepted": "Aceptado condicional",
+          "rejected": "Rechazado"
+        },
+        "document": {
+          "ecf": "e-CF tipo {type} · {key}",
+          "rfce": "Resumen de factura de consumo · {key}",
+          "consumer": "Factura de consumo tipo {type} · {key}",
+          "acecf": "Aprobación comercial · {key}"
+        },
+        "download": "Descargar",
+        "noInvoices": "Cuando prepare el set, aquí aparecerán las facturas de consumo para descargar."
+      },
+      "panels": {
+        "requirements": {
+          "certificate": {
+            "title": "Certificado digital",
+            "ready": "Su certificado está vigente y puede firmar.",
+            "missing": "Todavía no tiene un certificado vigente con el que firmar.",
+            "action": "Subir el certificado"
+          },
+          "ofv": {
+            "title": "Prepare su Oficina Virtual (OFV)",
+            "intro": "Estas cosas solo se ven y se arreglan en la Oficina Virtual de la DGII. Confirme que todo esté en orden:",
+            "items": {
+              "rnc": "Su RNC está activo y al día con las obligaciones tributarias.",
+              "access": "Tiene la clave de acceso a la Oficina Virtual.",
+              "ncf": "Tiene autorización para emitir comprobantes fiscales (Alta NCF).",
+              "representative": "Tiene un representante registrado y vinculado a su RNC, con certificado digital para Procedimiento Tributario.",
+              "delegation": "El titular del certificado está delegado como firmante de su RNC."
+            },
+            "confirm": "Todo está en orden en mi OFV"
+          }
+        },
+        "application": {
+          "values": {
+            "registration": "Tipo de registro",
+            "registrationValue": "Emisor electrónico",
+            "softwareType": "Tipo de software",
+            "softwareTypeValue": "Adquirido a un proveedor externo",
+            "softwareName": "Nombre del software",
+            "softwareVersion": "Versión del software",
+            "receptionUrl": "URL de recepción",
+            "approvalUrl": "URL de aprobación comercial",
+            "providerRnc": "RNC del proveedor (BillingSoft)"
+          },
+          "form": {
+            "title": "Complete el formulario de postulación",
+            "body": "En el portal de certificación de la DGII, entre a «Emisor Electrónico» → «Crear Postulación» y escriba estos datos. En las URLs escriba solo el dominio: el portal añade https:// y el resto.",
+            "authenticationNote": "Deje la URL de autenticación en blanco: es opcional y BillingSoft no la ofrece."
+          },
+          "generate": {
+            "title": "Genere el archivo",
+            "body": "Pulse «Generar archivo» y guarde el XML que se descarga. No lo edite."
+          },
+          "sign": {
+            "title": "Fírmelo con BillingSoft",
+            "body": "Suba aquí el archivo que descargó. Lo firmamos con su certificado y le devolvemos el archivo firmado."
+          },
+          "upload": {
+            "title": "Envíe el archivo firmado a la DGII",
+            "body": "En el portal, en «Envío de archivo de postulación firmado», elija el archivo firmado y pulse «Enviar archivo»."
+          },
+          "accepted": {
+            "title": "Espere la respuesta de la DGII",
+            "body": "Si la validación es correcta, la DGII habilita las pruebas y se lo comunica por el buzón de su Oficina Virtual.",
+            "confirm": "La DGII habilitó mis pruebas"
+          }
+        },
+        "dataTests": {
+          "download": {
+            "title": "Descargue el set de datos",
+            "body": "En el portal, en «Pruebas de Datos e-CF», pulse «Descargar comprobantes». Es un archivo Excel."
+          },
+          "send": {
+            "title": "Prepare y envíe los comprobantes",
+            "body": "Suba el Excel. BillingSoft genera y firma cada comprobante exactamente como dice el set y los envía a la DGII en el orden que ella exige. Si la DGII rechaza alguno, tendrá que empezar con un set nuevo."
+          },
+          "invoices": {
+            "title": "Suba las facturas de consumo menores de RD$250,000",
+            "body": "Cuando la DGII haya aceptado los resúmenes, el portal pide las facturas de consumo completas en «Facturas de consumo < 250Mil», una por una. Descárguelas aquí:",
+            "confirm": "Ya subí las facturas de consumo"
+          }
+        },
+        "approvalTests": {
+          "download": {
+            "title": "Descargue el set de aprobaciones",
+            "body": "En el portal, en «Pruebas de Datos Aprobaciones Comerciales», pulse «Descargar aprobaciones comerciales»."
+          },
+          "send": {
+            "title": "Prepare y envíe las aprobaciones",
+            "body": "Suba el Excel. BillingSoft genera y firma cada aprobación comercial y la envía a la DGII."
+          }
+        },
+        "simulation": {
+          "issue": {
+            "title": "Emita comprobantes de su operación",
+            "body": "La DGII quiere ver comprobantes generados con datos reales de su negocio, de cada tipo. Emítalos como siempre: desde ahora se envían al ambiente de certificación.",
+            "action": "Emitir un comprobante",
+            "note": "Si la DGII rechaza un comprobante, ese número no se puede volver a usar; BillingSoft sigue con el siguiente automáticamente."
+          },
+          "progress": {
+            "title": "Lo que la DGII ya aceptó"
+          },
+          "count": "{accepted} de {required}",
+          "countLabel": "{kind}: {accepted} de {required}"
+        },
+        "printed": {
+          "download": {
+            "title": "Descargue la representación impresa",
+            "body": "Un PDF de un comprobante aceptado de cada tipo. Llevan el código QR que la DGII va a leer."
+          },
+          "open": "Abrir PDF",
+          "missing": "Aún no hay un comprobante aceptado de este tipo.",
+          "upload": {
+            "title": "Súbalos al portal de la DGII",
+            "body": "En «Pruebas de Simulación Representación Impresa», elija el PDF de cada tipo y pulse «Enviar archivos». Entre todos no pueden pasar de 10 MB.",
+            "confirm": "Ya envié los PDF"
+          },
+          "approved": {
+            "title": "Espere la validación",
+            "body": "La DGII revisa las representaciones impresas. Si rechaza alguna, corríjala y vuelva a enviarla.",
+            "confirm": "La DGII aprobó las representaciones impresas"
+          }
+        },
+        "communication": {
+          "urls": {
+            "title": "Confirme las URLs de prueba",
+            "body": "En el portal, en «URL Servicio de Prueba», confirme estas direcciones: son las que BillingSoft ya tiene listas para recibir comprobantes y aprobaciones.",
+            "reception": "Recepción",
+            "approval": "Aprobación comercial",
+            "confirm": "Ya confirmé las URLs"
+          },
+          "reception": {
+            "title": "Pruebe la recepción de comprobantes",
+            "body": "En el portal pulse «Enviar prueba de comprobantes». La DGII le envía comprobantes y BillingSoft los recibe y responde solo. Puede verlos en Recibidos.",
+            "action": "Ver documentos recibidos",
+            "confirm": "La DGII validó la recepción de comprobantes"
+          },
+          "approvals": {
+            "title": "Pruebe la recepción de aprobaciones comerciales",
+            "body": "Pulse «Enviar prueba de Aprobaciones Comerciales». BillingSoft las recibe y responde solo.",
+            "confirm": "La DGII validó la recepción de aprobaciones"
+          }
+        },
+        "production": {
+          "urls": {
+            "title": "Registre las URLs de producción",
+            "body": "En «URL Servicios Producción», escriba estos dominios: la DGII los publica en el directorio de emisores.",
+            "reception": "Recepción",
+            "approval": "Aprobación comercial",
+            "confirm": "Ya registré las URLs de producción"
+          },
+          "declaration": {
+            "title": "Firme la declaración jurada",
+            "body": "Pulse «Generar archivo» en el paso de la declaración jurada, suba aquí el XML para firmarlo y envíe el archivo firmado en el portal.",
+            "confirm": "Ya envié la declaración jurada"
+          },
+          "finish": {
+            "title": "Verificación final",
+            "body": "La DGII revisa el estado de su RNC y, si todo está en orden, el proceso termina. Después, BillingSoft pasará su organización al ambiente de producción.",
+            "confirm": "La DGII completó mi proceso"
+          }
+        }
+      },
+      "markDone": {
+        "title": "¿Ya completó esta etapa?",
+        "body": "Si ya la hizo en el portal de la DGII (por ejemplo, antes de usar este asistente), márquela como completada para pasar a la siguiente.",
+        "markedBody": "Usted marcó esta etapa como completada. Si fue un error, puede deshacerlo.",
+        "action": "Marcar etapa como completada",
+        "undo": "Deshacer"
+      }
     }
   },
   "permissions": {
@@ -558,6 +859,9 @@
       },
       "api": {
         "manage": "Gestionar claves de API y el webhook"
+      },
+      "certification": {
+        "manage": "Gestionar la certificación como emisor electrónico"
       }
     }
   },

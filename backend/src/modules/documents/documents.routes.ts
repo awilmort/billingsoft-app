@@ -3,7 +3,6 @@ import {
   ECF_TYPE_RULES,
   issueInvoiceRequestSchema,
   issueNoteRequestSchema,
-  type DgiiEnvironment,
   type DocumentDetail,
   type DocumentFilters,
   type DocumentListResponse,
@@ -123,13 +122,9 @@ export function sendDocumentXml(res: Response, document: StoredDocument): void {
 }
 
 /** Answers a document's printed representation (PDF), rendered from its signed XML. */
-export async function sendDocumentPdf(
-  res: Response,
-  document: StoredDocument,
-  environment: DgiiEnvironment,
-): Promise<void> {
+export async function sendDocumentPdf(res: Response, document: StoredDocument): Promise<void> {
   const printed = printedDocument(document.xml, {
-    environment,
+    environment: document.environment,
     summarized: !!document.summaryXml,
     contingency: !!document.contingencyId,
   });
@@ -198,10 +193,7 @@ const exportRecord = (document: ListedDocument) =>
  * sending one again and issuing a note, `billing.invoices.manage`; a note voiding a document, also
  * `billing.invoices.void`.
  */
-export function documentsRouter(
-  invoicing: Pick<Invoicing, 'issueNote' | 'submit'>,
-  environment: DgiiEnvironment,
-) {
+export function documentsRouter(invoicing: Pick<Invoicing, 'issueNote' | 'submit'>) {
   const router = Router();
   const canView = requirePermission('billing.invoices.view');
   const canManage = requirePermission('billing.invoices.manage');
@@ -249,7 +241,7 @@ export function documentsRouter(
   });
 
   router.get('/:id/pdf', canView, async (req, res) => {
-    await sendDocumentPdf(res, await findDocument(String(req.params.id)), environment);
+    await sendDocumentPdf(res, await findDocument(String(req.params.id)));
   });
 
   router.post('/:id/submit', canManage, async (req, res) => {

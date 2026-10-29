@@ -1,4 +1,9 @@
-import { ECF_TYPE_RULES, ECF_TYPES, MAX_SEQUENCE_NUMBER } from '@billingsoft/shared';
+import {
+  DGII_ENVIRONMENTS,
+  ECF_TYPE_RULES,
+  ECF_TYPES,
+  MAX_SEQUENCE_NUMBER,
+} from '@billingsoft/shared';
 import { model, Schema, type InferSchemaType } from 'mongoose';
 import { tenantScopedPlugin, type TenantOwned } from '../../tenancy/tenantScopedPlugin';
 
@@ -23,8 +28,9 @@ const annulledRangeSchema = new Schema(
 );
 
 /**
- * A range of e-NCF numbers DGII authorized one Organization for one document type
- * (BILLINGSOFT_ARCHITECTURE.md §3.6, §4.2). `next` is the number the next allocation hands out;
+ * A range of e-NCF numbers DGII authorized one Organization for one document type in one DGII
+ * environment (BILLINGSOFT_ARCHITECTURE.md §3.5, §3.6, §4.2): what `testecf` authorizes means
+ * nothing in `certecf` or production, and numbers used in one are free in another. `next` is the number the next allocation hands out;
  * once it passes `rangeEnd` the range is exhausted. Valid through `expiresOn` (Dec 31 of the year
  * after authorization), except for the types whose ranges do not expire (32 and 34: their e-CF has
  * no `FechaVencimientoSecuencia`, and DGII's pre-certification ranges for them have no expiry
@@ -34,6 +40,8 @@ const annulledRangeSchema = new Schema(
 const sequenceSchema = new Schema(
   {
     documentType: { type: String, enum: ECF_TYPES, required: true },
+    /** The DGII environment it was authorized in: the Organization's, when it was recorded. */
+    environment: { type: String, enum: DGII_ENVIRONMENTS, required: true, default: 'testecf' },
     rangeStart: { type: Number, required: true, min: 1, max: MAX_SEQUENCE_NUMBER },
     rangeEnd: { type: Number, required: true, min: 1, max: MAX_SEQUENCE_NUMBER },
     next: { type: Number, required: true },
@@ -52,7 +60,7 @@ const sequenceSchema = new Schema(
 );
 
 sequenceSchema.plugin(tenantScopedPlugin);
-sequenceSchema.index({ organizationId: 1, documentType: 1, status: 1 });
+sequenceSchema.index({ organizationId: 1, environment: 1, documentType: 1, status: 1 });
 
 sequenceSchema.pre('validate', function () {
   if (this.rangeStart > this.rangeEnd) {

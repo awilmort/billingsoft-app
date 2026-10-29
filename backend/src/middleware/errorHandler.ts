@@ -3,6 +3,12 @@ import type { ErrorRequestHandler } from 'express';
 import { AppError } from '../lib/errors';
 import type { Logger } from '../lib/logger';
 
+/** The JSON body parser refusing a body over its limit. */
+const isBodyTooLarge = (err: unknown) =>
+  typeof err === 'object' &&
+  err !== null &&
+  (err as { type?: unknown }).type === 'entity.too.large';
+
 /**
  * Last middleware: turns any thrown error into the shared `{ error: { code, message, fields? } }`
  * body.
@@ -16,6 +22,17 @@ export function errorHandler(logger: Logger): ErrorRequestHandler {
         error: { code: err.code, message: err.message, ...(err.fields && { fields: err.fields }) },
       };
       res.status(err.status).json(body);
+      return;
+    }
+
+    if (isBodyTooLarge(err)) {
+      const body: ApiErrorBody = {
+        error: {
+          code: 'VALIDATION_ERROR',
+          message: 'Los datos enviados son demasiado grandes.',
+        },
+      };
+      res.status(413).json(body);
       return;
     }
 

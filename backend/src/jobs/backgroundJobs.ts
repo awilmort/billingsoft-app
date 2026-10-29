@@ -7,8 +7,8 @@ import { createContingencies } from '../modules/contingency/contingency.service'
 import { createCertificateCustody } from '../modules/certificates/certificateCustody';
 import { createExpiryWarnings } from '../modules/certificates/expiryWarnings';
 import type { DataKeyProvider } from '../modules/certificates/dataKeys';
-import { createDgiiClient } from '../modules/dgii/dgiiClient';
-import { createDgiiSessions } from '../modules/dgii/sessions';
+import type { DgiiEnvironment } from '@billingsoft/shared';
+import { createDgiiClients } from '../modules/dgii/clients';
 import {
   createDirectory,
   DIRECTORY_REFRESH_INTERVAL_MS,
@@ -57,7 +57,12 @@ export interface BackgroundJobsDependencies {
  * Refreshes the directory cache with the DGII session of the Organization `rnc` (BillingSoft's
  * own): DGII answers the directory only to an authenticated taxpayer, and the cache serves all.
  */
-async function refreshDirectory(directory: Directory, rnc: string, logger: Logger) {
+async function refreshDirectory(
+  directory: Directory,
+  rnc: string,
+  environment: DgiiEnvironment,
+  logger: Logger,
+) {
   const organization = await Organization.findOne({ rnc, isActive: true }).select('_id');
   if (!organization) {
     logger.warn(
@@ -66,7 +71,7 @@ async function refreshDirectory(directory: Directory, rnc: string, logger: Logge
     );
     return;
   }
-  await runWithTenant(organization._id, directory.refresh);
+  await runWithTenant(organization._id, () => directory.refresh(environment));
 }
 
 /**
@@ -79,22 +84,20 @@ export function startBackgroundJobs(
   logger: Logger,
   { monitoring, emailSender, dataKeys, now, fetch }: BackgroundJobsDependencies,
 ): () => Promise<void> {
-  const environment = config.DGII_ENVIRONMENT;
   const custody = createCertificateCustody({ dataKeys, logger, now });
-  const sessions = createDgiiSessions({ environment, custody, now, fetch });
-  const client = createDgiiClient({ environment, sessions, fetch });
+  const clients = createDgiiClients({ custody, now, fetch });
   const webhooks = createWebhooks({
     secrets: createSecretBox(config.TOTP_ENCRYPTION_KEY),
     logger,
     now,
   });
-  const transmission = createTransmission({ environment, client, logger, now, events: webhooks });
+  const transmission = createTransmission({ clients, logger, now, events: webhooks });
   const expiryWarnings = createExpiryWarnings({ emailSender, logger, now });
   const contingencies = createContingencies({ transmission, logger, now, events: webhooks });
-  const directory = createDirectory({ environment, client, logger, now });
+  const directory = createDirectory({ clients, logger, now });
   const approvals = createApprovals({
     custody,
-    dgii: client,
+    clients,
     directory,
     peers: createPeerClient({ fetch }),
     logger,
@@ -129,7 +132,7 @@ export function startBackgroundJobs(
     jobs.push(
       runPeriodically(
         { name: 'dgii-directory', intervalMs: DIRECTORY_REFRESH_INTERVAL_MS, logger },
-        () => refreshDirectory(directory, directoryRnc, logger),
+        () => refreshDirectory(directory, directoryRnc, config.DGII_ENVIRONMENT, logger),
       ),
     );
   } else {

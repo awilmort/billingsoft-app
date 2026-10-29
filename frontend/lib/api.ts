@@ -3,6 +3,7 @@ import {
   apiKeyListResponseSchema,
   apiKeyResponseSchema,
   certificateListResponseSchema,
+  certificationStateSchema,
   contingencyListResponseSchema,
   contingencyResponseSchema,
   certificateResponseSchema,
@@ -28,6 +29,8 @@ import {
   receivedDocumentListResponseSchema,
   receivedDocumentResponseSchema,
   sequenceListResponseSchema,
+  setProgressSchema,
+  signedFileResponseSchema,
   sequenceResponseSchema,
   signingEventListResponseSchema,
   teamMemberResponseSchema,
@@ -39,6 +42,9 @@ import {
   type CreateOrganizationRequest,
   type CreateApiKeyRequest,
   type CustomerRequest,
+  type CertificationSet,
+  type CertificationStage,
+  type ConfirmationKey,
   type CustomerStatus,
   type DecideRequest,
   type DeliveryTarget,
@@ -190,6 +196,13 @@ function customerListPath({ page, status, q }: CustomerQuery): string {
   return `/customers?${params.toString()}`;
 }
 
+/** Where the browser downloads a signed document of a certification test set. */
+export const certificationFileUrl = (
+  set: CertificationSet,
+  kind: 'ecf' | 'rfce' | 'consumer' | 'acecf',
+  key: string,
+) => `/api/certification/sets/${set}/documents/${kind}/${encodeURIComponent(key)}/xml`;
+
 const receivedPath = (id: string) => `/received/${encodeURIComponent(id)}`;
 
 /** Where the browser opens a received document's print, or downloads its XML or acknowledgment. */
@@ -278,6 +291,18 @@ export const api = {
       'POST',
     ),
   onboarding: () => sendForJson('/onboarding', onboardingResponseSchema),
+  certification: () => sendForJson('/certification', certificationStateSchema),
+  startCertification: () => sendForJson('/certification/start', certificationStateSchema, 'POST'),
+  confirmCertificationStep: (key: ConfirmationKey, done: boolean) =>
+    sendForJson(`/certification/confirmations/${key}`, certificationStateSchema, 'PUT', { done }),
+  markCertificationStage: (stage: CertificationStage, done: boolean) =>
+    sendForJson(`/certification/stages/${stage}`, certificationStateSchema, 'PUT', { done }),
+  signCertificationFile: (kind: 'application' | 'declaration', xml: string) =>
+    sendForJson(`/certification/sign/${kind}`, signedFileResponseSchema, 'POST', { xml }),
+  importCertificationSet: (set: CertificationSet, xlsx: string) =>
+    sendForJson(`/certification/sets/${set}`, setProgressSchema, 'POST', { xlsx }),
+  advanceCertificationSet: (set: CertificationSet) =>
+    sendForJson(`/certification/sets/${set}/advance`, setProgressSchema, 'POST'),
   apiKeys: () => sendForJson('/api-keys', apiKeyListResponseSchema),
   createApiKey: (request: CreateApiKeyRequest) =>
     sendForJson('/api-keys', createdApiKeyResponseSchema, 'POST', request),

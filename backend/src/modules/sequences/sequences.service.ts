@@ -1,8 +1,9 @@
-import type { EcfType, SequenceHealth } from '@billingsoft/shared';
+import type { DgiiEnvironment, EcfType, SequenceHealth } from '@billingsoft/shared';
 import type { ClientSession, HydratedDocument } from 'mongoose';
 import type { Logger } from '../../lib/logger';
 import type { WebhookEmitter } from '../webhooks/webhooks.service';
 import { currentOrganizationId } from '../../tenancy/tenantContext';
+import { currentEnvironment } from '../organizations/environment';
 import { allocateSequenceNumber, SequenceUnavailableError } from './sequence.allocator';
 import { Sequence, type SequenceAttributes } from './sequence.model';
 
@@ -117,7 +118,9 @@ export function createSequences({ logger, now, events }: SequencesDependencies) 
    * a range already recorded for the same type, which would hand an e-NCF out twice.
    */
   async function record(input: RecordSequenceInput): Promise<SequenceDocument> {
+    const environment = await currentEnvironment();
     const overlapping = await Sequence.exists({
+      environment,
       documentType: input.documentType,
       rangeStart: { $lte: input.rangeEnd },
       rangeEnd: { $gte: input.rangeStart },
@@ -127,7 +130,7 @@ export function createSequences({ logger, now, events }: SequencesDependencies) 
         `The range ${input.rangeStart}–${input.rangeEnd} overlaps a type ${input.documentType} range already recorded`,
       );
     }
-    const sequence = await Sequence.create({ ...input, next: input.rangeStart });
+    const sequence = await Sequence.create({ ...input, environment, next: input.rangeStart });
     logger.info(
       {
         audit: 'sequence_recorded',
@@ -154,20 +157,29 @@ export function createSequences({ logger, now, events }: SequencesDependencies) 
     return { sequence, remaining, usable: remaining > 0 && !expired };
   }
 
-  /** The current tenant's ranges, by type and start. */
+  /** The current tenant's ranges in the DGII environment it is in, by type and start. */
   async function list(): Promise<SequenceState[]> {
-    const sequences = await Sequence.find().sort({ documentType: 1, rangeStart: 1 });
+    const sequences = await Sequence.find({ environment: await currentEnvironment() }).sort({
+      documentType: 1,
+      rangeStart: 1,
+    });
     return sequences.map(state);
   }
 
   /**
    * Hands out the next e-NCF of `documentType`, inside `session`: the transaction that stores the
-   * document it numbers. Ranges expiring first are used first. Throws `NoSequenceAvailableError`
+   * document it numbers, from the ranges of `environment` (the Organization's, unless the caller
+   * already knows it). Ranges expiring first are used first. Throws `NoSequenceAvailableError`
    * when none can.
    */
-  async function allocate(documentType: EcfType, session: ClientSession): Promise<Allocation> {
+  async function allocate(
+    documentType: EcfType,
+    session: ClientSession,
+    environment?: DgiiEnvironment,
+  ): Promise<Allocation> {
     const at = now();
     const candidates = await Sequence.find({
+      environment: environment ?? (await currentEnvironment()),
       documentType,
       status: 'active',
       $or: [{ expiresAt: { $exists: false } }, { expiresAt: { $gt: at } }],

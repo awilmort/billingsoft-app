@@ -23,8 +23,7 @@ import { dashboardRouter } from './modules/dashboard/dashboard.routes';
 import type { DataKeyProvider } from './modules/certificates/dataKeys';
 import { contactRouter } from './modules/contact/contact.routes';
 import { customersRouter } from './modules/customers/customers.routes';
-import { createDgiiClient } from './modules/dgii/dgiiClient';
-import { createDgiiSessions } from './modules/dgii/sessions';
+import { createDgiiClients } from './modules/dgii/clients';
 import { createDirectory } from './modules/directory/directory.service';
 import { documentsRouter, invoicesRouter } from './modules/documents/documents.routes';
 import { createApiKeys } from './modules/apiClients/apiKeys.service';
@@ -33,6 +32,8 @@ import { createWebhooks } from './modules/webhooks/webhooks.service';
 import { webhooksRouter } from './modules/webhooks/webhooks.routes';
 import { v1Router } from './modules/api/v1.routes';
 import { createAnnulments } from './modules/sequences/annulment.service';
+import { certificationRouter, isSetUpload } from './modules/certification/certification.routes';
+import { createCertification } from './modules/certification/certification.service';
 import { createOnboarding } from './modules/onboarding/onboarding.service';
 import { onboardingRouter } from './modules/onboarding/onboarding.routes';
 import { createContingencies } from './modules/contingency/contingency.service';
@@ -72,6 +73,7 @@ export type AppConfig = Pick<
   Env,
   | 'TRUST_PROXY'
   | 'DGII_ENVIRONMENT'
+  | 'DGII_DIRECTORY_RNC'
   | 'APP_ORIGIN'
   | 'ADMIN_ORIGIN'
   | 'MARKETING_ORIGIN'
@@ -126,7 +128,10 @@ export function createApp(
   app.use(pinoHttp({ logger }));
   app.use(dependencies.metrics.middleware);
   app.use(helmet());
-  app.use(express.json({ limit: '100kb' }));
+  // Small bodies everywhere but a data set's upload, which its own router reads after the
+  // permission check (modules/certification/certification.routes.ts).
+  const smallJson = express.json({ limit: '100kb' });
+  app.use((req, res, next) => (isSetUpload(req) ? next() : smallJson(req, res, next)));
 
   // Public and outside the edge check: Render's health check calls it directly.
   app.use(
@@ -151,35 +156,41 @@ export function createApp(
   const certificateCustody = createCertificateCustody({ dataKeys, logger, now });
 
   // Issuing and sending documents (implementation plans 2–6), each Organization with its own DGII
-  // session.
-  const environment = config.DGII_ENVIRONMENT;
+  // session, in the DGII environment it is certified against.
   const webhooks = createWebhooks({ secrets: totpSecrets, logger, now });
   const apiKeys = createApiKeys({ logger, now });
   const sequences = createSequences({ logger, now, events: webhooks });
+  const ecfSigning = createEcfSigning({ custody: certificateCustody, now });
   const issuing = createIssuing({
     sequences,
-    ecfSigning: createEcfSigning({ custody: certificateCustody, now }),
+    ecfSigning,
     logger,
     now,
   });
-  const sessions = createDgiiSessions({
-    environment,
+  const dgiiClients = createDgiiClients({
     custody: certificateCustody,
     now,
     fetch: dependencies.fetch,
   });
-  const dgiiClient = createDgiiClient({ environment, sessions, fetch: dependencies.fetch });
+  const directory = createDirectory({ clients: dgiiClients, logger, now });
   const transmission = createTransmission({
-    environment,
-    client: dgiiClient,
+    clients: dgiiClients,
     logger,
     now,
     events: webhooks,
   });
   const onboarding = createOnboarding({
-    environment,
     sequences,
-    directory: createDirectory({ environment, client: dgiiClient, logger, now }),
+    directory,
+    logger,
+    now,
+  });
+  const certification = createCertification({
+    ecfSigning,
+    custody: certificateCustody,
+    clients: dgiiClients,
+    sequences,
+    providerRnc: config.DGII_DIRECTORY_RNC,
     logger,
     now,
   });
@@ -188,8 +199,8 @@ export function createApp(
   // Commercial approval of received documents (implementation plan 7.2).
   const approvals = createApprovals({
     custody: certificateCustody,
-    dgii: dgiiClient,
-    directory: createDirectory({ environment, client: dgiiClient, logger, now }),
+    clients: dgiiClients,
+    directory,
     peers: createPeerClient({ fetch: dependencies.fetch }),
     logger,
     now,
@@ -284,10 +295,17 @@ export function createApp(
         certificatesRouter(certificateCustody, logger, now),
       );
       router.use(
+        '/certification',
+        requireAuth,
+        tenantFromSession,
+        requirePermission('billing.certification.manage'),
+        certificationRouter(certification),
+      );
+      router.use(
         '/dashboard',
         requireAuth,
         tenantFromSession,
-        dashboardRouter(sequences, contingencies, environment, now),
+        dashboardRouter(sequences, contingencies, now),
       );
       router.use(
         '/organization',
@@ -308,18 +326,8 @@ export function createApp(
       router.use('/customers', requireAuth, tenantFromSession, customersRouter());
       router.use('/sequences', requireAuth, tenantFromSession, sequencesRouter(sequences));
       router.use('/invoices', requireAuth, tenantFromSession, invoicesRouter(invoicing));
-      router.use(
-        '/documents',
-        requireAuth,
-        tenantFromSession,
-        documentsRouter(invoicing, environment),
-      );
-      router.use(
-        '/received',
-        requireAuth,
-        tenantFromSession,
-        receivedRouter(approvals, environment),
-      );
+      router.use('/documents', requireAuth, tenantFromSession, documentsRouter(invoicing));
+      router.use('/received', requireAuth, tenantFromSession, receivedRouter(approvals));
     }),
   );
   app.use(API_PREFIX, browserApi);
@@ -331,15 +339,13 @@ export function createApp(
       invoicing,
       transmission,
       annulments: createAnnulments({
-        environment,
-        client: dgiiClient,
+        clients: dgiiClients,
         custody: certificateCustody,
         logger,
         now,
       }),
-      directory: createDirectory({ environment, client: dgiiClient, logger, now }),
+      directory,
       sequences,
-      environment,
       now,
     }),
   );

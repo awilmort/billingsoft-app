@@ -1,0 +1,3707 @@
+{
+  "31": {
+    "name": "ECF",
+    "maxOccurs": 1,
+    "children": [
+      {
+        "name": "Encabezado",
+        "maxOccurs": 1,
+        "children": [
+          { "name": "Version", "maxOccurs": 1, "children": [] },
+          {
+            "name": "IdDoc",
+            "maxOccurs": 1,
+            "children": [
+              { "name": "TipoeCF", "maxOccurs": 1, "children": [] },
+              { "name": "eNCF", "maxOccurs": 1, "children": [] },
+              { "name": "FechaVencimientoSecuencia", "maxOccurs": 1, "children": [] },
+              { "name": "IndicadorEnvioDiferido", "maxOccurs": 1, "children": [] },
+              { "name": "IndicadorMontoGravado", "maxOccurs": 1, "children": [] },
+              { "name": "IndicadorServicioTodoIncluido", "maxOccurs": 1, "children": [] },
+              { "name": "TipoIngresos", "maxOccurs": 1, "children": [] },
+              { "name": "TipoPago", "maxOccurs": 1, "children": [] },
+              { "name": "FechaLimitePago", "maxOccurs": 1, "children": [] },
+              { "name": "TerminoPago", "maxOccurs": 1, "children": [] },
+              {
+                "name": "TablaFormasPago",
+                "maxOccurs": 1,
+                "children": [
+                  {
+                    "name": "FormaDePago",
+                    "maxOccurs": 7,
+                    "children": [
+                      { "name": "FormaPago", "maxOccurs": 1, "children": [] },
+                      { "name": "MontoPago", "maxOccurs": 1, "children": [] }
+                    ]
+                  }
+                ]
+              },
+              { "name": "TipoCuentaPago", "maxOccurs": 1, "children": [] },
+              { "name": "NumeroCuentaPago", "maxOccurs": 1, "children": [] },
+              { "name": "BancoPago", "maxOccurs": 1, "children": [] },
+              { "name": "FechaDesde", "maxOccurs": 1, "children": [] },
+              { "name": "FechaHasta", "maxOccurs": 1, "children": [] },
+              { "name": "TotalPaginas", "maxOccurs": 1, "children": [] }
+            ]
+          },
+          {
+            "name": "Emisor",
+            "maxOccurs": 1,
+            "children": [
+              { "name": "RNCEmisor", "maxOccurs": 1, "children": [] },
+              { "name": "RazonSocialEmisor", "maxOccurs": 1, "children": [] },
+              { "name": "NombreComercial", "maxOccurs": 1, "children": [] },
+              { "name": "Sucursal", "maxOccurs": 1, "children": [] },
+              { "name": "DireccionEmisor", "maxOccurs": 1, "children": [] },
+              { "name": "Municipio", "maxOccurs": 1, "children": [] },
+              { "name": "Provincia", "maxOccurs": 1, "children": [] },
+              {
+                "name": "TablaTelefonoEmisor",
+                "maxOccurs": 1,
+                "children": [{ "name": "TelefonoEmisor", "maxOccurs": 3, "children": [] }]
+              },
+              { "name": "CorreoEmisor", "maxOccurs": 1, "children": [] },
+              { "name": "WebSite", "maxOccurs": 1, "children": [] },
+              { "name": "ActividadEconomica", "maxOccurs": 1, "children": [] },
+              { "name": "CodigoVendedor", "maxOccurs": 1, "children": [] },
+              { "name": "NumeroFacturaInterna", "maxOccurs": 1, "children": [] },
+              { "name": "NumeroPedidoInterno", "maxOccurs": 1, "children": [] },
+              { "name": "ZonaVenta", "maxOccurs": 1, "children": [] },
+              { "name": "RutaVenta", "maxOccurs": 1, "children": [] },
+              { "name": "InformacionAdicionalEmisor", "maxOccurs": 1, "children": [] },
+              { "name": "FechaEmision", "maxOccurs": 1, "children": [] }
+            ]
+          },
+          {
+            "name": "Comprador",
+            "maxOccurs": 1,
+            "children": [
+              { "name": "RNCComprador", "maxOccurs": 1, "children": [] },
+              { "name": "RazonSocialComprador", "maxOccurs": 1, "children": [] },
+              { "name": "ContactoComprador", "maxOccurs": 1, "children": [] },
+              { "name": "CorreoComprador", "maxOccurs": 1, "children": [] },
+              { "name": "DireccionComprador", "maxOccurs": 1, "children": [] },
+              { "name": "MunicipioComprador", "maxOccurs": 1, "children": [] },
+              { "name": "ProvinciaComprador", "maxOccurs": 1, "children": [] },
+              { "name": "FechaEntrega", "maxOccurs": 1, "children": [] },
+              { "name": "ContactoEntrega", "maxOccurs": 1, "children": [] },
+              { "name": "DireccionEntrega", "maxOccurs": 1, "children": [] },
+              { "name": "TelefonoAdicional", "maxOccurs": 1, "children": [] },
+              { "name": "FechaOrdenCompra", "maxOccurs": 1, "children": [] },
+              { "name": "NumeroOrdenCompra", "maxOccurs": 1, "children": [] },
+              { "name": "CodigoInternoComprador", "maxOccurs": 1, "children": [] },
+              { "name": "ResponsablePago", "maxOccurs": 1, "children": [] },
+              { "name": "InformacionAdicionalComprador", "maxOccurs": 1, "children": [] }
+            ]
+          },
+          {
+            "name": "InformacionesAdicionales",
+            "maxOccurs": 1,
+            "children": [
+              { "name": "FechaEmbarque", "maxOccurs": 1, "children": [] },
+              { "name": "NumeroEmbarque", "maxOccurs": 1, "children": [] },
+              { "name": "NumeroContenedor", "maxOccurs": 1, "children": [] },
+              { "name": "NumeroReferencia", "maxOccurs": 1, "children": [] },
+              { "name": "PesoBruto", "maxOccurs": 1, "children": [] },
+              { "name": "PesoNeto", "maxOccurs": 1, "children": [] },
+              { "name": "UnidadPesoBruto", "maxOccurs": 1, "children": [] },
+              { "name": "UnidadPesoNeto", "maxOccurs": 1, "children": [] },
+              { "name": "CantidadBulto", "maxOccurs": 1, "children": [] },
+              { "name": "UnidadBulto", "maxOccurs": 1, "children": [] },
+              { "name": "VolumenBulto", "maxOccurs": 1, "children": [] },
+              { "name": "UnidadVolumen", "maxOccurs": 1, "children": [] }
+            ]
+          },
+          {
+            "name": "Transporte",
+            "maxOccurs": 1,
+            "children": [
+              { "name": "Conductor", "maxOccurs": 1, "children": [] },
+              { "name": "DocumentoTransporte", "maxOccurs": 1, "children": [] },
+              { "name": "Ficha", "maxOccurs": 1, "children": [] },
+              { "name": "Placa", "maxOccurs": 1, "children": [] },
+              { "name": "RutaTransporte", "maxOccurs": 1, "children": [] },
+              { "name": "ZonaTransporte", "maxOccurs": 1, "children": [] },
+              { "name": "NumeroAlbaran", "maxOccurs": 1, "children": [] }
+            ]
+          },
+          {
+            "name": "Totales",
+            "maxOccurs": 1,
+            "children": [
+              { "name": "MontoGravadoTotal", "maxOccurs": 1, "children": [] },
+              { "name": "MontoGravadoI1", "maxOccurs": 1, "children": [] },
+              { "name": "MontoGravadoI2", "maxOccurs": 1, "children": [] },
+              { "name": "MontoGravadoI3", "maxOccurs": 1, "children": [] },
+              { "name": "MontoExento", "maxOccurs": 1, "children": [] },
+              { "name": "ITBIS1", "maxOccurs": 1, "children": [] },
+              { "name": "ITBIS2", "maxOccurs": 1, "children": [] },
+              { "name": "ITBIS3", "maxOccurs": 1, "children": [] },
+              { "name": "TotalITBIS", "maxOccurs": 1, "children": [] },
+              { "name": "TotalITBIS1", "maxOccurs": 1, "children": [] },
+              { "name": "TotalITBIS2", "maxOccurs": 1, "children": [] },
+              { "name": "TotalITBIS3", "maxOccurs": 1, "children": [] },
+              { "name": "MontoImpuestoAdicional", "maxOccurs": 1, "children": [] },
+              {
+                "name": "ImpuestosAdicionales",
+                "maxOccurs": 1,
+                "children": [
+                  {
+                    "name": "ImpuestoAdicional",
+                    "maxOccurs": 20,
+                    "children": [
+                      { "name": "TipoImpuesto", "maxOccurs": 1, "children": [] },
+                      { "name": "TasaImpuestoAdicional", "maxOccurs": 1, "children": [] },
+                      {
+                        "name": "MontoImpuestoSelectivoConsumoEspecifico",
+                        "maxOccurs": 1,
+                        "children": []
+                      },
+                      {
+                        "name": "MontoImpuestoSelectivoConsumoAdvalorem",
+                        "maxOccurs": 1,
+                        "children": []
+                      },
+                      { "name": "OtrosImpuestosAdicionales", "maxOccurs": 1, "children": [] }
+                    ]
+                  }
+                ]
+              },
+              { "name": "MontoTotal", "maxOccurs": 1, "children": [] },
+              { "name": "MontoNoFacturable", "maxOccurs": 1, "children": [] },
+              { "name": "MontoPeriodo", "maxOccurs": 1, "children": [] },
+              { "name": "SaldoAnterior", "maxOccurs": 1, "children": [] },
+              { "name": "MontoAvancePago", "maxOccurs": 1, "children": [] },
+              { "name": "ValorPagar", "maxOccurs": 1, "children": [] },
+              { "name": "TotalITBISRetenido", "maxOccurs": 1, "children": [] },
+              { "name": "TotalISRRetencion", "maxOccurs": 1, "children": [] },
+              { "name": "TotalITBISPercepcion", "maxOccurs": 1, "children": [] },
+              { "name": "TotalISRPercepcion", "maxOccurs": 1, "children": [] }
+            ]
+          },
+          {
+            "name": "OtraMoneda",
+            "maxOccurs": 1,
+            "children": [
+              { "name": "TipoMoneda", "maxOccurs": 1, "children": [] },
+              { "name": "TipoCambio", "maxOccurs": 1, "children": [] },
+              { "name": "MontoGravadoTotalOtraMoneda", "maxOccurs": 1, "children": [] },
+              { "name": "MontoGravado1OtraMoneda", "maxOccurs": 1, "children": [] },
+              { "name": "MontoGravado2OtraMoneda", "maxOccurs": 1, "children": [] },
+              { "name": "MontoGravado3OtraMoneda", "maxOccurs": 1, "children": [] },
+              { "name": "MontoExentoOtraMoneda", "maxOccurs": 1, "children": [] },
+              { "name": "TotalITBISOtraMoneda", "maxOccurs": 1, "children": [] },
+              { "name": "TotalITBIS1OtraMoneda", "maxOccurs": 1, "children": [] },
+              { "name": "TotalITBIS2OtraMoneda", "maxOccurs": 1, "children": [] },
+              { "name": "TotalITBIS3OtraMoneda", "maxOccurs": 1, "children": [] },
+              { "name": "MontoImpuestoAdicionalOtraMoneda", "maxOccurs": 1, "children": [] },
+              {
+                "name": "ImpuestosAdicionalesOtraMoneda",
+                "maxOccurs": 1,
+                "children": [
+                  {
+                    "name": "ImpuestoAdicionalOtraMoneda",
+                    "maxOccurs": 20,
+                    "children": [
+                      { "name": "TipoImpuestoOtraMoneda", "maxOccurs": 1, "children": [] },
+                      { "name": "TasaImpuestoAdicionalOtraMoneda", "maxOccurs": 1, "children": [] },
+                      {
+                        "name": "MontoImpuestoSelectivoConsumoEspecificoOtraMoneda",
+                        "maxOccurs": 1,
+                        "children": []
+                      },
+                      {
+                        "name": "MontoImpuestoSelectivoConsumoAdvaloremOtraMoneda",
+                        "maxOccurs": 1,
+                        "children": []
+                      },
+                      {
+                        "name": "OtrosImpuestosAdicionalesOtraMoneda",
+                        "maxOccurs": 1,
+                        "children": []
+                      }
+                    ]
+                  }
+                ]
+              },
+              { "name": "MontoTotalOtraMoneda", "maxOccurs": 1, "children": [] }
+            ]
+          }
+        ]
+      },
+      {
+        "name": "DetallesItems",
+        "maxOccurs": 1,
+        "children": [
+          {
+            "name": "Item",
+            "maxOccurs": 1000,
+            "children": [
+              { "name": "NumeroLinea", "maxOccurs": 1, "children": [] },
+              {
+                "name": "TablaCodigosItem",
+                "maxOccurs": 1,
+                "children": [
+                  {
+                    "name": "CodigosItem",
+                    "maxOccurs": 5,
+                    "children": [
+                      { "name": "TipoCodigo", "maxOccurs": 1, "children": [] },
+                      { "name": "CodigoItem", "maxOccurs": 1, "children": [] }
+                    ]
+                  }
+                ]
+              },
+              { "name": "IndicadorFacturacion", "maxOccurs": 1, "children": [] },
+              {
+                "name": "Retencion",
+                "maxOccurs": 1,
+                "children": [
+                  { "name": "IndicadorAgenteRetencionoPercepcion", "maxOccurs": 1, "children": [] },
+                  { "name": "MontoITBISRetenido", "maxOccurs": 1, "children": [] },
+                  { "name": "MontoISRRetenido", "maxOccurs": 1, "children": [] }
+                ]
+              },
+              { "name": "NombreItem", "maxOccurs": 1, "children": [] },
+              { "name": "IndicadorBienoServicio", "maxOccurs": 1, "children": [] },
+              { "name": "DescripcionItem", "maxOccurs": 1, "children": [] },
+              { "name": "CantidadItem", "maxOccurs": 1, "children": [] },
+              { "name": "UnidadMedida", "maxOccurs": 1, "children": [] },
+              { "name": "CantidadReferencia", "maxOccurs": 1, "children": [] },
+              { "name": "UnidadReferencia", "maxOccurs": 1, "children": [] },
+              {
+                "name": "TablaSubcantidad",
+                "maxOccurs": 1,
+                "children": [
+                  {
+                    "name": "SubcantidadItem",
+                    "maxOccurs": 5,
+                    "children": [
+                      { "name": "Subcantidad", "maxOccurs": 1, "children": [] },
+                      { "name": "CodigoSubcantidad", "maxOccurs": 1, "children": [] }
+                    ]
+                  }
+                ]
+              },
+              { "name": "GradosAlcohol", "maxOccurs": 1, "children": [] },
+              { "name": "PrecioUnitarioReferencia", "maxOccurs": 1, "children": [] },
+              { "name": "FechaElaboracion", "maxOccurs": 1, "children": [] },
+              { "name": "FechaVencimientoItem", "maxOccurs": 1, "children": [] },
+              { "name": "PrecioUnitarioItem", "maxOccurs": 1, "children": [] },
+              { "name": "DescuentoMonto", "maxOccurs": 1, "children": [] },
+              {
+                "name": "TablaSubDescuento",
+                "maxOccurs": 1,
+                "children": [
+                  {
+                    "name": "SubDescuento",
+                    "maxOccurs": 12,
+                    "children": [
+                      { "name": "TipoSubDescuento", "maxOccurs": 1, "children": [] },
+                      { "name": "SubDescuentoPorcentaje", "maxOccurs": 1, "children": [] },
+                      { "name": "MontoSubDescuento", "maxOccurs": 1, "children": [] }
+                    ]
+                  }
+                ]
+              },
+              { "name": "RecargoMonto", "maxOccurs": 1, "children": [] },
+              {
+                "name": "TablaSubRecargo",
+                "maxOccurs": 1,
+                "children": [
+                  {
+                    "name": "SubRecargo",
+                    "maxOccurs": 12,
+                    "children": [
+                      { "name": "TipoSubRecargo", "maxOccurs": 1, "children": [] },
+                      { "name": "SubRecargoPorcentaje", "maxOccurs": 1, "children": [] },
+                      { "name": "MontoSubRecargo", "maxOccurs": 1, "children": [] }
+                    ]
+                  }
+                ]
+              },
+              {
+                "name": "TablaImpuestoAdicional",
+                "maxOccurs": 1,
+                "children": [
+                  {
+                    "name": "ImpuestoAdicional",
+                    "maxOccurs": 2,
+                    "children": [{ "name": "TipoImpuesto", "maxOccurs": 1, "children": [] }]
+                  }
+                ]
+              },
+              {
+                "name": "OtraMonedaDetalle",
+                "maxOccurs": 1,
+                "children": [
+                  { "name": "PrecioOtraMoneda", "maxOccurs": 1, "children": [] },
+                  { "name": "DescuentoOtraMoneda", "maxOccurs": 1, "children": [] },
+                  { "name": "RecargoOtraMoneda", "maxOccurs": 1, "children": [] },
+                  { "name": "MontoItemOtraMoneda", "maxOccurs": 1, "children": [] }
+                ]
+              },
+              { "name": "MontoItem", "maxOccurs": 1, "children": [] }
+            ]
+          }
+        ]
+      },
+      {
+        "name": "Subtotales",
+        "maxOccurs": 1,
+        "children": [
+          {
+            "name": "Subtotal",
+            "maxOccurs": 20,
+            "children": [
+              { "name": "NumeroSubTotal", "maxOccurs": 1, "children": [] },
+              { "name": "DescripcionSubtotal", "maxOccurs": 1, "children": [] },
+              { "name": "Orden", "maxOccurs": 1, "children": [] },
+              { "name": "SubTotalMontoGravadoTotal", "maxOccurs": 1, "children": [] },
+              { "name": "SubTotalMontoGravadoI1", "maxOccurs": 1, "children": [] },
+              { "name": "SubTotalMontoGravadoI2", "maxOccurs": 1, "children": [] },
+              { "name": "SubTotalMontoGravadoI3", "maxOccurs": 1, "children": [] },
+              { "name": "SubTotaITBIS", "maxOccurs": 1, "children": [] },
+              { "name": "SubTotaITBIS1", "maxOccurs": 1, "children": [] },
+              { "name": "SubTotaITBIS2", "maxOccurs": 1, "children": [] },
+              { "name": "SubTotaITBIS3", "maxOccurs": 1, "children": [] },
+              { "name": "SubTotalImpuestoAdicional", "maxOccurs": 1, "children": [] },
+              { "name": "SubTotalExento", "maxOccurs": 1, "children": [] },
+              { "name": "MontoSubTotal", "maxOccurs": 1, "children": [] },
+              { "name": "Lineas", "maxOccurs": 1, "children": [] }
+            ]
+          }
+        ]
+      },
+      {
+        "name": "DescuentosORecargos",
+        "maxOccurs": 1,
+        "children": [
+          {
+            "name": "DescuentoORecargo",
+            "maxOccurs": 20,
+            "children": [
+              { "name": "NumeroLinea", "maxOccurs": 1, "children": [] },
+              { "name": "TipoAjuste", "maxOccurs": 1, "children": [] },
+              { "name": "IndicadorNorma1007", "maxOccurs": 1, "children": [] },
+              { "name": "DescripcionDescuentooRecargo", "maxOccurs": 1, "children": [] },
+              { "name": "TipoValor", "maxOccurs": 1, "children": [] },
+              { "name": "ValorDescuentooRecargo", "maxOccurs": 1, "children": [] },
+              { "name": "MontoDescuentooRecargo", "maxOccurs": 1, "children": [] },
+              { "name": "MontoDescuentooRecargoOtraMoneda", "maxOccurs": 1, "children": [] },
+              { "name": "IndicadorFacturacionDescuentooRecargo", "maxOccurs": 1, "children": [] }
+            ]
+          }
+        ]
+      },
+      {
+        "name": "Paginacion",
+        "maxOccurs": 1,
+        "children": [
+          {
+            "name": "Pagina",
+            "maxOccurs": 1000,
+            "children": [
+              { "name": "PaginaNo", "maxOccurs": 1, "children": [] },
+              { "name": "NoLineaDesde", "maxOccurs": 1, "children": [] },
+              { "name": "NoLineaHasta", "maxOccurs": 1, "children": [] },
+              { "name": "SubtotalMontoGravadoPagina", "maxOccurs": 1, "children": [] },
+              { "name": "SubtotalMontoGravado1Pagina", "maxOccurs": 1, "children": [] },
+              { "name": "SubtotalMontoGravado2Pagina", "maxOccurs": 1, "children": [] },
+              { "name": "SubtotalMontoGravado3Pagina", "maxOccurs": 1, "children": [] },
+              { "name": "SubtotalExentoPagina", "maxOccurs": 1, "children": [] },
+              { "name": "SubtotalItbisPagina", "maxOccurs": 1, "children": [] },
+              { "name": "SubtotalItbis1Pagina", "maxOccurs": 1, "children": [] },
+              { "name": "SubtotalItbis2Pagina", "maxOccurs": 1, "children": [] },
+              { "name": "SubtotalItbis3Pagina", "maxOccurs": 1, "children": [] },
+              { "name": "SubtotalImpuestoAdicionalPagina", "maxOccurs": 1, "children": [] },
+              {
+                "name": "SubtotalImpuestoAdicional",
+                "maxOccurs": 1,
+                "children": [
+                  {
+                    "name": "SubtotalImpuestoSelectivoConsumoEspecificoPagina",
+                    "maxOccurs": 1,
+                    "children": []
+                  },
+                  { "name": "SubtotalOtrosImpuesto", "maxOccurs": 1, "children": [] }
+                ]
+              },
+              { "name": "MontoSubtotalPagina", "maxOccurs": 1, "children": [] },
+              { "name": "SubtotalMontoNoFacturablePagina", "maxOccurs": 1, "children": [] }
+            ]
+          }
+        ]
+      },
+      {
+        "name": "InformacionReferencia",
+        "maxOccurs": 1,
+        "children": [
+          { "name": "NCFModificado", "maxOccurs": 1, "children": [] },
+          { "name": "RNCOtroContribuyente", "maxOccurs": 1, "children": [] },
+          { "name": "FechaNCFModificado", "maxOccurs": 1, "children": [] },
+          { "name": "CodigoModificacion", "maxOccurs": 1, "children": [] }
+        ]
+      },
+      { "name": "FechaHoraFirma", "maxOccurs": 1, "children": [] }
+    ]
+  },
+  "32": {
+    "name": "ECF",
+    "maxOccurs": 1,
+    "children": [
+      {
+        "name": "Encabezado",
+        "maxOccurs": 1,
+        "children": [
+          { "name": "Version", "maxOccurs": 1, "children": [] },
+          {
+            "name": "IdDoc",
+            "maxOccurs": 1,
+            "children": [
+              { "name": "TipoeCF", "maxOccurs": 1, "children": [] },
+              { "name": "eNCF", "maxOccurs": 1, "children": [] },
+              { "name": "IndicadorEnvioDiferido", "maxOccurs": 1, "children": [] },
+              { "name": "IndicadorMontoGravado", "maxOccurs": 1, "children": [] },
+              { "name": "IndicadorServicioTodoIncluido", "maxOccurs": 1, "children": [] },
+              { "name": "TipoIngresos", "maxOccurs": 1, "children": [] },
+              { "name": "TipoPago", "maxOccurs": 1, "children": [] },
+              { "name": "FechaLimitePago", "maxOccurs": 1, "children": [] },
+              { "name": "TerminoPago", "maxOccurs": 1, "children": [] },
+              {
+                "name": "TablaFormasPago",
+                "maxOccurs": 1,
+                "children": [
+                  {
+                    "name": "FormaDePago",
+                    "maxOccurs": 7,
+                    "children": [
+                      { "name": "FormaPago", "maxOccurs": 1, "children": [] },
+                      { "name": "MontoPago", "maxOccurs": 1, "children": [] }
+                    ]
+                  }
+                ]
+              },
+              { "name": "TipoCuentaPago", "maxOccurs": 1, "children": [] },
+              { "name": "NumeroCuentaPago", "maxOccurs": 1, "children": [] },
+              { "name": "BancoPago", "maxOccurs": 1, "children": [] },
+              { "name": "FechaDesde", "maxOccurs": 1, "children": [] },
+              { "name": "FechaHasta", "maxOccurs": 1, "children": [] },
+              { "name": "TotalPaginas", "maxOccurs": 1, "children": [] }
+            ]
+          },
+          {
+            "name": "Emisor",
+            "maxOccurs": 1,
+            "children": [
+              { "name": "RNCEmisor", "maxOccurs": 1, "children": [] },
+              { "name": "RazonSocialEmisor", "maxOccurs": 1, "children": [] },
+              { "name": "NombreComercial", "maxOccurs": 1, "children": [] },
+              { "name": "Sucursal", "maxOccurs": 1, "children": [] },
+              { "name": "DireccionEmisor", "maxOccurs": 1, "children": [] },
+              { "name": "Municipio", "maxOccurs": 1, "children": [] },
+              { "name": "Provincia", "maxOccurs": 1, "children": [] },
+              {
+                "name": "TablaTelefonoEmisor",
+                "maxOccurs": 1,
+                "children": [{ "name": "TelefonoEmisor", "maxOccurs": 3, "children": [] }]
+              },
+              { "name": "CorreoEmisor", "maxOccurs": 1, "children": [] },
+              { "name": "WebSite", "maxOccurs": 1, "children": [] },
+              { "name": "ActividadEconomica", "maxOccurs": 1, "children": [] },
+              { "name": "CodigoVendedor", "maxOccurs": 1, "children": [] },
+              { "name": "NumeroFacturaInterna", "maxOccurs": 1, "children": [] },
+              { "name": "NumeroPedidoInterno", "maxOccurs": 1, "children": [] },
+              { "name": "ZonaVenta", "maxOccurs": 1, "children": [] },
+              { "name": "RutaVenta", "maxOccurs": 1, "children": [] },
+              { "name": "InformacionAdicionalEmisor", "maxOccurs": 1, "children": [] },
+              { "name": "FechaEmision", "maxOccurs": 1, "children": [] }
+            ]
+          },
+          {
+            "name": "Comprador",
+            "maxOccurs": 1,
+            "children": [
+              { "name": "RNCComprador", "maxOccurs": 1, "children": [] },
+              { "name": "IdentificadorExtranjero", "maxOccurs": 1, "children": [] },
+              { "name": "RazonSocialComprador", "maxOccurs": 1, "children": [] },
+              { "name": "ContactoComprador", "maxOccurs": 1, "children": [] },
+              { "name": "CorreoComprador", "maxOccurs": 1, "children": [] },
+              { "name": "DireccionComprador", "maxOccurs": 1, "children": [] },
+              { "name": "MunicipioComprador", "maxOccurs": 1, "children": [] },
+              { "name": "ProvinciaComprador", "maxOccurs": 1, "children": [] },
+              { "name": "FechaEntrega", "maxOccurs": 1, "children": [] },
+              { "name": "ContactoEntrega", "maxOccurs": 1, "children": [] },
+              { "name": "DireccionEntrega", "maxOccurs": 1, "children": [] },
+              { "name": "TelefonoAdicional", "maxOccurs": 1, "children": [] },
+              { "name": "FechaOrdenCompra", "maxOccurs": 1, "children": [] },
+              { "name": "NumeroOrdenCompra", "maxOccurs": 1, "children": [] },
+              { "name": "CodigoInternoComprador", "maxOccurs": 1, "children": [] },
+              { "name": "ResponsablePago", "maxOccurs": 1, "children": [] },
+              { "name": "InformacionAdicionalComprador", "maxOccurs": 1, "children": [] }
+            ]
+          },
+          {
+            "name": "InformacionesAdicionales",
+            "maxOccurs": 1,
+            "children": [
+              { "name": "FechaEmbarque", "maxOccurs": 1, "children": [] },
+              { "name": "NumeroEmbarque", "maxOccurs": 1, "children": [] },
+              { "name": "NumeroContenedor", "maxOccurs": 1, "children": [] },
+              { "name": "NumeroReferencia", "maxOccurs": 1, "children": [] },
+              { "name": "PesoBruto", "maxOccurs": 1, "children": [] },
+              { "name": "PesoNeto", "maxOccurs": 1, "children": [] },
+              { "name": "UnidadPesoBruto", "maxOccurs": 1, "children": [] },
+              { "name": "UnidadPesoNeto", "maxOccurs": 1, "children": [] },
+              { "name": "CantidadBulto", "maxOccurs": 1, "children": [] },
+              { "name": "UnidadBulto", "maxOccurs": 1, "children": [] },
+              { "name": "VolumenBulto", "maxOccurs": 1, "children": [] },
+              { "name": "UnidadVolumen", "maxOccurs": 1, "children": [] }
+            ]
+          },
+          {
+            "name": "Transporte",
+            "maxOccurs": 1,
+            "children": [
+              { "name": "Conductor", "maxOccurs": 1, "children": [] },
+              { "name": "DocumentoTransporte", "maxOccurs": 1, "children": [] },
+              { "name": "Ficha", "maxOccurs": 1, "children": [] },
+              { "name": "Placa", "maxOccurs": 1, "children": [] },
+              { "name": "RutaTransporte", "maxOccurs": 1, "children": [] },
+              { "name": "ZonaTransporte", "maxOccurs": 1, "children": [] },
+              { "name": "NumeroAlbaran", "maxOccurs": 1, "children": [] }
+            ]
+          },
+          {
+            "name": "Totales",
+            "maxOccurs": 1,
+            "children": [
+              { "name": "MontoGravadoTotal", "maxOccurs": 1, "children": [] },
+              { "name": "MontoGravadoI1", "maxOccurs": 1, "children": [] },
+              { "name": "MontoGravadoI2", "maxOccurs": 1, "children": [] },
+              { "name": "MontoGravadoI3", "maxOccurs": 1, "children": [] },
+              { "name": "MontoExento", "maxOccurs": 1, "children": [] },
+              { "name": "ITBIS1", "maxOccurs": 1, "children": [] },
+              { "name": "ITBIS2", "maxOccurs": 1, "children": [] },
+              { "name": "ITBIS3", "maxOccurs": 1, "children": [] },
+              { "name": "TotalITBIS", "maxOccurs": 1, "children": [] },
+              { "name": "TotalITBIS1", "maxOccurs": 1, "children": [] },
+              { "name": "TotalITBIS2", "maxOccurs": 1, "children": [] },
+              { "name": "TotalITBIS3", "maxOccurs": 1, "children": [] },
+              { "name": "MontoImpuestoAdicional", "maxOccurs": 1, "children": [] },
+              {
+                "name": "ImpuestosAdicionales",
+                "maxOccurs": 1,
+                "children": [
+                  {
+                    "name": "ImpuestoAdicional",
+                    "maxOccurs": 20,
+                    "children": [
+                      { "name": "TipoImpuesto", "maxOccurs": 1, "children": [] },
+                      { "name": "TasaImpuestoAdicional", "maxOccurs": 1, "children": [] },
+                      {
+                        "name": "MontoImpuestoSelectivoConsumoEspecifico",
+                        "maxOccurs": 1,
+                        "children": []
+                      },
+                      {
+                        "name": "MontoImpuestoSelectivoConsumoAdvalorem",
+                        "maxOccurs": 1,
+                        "children": []
+                      },
+                      { "name": "OtrosImpuestosAdicionales", "maxOccurs": 1, "children": [] }
+                    ]
+                  }
+                ]
+              },
+              { "name": "MontoTotal", "maxOccurs": 1, "children": [] },
+              { "name": "MontoNoFacturable", "maxOccurs": 1, "children": [] },
+              { "name": "MontoPeriodo", "maxOccurs": 1, "children": [] },
+              { "name": "SaldoAnterior", "maxOccurs": 1, "children": [] },
+              { "name": "MontoAvancePago", "maxOccurs": 1, "children": [] },
+              { "name": "ValorPagar", "maxOccurs": 1, "children": [] }
+            ]
+          },
+          {
+            "name": "OtraMoneda",
+            "maxOccurs": 1,
+            "children": [
+              { "name": "TipoMoneda", "maxOccurs": 1, "children": [] },
+              { "name": "TipoCambio", "maxOccurs": 1, "children": [] },
+              { "name": "MontoGravadoTotalOtraMoneda", "maxOccurs": 1, "children": [] },
+              { "name": "MontoGravado1OtraMoneda", "maxOccurs": 1, "children": [] },
+              { "name": "MontoGravado2OtraMoneda", "maxOccurs": 1, "children": [] },
+              { "name": "MontoGravado3OtraMoneda", "maxOccurs": 1, "children": [] },
+              { "name": "MontoExentoOtraMoneda", "maxOccurs": 1, "children": [] },
+              { "name": "TotalITBISOtraMoneda", "maxOccurs": 1, "children": [] },
+              { "name": "TotalITBIS1OtraMoneda", "maxOccurs": 1, "children": [] },
+              { "name": "TotalITBIS2OtraMoneda", "maxOccurs": 1, "children": [] },
+              { "name": "TotalITBIS3OtraMoneda", "maxOccurs": 1, "children": [] },
+              { "name": "MontoImpuestoAdicionalOtraMoneda", "maxOccurs": 1, "children": [] },
+              {
+                "name": "ImpuestosAdicionalesOtraMoneda",
+                "maxOccurs": 1,
+                "children": [
+                  {
+                    "name": "ImpuestoAdicionalOtraMoneda",
+                    "maxOccurs": 20,
+                    "children": [
+                      { "name": "TipoImpuestoOtraMoneda", "maxOccurs": 1, "children": [] },
+                      { "name": "TasaImpuestoAdicionalOtraMoneda", "maxOccurs": 1, "children": [] },
+                      {
+                        "name": "MontoImpuestoSelectivoConsumoEspecificoOtraMoneda",
+                        "maxOccurs": 1,
+                        "children": []
+                      },
+                      {
+                        "name": "MontoImpuestoSelectivoConsumoAdvaloremOtraMoneda",
+                        "maxOccurs": 1,
+                        "children": []
+                      },
+                      {
+                        "name": "OtrosImpuestosAdicionalesOtraMoneda",
+                        "maxOccurs": 1,
+                        "children": []
+                      }
+                    ]
+                  }
+                ]
+              },
+              { "name": "MontoTotalOtraMoneda", "maxOccurs": 1, "children": [] }
+            ]
+          }
+        ]
+      },
+      {
+        "name": "DetallesItems",
+        "maxOccurs": 1,
+        "children": [
+          {
+            "name": "Item",
+            "maxOccurs": 1000,
+            "children": [
+              { "name": "NumeroLinea", "maxOccurs": 1, "children": [] },
+              {
+                "name": "TablaCodigosItem",
+                "maxOccurs": 1,
+                "children": [
+                  {
+                    "name": "CodigosItem",
+                    "maxOccurs": 5,
+                    "children": [
+                      { "name": "TipoCodigo", "maxOccurs": 1, "children": [] },
+                      { "name": "CodigoItem", "maxOccurs": 1, "children": [] }
+                    ]
+                  }
+                ]
+              },
+              { "name": "IndicadorFacturacion", "maxOccurs": 1, "children": [] },
+              { "name": "NombreItem", "maxOccurs": 1, "children": [] },
+              { "name": "IndicadorBienoServicio", "maxOccurs": 1, "children": [] },
+              { "name": "DescripcionItem", "maxOccurs": 1, "children": [] },
+              { "name": "CantidadItem", "maxOccurs": 1, "children": [] },
+              { "name": "UnidadMedida", "maxOccurs": 1, "children": [] },
+              { "name": "CantidadReferencia", "maxOccurs": 1, "children": [] },
+              { "name": "UnidadReferencia", "maxOccurs": 1, "children": [] },
+              {
+                "name": "TablaSubcantidad",
+                "maxOccurs": 1,
+                "children": [
+                  {
+                    "name": "SubcantidadItem",
+                    "maxOccurs": 5,
+                    "children": [
+                      { "name": "Subcantidad", "maxOccurs": 1, "children": [] },
+                      { "name": "CodigoSubcantidad", "maxOccurs": 1, "children": [] }
+                    ]
+                  }
+                ]
+              },
+              { "name": "GradosAlcohol", "maxOccurs": 1, "children": [] },
+              { "name": "PrecioUnitarioReferencia", "maxOccurs": 1, "children": [] },
+              { "name": "FechaElaboracion", "maxOccurs": 1, "children": [] },
+              { "name": "FechaVencimientoItem", "maxOccurs": 1, "children": [] },
+              {
+                "name": "Mineria",
+                "maxOccurs": 1,
+                "children": [
+                  { "name": "PesoNetoKilogramo", "maxOccurs": 1, "children": [] },
+                  { "name": "PesoNetoMineria", "maxOccurs": 1, "children": [] },
+                  { "name": "TipoAfiliacion", "maxOccurs": 1, "children": [] },
+                  { "name": "Liquidacion", "maxOccurs": 1, "children": [] }
+                ]
+              },
+              { "name": "PrecioUnitarioItem", "maxOccurs": 1, "children": [] },
+              { "name": "DescuentoMonto", "maxOccurs": 1, "children": [] },
+              {
+                "name": "TablaSubDescuento",
+                "maxOccurs": 1,
+                "children": [
+                  {
+                    "name": "SubDescuento",
+                    "maxOccurs": 12,
+                    "children": [
+                      { "name": "TipoSubDescuento", "maxOccurs": 1, "children": [] },
+                      { "name": "SubDescuentoPorcentaje", "maxOccurs": 1, "children": [] },
+                      { "name": "MontoSubDescuento", "maxOccurs": 1, "children": [] }
+                    ]
+                  }
+                ]
+              },
+              { "name": "RecargoMonto", "maxOccurs": 1, "children": [] },
+              {
+                "name": "TablaSubRecargo",
+                "maxOccurs": 1,
+                "children": [
+                  {
+                    "name": "SubRecargo",
+                    "maxOccurs": 12,
+                    "children": [
+                      { "name": "TipoSubRecargo", "maxOccurs": 1, "children": [] },
+                      { "name": "SubRecargoPorcentaje", "maxOccurs": 1, "children": [] },
+                      { "name": "MontoSubRecargo", "maxOccurs": 1, "children": [] }
+                    ]
+                  }
+                ]
+              },
+              {
+                "name": "TablaImpuestoAdicional",
+                "maxOccurs": 1,
+                "children": [
+                  {
+                    "name": "ImpuestoAdicional",
+                    "maxOccurs": 2,
+                    "children": [{ "name": "TipoImpuesto", "maxOccurs": 1, "children": [] }]
+                  }
+                ]
+              },
+              {
+                "name": "OtraMonedaDetalle",
+                "maxOccurs": 1,
+                "children": [
+                  { "name": "PrecioOtraMoneda", "maxOccurs": 1, "children": [] },
+                  { "name": "DescuentoOtraMoneda", "maxOccurs": 1, "children": [] },
+                  { "name": "RecargoOtraMoneda", "maxOccurs": 1, "children": [] },
+                  { "name": "MontoItemOtraMoneda", "maxOccurs": 1, "children": [] }
+                ]
+              },
+              { "name": "MontoItem", "maxOccurs": 1, "children": [] }
+            ]
+          }
+        ]
+      },
+      {
+        "name": "Subtotales",
+        "maxOccurs": 1,
+        "children": [
+          {
+            "name": "Subtotal",
+            "maxOccurs": 20,
+            "children": [
+              { "name": "NumeroSubTotal", "maxOccurs": 1, "children": [] },
+              { "name": "DescripcionSubtotal", "maxOccurs": 1, "children": [] },
+              { "name": "Orden", "maxOccurs": 1, "children": [] },
+              { "name": "SubTotalMontoGravadoTotal", "maxOccurs": 1, "children": [] },
+              { "name": "SubTotalMontoGravadoI1", "maxOccurs": 1, "children": [] },
+              { "name": "SubTotalMontoGravadoI2", "maxOccurs": 1, "children": [] },
+              { "name": "SubTotalMontoGravadoI3", "maxOccurs": 1, "children": [] },
+              { "name": "SubTotaITBIS", "maxOccurs": 1, "children": [] },
+              { "name": "SubTotaITBIS1", "maxOccurs": 1, "children": [] },
+              { "name": "SubTotaITBIS2", "maxOccurs": 1, "children": [] },
+              { "name": "SubTotaITBIS3", "maxOccurs": 1, "children": [] },
+              { "name": "SubTotalImpuestoAdicional", "maxOccurs": 1, "children": [] },
+              { "name": "SubTotalExento", "maxOccurs": 1, "children": [] },
+              { "name": "MontoSubTotal", "maxOccurs": 1, "children": [] },
+              { "name": "Lineas", "maxOccurs": 1, "children": [] }
+            ]
+          }
+        ]
+      },
+      {
+        "name": "DescuentosORecargos",
+        "maxOccurs": 1,
+        "children": [
+          {
+            "name": "DescuentoORecargo",
+            "maxOccurs": 20,
+            "children": [
+              { "name": "NumeroLinea", "maxOccurs": 1, "children": [] },
+              { "name": "TipoAjuste", "maxOccurs": 1, "children": [] },
+              { "name": "IndicadorNorma1007", "maxOccurs": 1, "children": [] },
+              { "name": "DescripcionDescuentooRecargo", "maxOccurs": 1, "children": [] },
+              { "name": "TipoValor", "maxOccurs": 1, "children": [] },
+              { "name": "ValorDescuentooRecargo", "maxOccurs": 1, "children": [] },
+              { "name": "MontoDescuentooRecargo", "maxOccurs": 1, "children": [] },
+              { "name": "MontoDescuentooRecargoOtraMoneda", "maxOccurs": 1, "children": [] },
+              { "name": "IndicadorFacturacionDescuentooRecargo", "maxOccurs": 1, "children": [] }
+            ]
+          }
+        ]
+      },
+      {
+        "name": "Paginacion",
+        "maxOccurs": 1,
+        "children": [
+          {
+            "name": "Pagina",
+            "maxOccurs": 1000,
+            "children": [
+              { "name": "PaginaNo", "maxOccurs": 1, "children": [] },
+              { "name": "NoLineaDesde", "maxOccurs": 1, "children": [] },
+              { "name": "NoLineaHasta", "maxOccurs": 1, "children": [] },
+              { "name": "SubtotalMontoGravadoPagina", "maxOccurs": 1, "children": [] },
+              { "name": "SubtotalMontoGravado1Pagina", "maxOccurs": 1, "children": [] },
+              { "name": "SubtotalMontoGravado2Pagina", "maxOccurs": 1, "children": [] },
+              { "name": "SubtotalMontoGravado3Pagina", "maxOccurs": 1, "children": [] },
+              { "name": "SubtotalExentoPagina", "maxOccurs": 1, "children": [] },
+              { "name": "SubtotalItbisPagina", "maxOccurs": 1, "children": [] },
+              { "name": "SubtotalItbis1Pagina", "maxOccurs": 1, "children": [] },
+              { "name": "SubtotalItbis2Pagina", "maxOccurs": 1, "children": [] },
+              { "name": "SubtotalItbis3Pagina", "maxOccurs": 1, "children": [] },
+              { "name": "SubtotalImpuestoAdicionalPagina", "maxOccurs": 1, "children": [] },
+              {
+                "name": "SubtotalImpuestoAdicional",
+                "maxOccurs": 1,
+                "children": [
+                  {
+                    "name": "SubtotalImpuestoSelectivoConsumoEspecificoPagina",
+                    "maxOccurs": 1,
+                    "children": []
+                  },
+                  { "name": "SubtotalOtrosImpuesto", "maxOccurs": 1, "children": [] }
+                ]
+              },
+              { "name": "MontoSubtotalPagina", "maxOccurs": 1, "children": [] },
+              { "name": "SubtotalMontoNoFacturablePagina", "maxOccurs": 1, "children": [] }
+            ]
+          }
+        ]
+      },
+      {
+        "name": "InformacionReferencia",
+        "maxOccurs": 1,
+        "children": [
+          { "name": "NCFModificado", "maxOccurs": 1, "children": [] },
+          { "name": "RNCOtroContribuyente", "maxOccurs": 1, "children": [] },
+          { "name": "FechaNCFModificado", "maxOccurs": 1, "children": [] },
+          { "name": "CodigoModificacion", "maxOccurs": 1, "children": [] }
+        ]
+      },
+      { "name": "FechaHoraFirma", "maxOccurs": 1, "children": [] }
+    ]
+  },
+  "33": {
+    "name": "ECF",
+    "maxOccurs": 1,
+    "children": [
+      {
+        "name": "Encabezado",
+        "maxOccurs": 1,
+        "children": [
+          { "name": "Version", "maxOccurs": 1, "children": [] },
+          {
+            "name": "IdDoc",
+            "maxOccurs": 1,
+            "children": [
+              { "name": "TipoeCF", "maxOccurs": 1, "children": [] },
+              { "name": "eNCF", "maxOccurs": 1, "children": [] },
+              { "name": "FechaVencimientoSecuencia", "maxOccurs": 1, "children": [] },
+              { "name": "IndicadorEnvioDiferido", "maxOccurs": 1, "children": [] },
+              { "name": "IndicadorMontoGravado", "maxOccurs": 1, "children": [] },
+              { "name": "IndicadorServicioTodoIncluido", "maxOccurs": 1, "children": [] },
+              { "name": "TipoIngresos", "maxOccurs": 1, "children": [] },
+              { "name": "TipoPago", "maxOccurs": 1, "children": [] },
+              { "name": "FechaLimitePago", "maxOccurs": 1, "children": [] },
+              { "name": "TerminoPago", "maxOccurs": 1, "children": [] },
+              {
+                "name": "TablaFormasPago",
+                "maxOccurs": 1,
+                "children": [
+                  {
+                    "name": "FormaDePago",
+                    "maxOccurs": 7,
+                    "children": [
+                      { "name": "FormaPago", "maxOccurs": 1, "children": [] },
+                      { "name": "MontoPago", "maxOccurs": 1, "children": [] }
+                    ]
+                  }
+                ]
+              },
+              { "name": "TipoCuentaPago", "maxOccurs": 1, "children": [] },
+              { "name": "NumeroCuentaPago", "maxOccurs": 1, "children": [] },
+              { "name": "BancoPago", "maxOccurs": 1, "children": [] },
+              { "name": "FechaDesde", "maxOccurs": 1, "children": [] },
+              { "name": "FechaHasta", "maxOccurs": 1, "children": [] },
+              { "name": "TotalPaginas", "maxOccurs": 1, "children": [] }
+            ]
+          },
+          {
+            "name": "Emisor",
+            "maxOccurs": 1,
+            "children": [
+              { "name": "RNCEmisor", "maxOccurs": 1, "children": [] },
+              { "name": "RazonSocialEmisor", "maxOccurs": 1, "children": [] },
+              { "name": "NombreComercial", "maxOccurs": 1, "children": [] },
+              { "name": "Sucursal", "maxOccurs": 1, "children": [] },
+              { "name": "DireccionEmisor", "maxOccurs": 1, "children": [] },
+              { "name": "Municipio", "maxOccurs": 1, "children": [] },
+              { "name": "Provincia", "maxOccurs": 1, "children": [] },
+              {
+                "name": "TablaTelefonoEmisor",
+                "maxOccurs": 1,
+                "children": [{ "name": "TelefonoEmisor", "maxOccurs": 3, "children": [] }]
+              },
+              { "name": "CorreoEmisor", "maxOccurs": 1, "children": [] },
+              { "name": "WebSite", "maxOccurs": 1, "children": [] },
+              { "name": "ActividadEconomica", "maxOccurs": 1, "children": [] },
+              { "name": "CodigoVendedor", "maxOccurs": 1, "children": [] },
+              { "name": "NumeroFacturaInterna", "maxOccurs": 1, "children": [] },
+              { "name": "NumeroPedidoInterno", "maxOccurs": 1, "children": [] },
+              { "name": "ZonaVenta", "maxOccurs": 1, "children": [] },
+              { "name": "RutaVenta", "maxOccurs": 1, "children": [] },
+              { "name": "InformacionAdicionalEmisor", "maxOccurs": 1, "children": [] },
+              { "name": "FechaEmision", "maxOccurs": 1, "children": [] }
+            ]
+          },
+          {
+            "name": "Comprador",
+            "maxOccurs": 1,
+            "children": [
+              { "name": "RNCComprador", "maxOccurs": 1, "children": [] },
+              { "name": "IdentificadorExtranjero", "maxOccurs": 1, "children": [] },
+              { "name": "RazonSocialComprador", "maxOccurs": 1, "children": [] },
+              { "name": "ContactoComprador", "maxOccurs": 1, "children": [] },
+              { "name": "CorreoComprador", "maxOccurs": 1, "children": [] },
+              { "name": "DireccionComprador", "maxOccurs": 1, "children": [] },
+              { "name": "MunicipioComprador", "maxOccurs": 1, "children": [] },
+              { "name": "ProvinciaComprador", "maxOccurs": 1, "children": [] },
+              { "name": "FechaEntrega", "maxOccurs": 1, "children": [] },
+              { "name": "ContactoEntrega", "maxOccurs": 1, "children": [] },
+              { "name": "DireccionEntrega", "maxOccurs": 1, "children": [] },
+              { "name": "TelefonoAdicional", "maxOccurs": 1, "children": [] },
+              { "name": "FechaOrdenCompra", "maxOccurs": 1, "children": [] },
+              { "name": "NumeroOrdenCompra", "maxOccurs": 1, "children": [] },
+              { "name": "CodigoInternoComprador", "maxOccurs": 1, "children": [] },
+              { "name": "ResponsablePago", "maxOccurs": 1, "children": [] },
+              { "name": "InformacionAdicionalComprador", "maxOccurs": 1, "children": [] }
+            ]
+          },
+          {
+            "name": "InformacionesAdicionales",
+            "maxOccurs": 1,
+            "children": [
+              { "name": "FechaEmbarque", "maxOccurs": 1, "children": [] },
+              { "name": "NumeroEmbarque", "maxOccurs": 1, "children": [] },
+              { "name": "NumeroContenedor", "maxOccurs": 1, "children": [] },
+              { "name": "NumeroReferencia", "maxOccurs": 1, "children": [] },
+              { "name": "PesoBruto", "maxOccurs": 1, "children": [] },
+              { "name": "PesoNeto", "maxOccurs": 1, "children": [] },
+              { "name": "UnidadPesoBruto", "maxOccurs": 1, "children": [] },
+              { "name": "UnidadPesoNeto", "maxOccurs": 1, "children": [] },
+              { "name": "CantidadBulto", "maxOccurs": 1, "children": [] },
+              { "name": "UnidadBulto", "maxOccurs": 1, "children": [] },
+              { "name": "VolumenBulto", "maxOccurs": 1, "children": [] },
+              { "name": "UnidadVolumen", "maxOccurs": 1, "children": [] }
+            ]
+          },
+          {
+            "name": "Transporte",
+            "maxOccurs": 1,
+            "children": [
+              { "name": "Conductor", "maxOccurs": 1, "children": [] },
+              { "name": "DocumentoTransporte", "maxOccurs": 1, "children": [] },
+              { "name": "Ficha", "maxOccurs": 1, "children": [] },
+              { "name": "Placa", "maxOccurs": 1, "children": [] },
+              { "name": "RutaTransporte", "maxOccurs": 1, "children": [] },
+              { "name": "ZonaTransporte", "maxOccurs": 1, "children": [] },
+              { "name": "NumeroAlbaran", "maxOccurs": 1, "children": [] }
+            ]
+          },
+          {
+            "name": "Totales",
+            "maxOccurs": 1,
+            "children": [
+              { "name": "MontoGravadoTotal", "maxOccurs": 1, "children": [] },
+              { "name": "MontoGravadoI1", "maxOccurs": 1, "children": [] },
+              { "name": "MontoGravadoI2", "maxOccurs": 1, "children": [] },
+              { "name": "MontoGravadoI3", "maxOccurs": 1, "children": [] },
+              { "name": "MontoExento", "maxOccurs": 1, "children": [] },
+              { "name": "ITBIS1", "maxOccurs": 1, "children": [] },
+              { "name": "ITBIS2", "maxOccurs": 1, "children": [] },
+              { "name": "ITBIS3", "maxOccurs": 1, "children": [] },
+              { "name": "TotalITBIS", "maxOccurs": 1, "children": [] },
+              { "name": "TotalITBIS1", "maxOccurs": 1, "children": [] },
+              { "name": "TotalITBIS2", "maxOccurs": 1, "children": [] },
+              { "name": "TotalITBIS3", "maxOccurs": 1, "children": [] },
+              { "name": "MontoImpuestoAdicional", "maxOccurs": 1, "children": [] },
+              {
+                "name": "ImpuestosAdicionales",
+                "maxOccurs": 1,
+                "children": [
+                  {
+                    "name": "ImpuestoAdicional",
+                    "maxOccurs": 20,
+                    "children": [
+                      { "name": "TipoImpuesto", "maxOccurs": 1, "children": [] },
+                      { "name": "TasaImpuestoAdicional", "maxOccurs": 1, "children": [] },
+                      {
+                        "name": "MontoImpuestoSelectivoConsumoEspecifico",
+                        "maxOccurs": 1,
+                        "children": []
+                      },
+                      {
+                        "name": "MontoImpuestoSelectivoConsumoAdvalorem",
+                        "maxOccurs": 1,
+                        "children": []
+                      },
+                      { "name": "OtrosImpuestosAdicionales", "maxOccurs": 1, "children": [] }
+                    ]
+                  }
+                ]
+              },
+              { "name": "MontoTotal", "maxOccurs": 1, "children": [] },
+              { "name": "MontoNoFacturable", "maxOccurs": 1, "children": [] },
+              { "name": "MontoPeriodo", "maxOccurs": 1, "children": [] },
+              { "name": "SaldoAnterior", "maxOccurs": 1, "children": [] },
+              { "name": "MontoAvancePago", "maxOccurs": 1, "children": [] },
+              { "name": "ValorPagar", "maxOccurs": 1, "children": [] },
+              { "name": "TotalITBISRetenido", "maxOccurs": 1, "children": [] },
+              { "name": "TotalISRRetencion", "maxOccurs": 1, "children": [] },
+              { "name": "TotalITBISPercepcion", "maxOccurs": 1, "children": [] },
+              { "name": "TotalISRPercepcion", "maxOccurs": 1, "children": [] }
+            ]
+          },
+          {
+            "name": "OtraMoneda",
+            "maxOccurs": 1,
+            "children": [
+              { "name": "TipoMoneda", "maxOccurs": 1, "children": [] },
+              { "name": "TipoCambio", "maxOccurs": 1, "children": [] },
+              { "name": "MontoGravadoTotalOtraMoneda", "maxOccurs": 1, "children": [] },
+              { "name": "MontoGravado1OtraMoneda", "maxOccurs": 1, "children": [] },
+              { "name": "MontoGravado2OtraMoneda", "maxOccurs": 1, "children": [] },
+              { "name": "MontoGravado3OtraMoneda", "maxOccurs": 1, "children": [] },
+              { "name": "MontoExentoOtraMoneda", "maxOccurs": 1, "children": [] },
+              { "name": "TotalITBISOtraMoneda", "maxOccurs": 1, "children": [] },
+              { "name": "TotalITBIS1OtraMoneda", "maxOccurs": 1, "children": [] },
+              { "name": "TotalITBIS2OtraMoneda", "maxOccurs": 1, "children": [] },
+              { "name": "TotalITBIS3OtraMoneda", "maxOccurs": 1, "children": [] },
+              { "name": "MontoImpuestoAdicionalOtraMoneda", "maxOccurs": 1, "children": [] },
+              {
+                "name": "ImpuestosAdicionalesOtraMoneda",
+                "maxOccurs": 1,
+                "children": [
+                  {
+                    "name": "ImpuestoAdicionalOtraMoneda",
+                    "maxOccurs": 20,
+                    "children": [
+                      { "name": "TipoImpuestoOtraMoneda", "maxOccurs": 1, "children": [] },
+                      { "name": "TasaImpuestoAdicionalOtraMoneda", "maxOccurs": 1, "children": [] },
+                      {
+                        "name": "MontoImpuestoSelectivoConsumoEspecificoOtraMoneda",
+                        "maxOccurs": 1,
+                        "children": []
+                      },
+                      {
+                        "name": "MontoImpuestoSelectivoConsumoAdvaloremOtraMoneda",
+                        "maxOccurs": 1,
+                        "children": []
+                      },
+                      {
+                        "name": "OtrosImpuestosAdicionalesOtraMoneda",
+                        "maxOccurs": 1,
+                        "children": []
+                      }
+                    ]
+                  }
+                ]
+              },
+              { "name": "MontoTotalOtraMoneda", "maxOccurs": 1, "children": [] }
+            ]
+          }
+        ]
+      },
+      {
+        "name": "DetallesItems",
+        "maxOccurs": 1,
+        "children": [
+          {
+            "name": "Item",
+            "maxOccurs": 10000,
+            "children": [
+              { "name": "NumeroLinea", "maxOccurs": 1, "children": [] },
+              {
+                "name": "TablaCodigosItem",
+                "maxOccurs": 1,
+                "children": [
+                  {
+                    "name": "CodigosItem",
+                    "maxOccurs": 5,
+                    "children": [
+                      { "name": "TipoCodigo", "maxOccurs": 1, "children": [] },
+                      { "name": "CodigoItem", "maxOccurs": 1, "children": [] }
+                    ]
+                  }
+                ]
+              },
+              { "name": "IndicadorFacturacion", "maxOccurs": 1, "children": [] },
+              {
+                "name": "Retencion",
+                "maxOccurs": 1,
+                "children": [
+                  { "name": "IndicadorAgenteRetencionoPercepcion", "maxOccurs": 1, "children": [] },
+                  { "name": "MontoITBISRetenido", "maxOccurs": 1, "children": [] },
+                  { "name": "MontoISRRetenido", "maxOccurs": 1, "children": [] }
+                ]
+              },
+              { "name": "NombreItem", "maxOccurs": 1, "children": [] },
+              { "name": "IndicadorBienoServicio", "maxOccurs": 1, "children": [] },
+              { "name": "DescripcionItem", "maxOccurs": 1, "children": [] },
+              { "name": "CantidadItem", "maxOccurs": 1, "children": [] },
+              { "name": "UnidadMedida", "maxOccurs": 1, "children": [] },
+              { "name": "CantidadReferencia", "maxOccurs": 1, "children": [] },
+              { "name": "UnidadReferencia", "maxOccurs": 1, "children": [] },
+              {
+                "name": "TablaSubcantidad",
+                "maxOccurs": 1,
+                "children": [
+                  {
+                    "name": "SubcantidadItem",
+                    "maxOccurs": 5,
+                    "children": [
+                      { "name": "Subcantidad", "maxOccurs": 1, "children": [] },
+                      { "name": "CodigoSubcantidad", "maxOccurs": 1, "children": [] }
+                    ]
+                  }
+                ]
+              },
+              { "name": "GradosAlcohol", "maxOccurs": 1, "children": [] },
+              { "name": "PrecioUnitarioReferencia", "maxOccurs": 1, "children": [] },
+              { "name": "FechaElaboracion", "maxOccurs": 1, "children": [] },
+              { "name": "FechaVencimientoItem", "maxOccurs": 1, "children": [] },
+              {
+                "name": "Mineria",
+                "maxOccurs": 1,
+                "children": [
+                  { "name": "PesoNetoKilogramo", "maxOccurs": 1, "children": [] },
+                  { "name": "PesoNetoMineria", "maxOccurs": 1, "children": [] },
+                  { "name": "TipoAfiliacion", "maxOccurs": 1, "children": [] },
+                  { "name": "Liquidacion", "maxOccurs": 1, "children": [] }
+                ]
+              },
+              { "name": "PrecioUnitarioItem", "maxOccurs": 1, "children": [] },
+              { "name": "DescuentoMonto", "maxOccurs": 1, "children": [] },
+              {
+                "name": "TablaSubDescuento",
+                "maxOccurs": 1,
+                "children": [
+                  {
+                    "name": "SubDescuento",
+                    "maxOccurs": 12,
+                    "children": [
+                      { "name": "TipoSubDescuento", "maxOccurs": 1, "children": [] },
+                      { "name": "SubDescuentoPorcentaje", "maxOccurs": 1, "children": [] },
+                      { "name": "MontoSubDescuento", "maxOccurs": 1, "children": [] }
+                    ]
+                  }
+                ]
+              },
+              { "name": "RecargoMonto", "maxOccurs": 1, "children": [] },
+              {
+                "name": "TablaSubRecargo",
+                "maxOccurs": 1,
+                "children": [
+                  {
+                    "name": "SubRecargo",
+                    "maxOccurs": 12,
+                    "children": [
+                      { "name": "TipoSubRecargo", "maxOccurs": 1, "children": [] },
+                      { "name": "SubRecargoPorcentaje", "maxOccurs": 1, "children": [] },
+                      { "name": "MontoSubRecargo", "maxOccurs": 1, "children": [] }
+                    ]
+                  }
+                ]
+              },
+              {
+                "name": "TablaImpuestoAdicional",
+                "maxOccurs": 1,
+                "children": [
+                  {
+                    "name": "ImpuestoAdicional",
+                    "maxOccurs": 2,
+                    "children": [{ "name": "TipoImpuesto", "maxOccurs": 1, "children": [] }]
+                  }
+                ]
+              },
+              {
+                "name": "OtraMonedaDetalle",
+                "maxOccurs": 1,
+                "children": [
+                  { "name": "PrecioOtraMoneda", "maxOccurs": 1, "children": [] },
+                  { "name": "DescuentoOtraMoneda", "maxOccurs": 1, "children": [] },
+                  { "name": "RecargoOtraMoneda", "maxOccurs": 1, "children": [] },
+                  { "name": "MontoItemOtraMoneda", "maxOccurs": 1, "children": [] }
+                ]
+              },
+              { "name": "MontoItem", "maxOccurs": 1, "children": [] }
+            ]
+          }
+        ]
+      },
+      {
+        "name": "Subtotales",
+        "maxOccurs": 1,
+        "children": [
+          {
+            "name": "Subtotal",
+            "maxOccurs": 20,
+            "children": [
+              { "name": "NumeroSubTotal", "maxOccurs": 1, "children": [] },
+              { "name": "DescripcionSubtotal", "maxOccurs": 1, "children": [] },
+              { "name": "Orden", "maxOccurs": 1, "children": [] },
+              { "name": "SubTotalMontoGravadoTotal", "maxOccurs": 1, "children": [] },
+              { "name": "SubTotalMontoGravadoI1", "maxOccurs": 1, "children": [] },
+              { "name": "SubTotalMontoGravadoI2", "maxOccurs": 1, "children": [] },
+              { "name": "SubTotalMontoGravadoI3", "maxOccurs": 1, "children": [] },
+              { "name": "SubTotaITBIS", "maxOccurs": 1, "children": [] },
+              { "name": "SubTotaITBIS1", "maxOccurs": 1, "children": [] },
+              { "name": "SubTotaITBIS2", "maxOccurs": 1, "children": [] },
+              { "name": "SubTotaITBIS3", "maxOccurs": 1, "children": [] },
+              { "name": "SubTotalImpuestoAdicional", "maxOccurs": 1, "children": [] },
+              { "name": "SubTotalExento", "maxOccurs": 1, "children": [] },
+              { "name": "MontoSubTotal", "maxOccurs": 1, "children": [] },
+              { "name": "Lineas", "maxOccurs": 1, "children": [] }
+            ]
+          }
+        ]
+      },
+      {
+        "name": "DescuentosORecargos",
+        "maxOccurs": 1,
+        "children": [
+          {
+            "name": "DescuentoORecargo",
+            "maxOccurs": 20,
+            "children": [
+              { "name": "NumeroLinea", "maxOccurs": 1, "children": [] },
+              { "name": "TipoAjuste", "maxOccurs": 1, "children": [] },
+              { "name": "IndicadorNorma1007", "maxOccurs": 1, "children": [] },
+              { "name": "DescripcionDescuentooRecargo", "maxOccurs": 1, "children": [] },
+              { "name": "TipoValor", "maxOccurs": 1, "children": [] },
+              { "name": "ValorDescuentooRecargo", "maxOccurs": 1, "children": [] },
+              { "name": "MontoDescuentooRecargo", "maxOccurs": 1, "children": [] },
+              { "name": "MontoDescuentooRecargoOtraMoneda", "maxOccurs": 1, "children": [] },
+              { "name": "IndicadorFacturacionDescuentooRecargo", "maxOccurs": 1, "children": [] }
+            ]
+          }
+        ]
+      },
+      {
+        "name": "Paginacion",
+        "maxOccurs": 1,
+        "children": [
+          {
+            "name": "Pagina",
+            "maxOccurs": 10000,
+            "children": [
+              { "name": "PaginaNo", "maxOccurs": 1, "children": [] },
+              { "name": "NoLineaDesde", "maxOccurs": 1, "children": [] },
+              { "name": "NoLineaHasta", "maxOccurs": 1, "children": [] },
+              { "name": "SubtotalMontoGravadoPagina", "maxOccurs": 1, "children": [] },
+              { "name": "SubtotalMontoGravado1Pagina", "maxOccurs": 1, "children": [] },
+              { "name": "SubtotalMontoGravado2Pagina", "maxOccurs": 1, "children": [] },
+              { "name": "SubtotalMontoGravado3Pagina", "maxOccurs": 1, "children": [] },
+              { "name": "SubtotalExentoPagina", "maxOccurs": 1, "children": [] },
+              { "name": "SubtotalItbisPagina", "maxOccurs": 1, "children": [] },
+              { "name": "SubtotalItbis1Pagina", "maxOccurs": 1, "children": [] },
+              { "name": "SubtotalItbis2Pagina", "maxOccurs": 1, "children": [] },
+              { "name": "SubtotalItbis3Pagina", "maxOccurs": 1, "children": [] },
+              { "name": "SubtotalImpuestoAdicionalPagina", "maxOccurs": 1, "children": [] },
+              {
+                "name": "SubtotalImpuestoAdicional",
+                "maxOccurs": 1,
+                "children": [
+                  {
+                    "name": "SubtotalImpuestoSelectivoConsumoEspecificoPagina",
+                    "maxOccurs": 1,
+                    "children": []
+                  },
+                  { "name": "SubtotalOtrosImpuesto", "maxOccurs": 1, "children": [] }
+                ]
+              },
+              { "name": "MontoSubtotalPagina", "maxOccurs": 1, "children": [] },
+              { "name": "SubtotalMontoNoFacturablePagina", "maxOccurs": 1, "children": [] }
+            ]
+          }
+        ]
+      },
+      {
+        "name": "InformacionReferencia",
+        "maxOccurs": 1,
+        "children": [
+          { "name": "NCFModificado", "maxOccurs": 1, "children": [] },
+          { "name": "RNCOtroContribuyente", "maxOccurs": 1, "children": [] },
+          { "name": "FechaNCFModificado", "maxOccurs": 1, "children": [] },
+          { "name": "CodigoModificacion", "maxOccurs": 1, "children": [] },
+          { "name": "RazonModificacion", "maxOccurs": 1, "children": [] }
+        ]
+      },
+      { "name": "FechaHoraFirma", "maxOccurs": 1, "children": [] }
+    ]
+  },
+  "34": {
+    "name": "ECF",
+    "maxOccurs": 1,
+    "children": [
+      {
+        "name": "Encabezado",
+        "maxOccurs": 1,
+        "children": [
+          { "name": "Version", "maxOccurs": 1, "children": [] },
+          {
+            "name": "IdDoc",
+            "maxOccurs": 1,
+            "children": [
+              { "name": "TipoeCF", "maxOccurs": 1, "children": [] },
+              { "name": "eNCF", "maxOccurs": 1, "children": [] },
+              { "name": "IndicadorNotaCredito", "maxOccurs": 1, "children": [] },
+              { "name": "IndicadorEnvioDiferido", "maxOccurs": 1, "children": [] },
+              { "name": "IndicadorMontoGravado", "maxOccurs": 1, "children": [] },
+              { "name": "IndicadorServicioTodoIncluido", "maxOccurs": 1, "children": [] },
+              { "name": "TipoIngresos", "maxOccurs": 1, "children": [] },
+              { "name": "TipoPago", "maxOccurs": 1, "children": [] },
+              { "name": "FechaLimitePago", "maxOccurs": 1, "children": [] },
+              { "name": "FechaDesde", "maxOccurs": 1, "children": [] },
+              { "name": "FechaHasta", "maxOccurs": 1, "children": [] },
+              { "name": "TotalPaginas", "maxOccurs": 1, "children": [] }
+            ]
+          },
+          {
+            "name": "Emisor",
+            "maxOccurs": 1,
+            "children": [
+              { "name": "RNCEmisor", "maxOccurs": 1, "children": [] },
+              { "name": "RazonSocialEmisor", "maxOccurs": 1, "children": [] },
+              { "name": "NombreComercial", "maxOccurs": 1, "children": [] },
+              { "name": "Sucursal", "maxOccurs": 1, "children": [] },
+              { "name": "DireccionEmisor", "maxOccurs": 1, "children": [] },
+              { "name": "Municipio", "maxOccurs": 1, "children": [] },
+              { "name": "Provincia", "maxOccurs": 1, "children": [] },
+              {
+                "name": "TablaTelefonoEmisor",
+                "maxOccurs": 1,
+                "children": [{ "name": "TelefonoEmisor", "maxOccurs": 3, "children": [] }]
+              },
+              { "name": "CorreoEmisor", "maxOccurs": 1, "children": [] },
+              { "name": "WebSite", "maxOccurs": 1, "children": [] },
+              { "name": "ActividadEconomica", "maxOccurs": 1, "children": [] },
+              { "name": "CodigoVendedor", "maxOccurs": 1, "children": [] },
+              { "name": "NumeroFacturaInterna", "maxOccurs": 1, "children": [] },
+              { "name": "NumeroPedidoInterno", "maxOccurs": 1, "children": [] },
+              { "name": "ZonaVenta", "maxOccurs": 1, "children": [] },
+              { "name": "RutaVenta", "maxOccurs": 1, "children": [] },
+              { "name": "InformacionAdicionalEmisor", "maxOccurs": 1, "children": [] },
+              { "name": "FechaEmision", "maxOccurs": 1, "children": [] }
+            ]
+          },
+          {
+            "name": "Comprador",
+            "maxOccurs": 1,
+            "children": [
+              { "name": "RNCComprador", "maxOccurs": 1, "children": [] },
+              { "name": "IdentificadorExtranjero", "maxOccurs": 1, "children": [] },
+              { "name": "RazonSocialComprador", "maxOccurs": 1, "children": [] },
+              { "name": "ContactoComprador", "maxOccurs": 1, "children": [] },
+              { "name": "CorreoComprador", "maxOccurs": 1, "children": [] },
+              { "name": "DireccionComprador", "maxOccurs": 1, "children": [] },
+              { "name": "MunicipioComprador", "maxOccurs": 1, "children": [] },
+              { "name": "ProvinciaComprador", "maxOccurs": 1, "children": [] },
+              { "name": "FechaEntrega", "maxOccurs": 1, "children": [] },
+              { "name": "ContactoEntrega", "maxOccurs": 1, "children": [] },
+              { "name": "DireccionEntrega", "maxOccurs": 1, "children": [] },
+              { "name": "TelefonoAdicional", "maxOccurs": 1, "children": [] },
+              { "name": "FechaOrdenCompra", "maxOccurs": 1, "children": [] },
+              { "name": "NumeroOrdenCompra", "maxOccurs": 1, "children": [] },
+              { "name": "CodigoInternoComprador", "maxOccurs": 1, "children": [] },
+              { "name": "ResponsablePago", "maxOccurs": 1, "children": [] },
+              { "name": "InformacionAdicionalComprador", "maxOccurs": 1, "children": [] }
+            ]
+          },
+          {
+            "name": "InformacionesAdicionales",
+            "maxOccurs": 1,
+            "children": [
+              { "name": "FechaEmbarque", "maxOccurs": 1, "children": [] },
+              { "name": "NumeroEmbarque", "maxOccurs": 1, "children": [] },
+              { "name": "NumeroContenedor", "maxOccurs": 1, "children": [] },
+              { "name": "NumeroReferencia", "maxOccurs": 1, "children": [] },
+              { "name": "PesoBruto", "maxOccurs": 1, "children": [] },
+              { "name": "PesoNeto", "maxOccurs": 1, "children": [] },
+              { "name": "UnidadPesoBruto", "maxOccurs": 1, "children": [] },
+              { "name": "UnidadPesoNeto", "maxOccurs": 1, "children": [] },
+              { "name": "CantidadBulto", "maxOccurs": 1, "children": [] },
+              { "name": "UnidadBulto", "maxOccurs": 1, "children": [] },
+              { "name": "VolumenBulto", "maxOccurs": 1, "children": [] },
+              { "name": "UnidadVolumen", "maxOccurs": 1, "children": [] }
+            ]
+          },
+          {
+            "name": "Transporte",
+            "maxOccurs": 1,
+            "children": [
+              { "name": "Conductor", "maxOccurs": 1, "children": [] },
+              { "name": "DocumentoTransporte", "maxOccurs": 1, "children": [] },
+              { "name": "Ficha", "maxOccurs": 1, "children": [] },
+              { "name": "Placa", "maxOccurs": 1, "children": [] },
+              { "name": "RutaTransporte", "maxOccurs": 1, "children": [] },
+              { "name": "ZonaTransporte", "maxOccurs": 1, "children": [] },
+              { "name": "NumeroAlbaran", "maxOccurs": 1, "children": [] }
+            ]
+          },
+          {
+            "name": "Totales",
+            "maxOccurs": 1,
+            "children": [
+              { "name": "MontoGravadoTotal", "maxOccurs": 1, "children": [] },
+              { "name": "MontoGravadoI1", "maxOccurs": 1, "children": [] },
+              { "name": "MontoGravadoI2", "maxOccurs": 1, "children": [] },
+              { "name": "MontoGravadoI3", "maxOccurs": 1, "children": [] },
+              { "name": "MontoExento", "maxOccurs": 1, "children": [] },
+              { "name": "ITBIS1", "maxOccurs": 1, "children": [] },
+              { "name": "ITBIS2", "maxOccurs": 1, "children": [] },
+              { "name": "ITBIS3", "maxOccurs": 1, "children": [] },
+              { "name": "TotalITBIS", "maxOccurs": 1, "children": [] },
+              { "name": "TotalITBIS1", "maxOccurs": 1, "children": [] },
+              { "name": "TotalITBIS2", "maxOccurs": 1, "children": [] },
+              { "name": "TotalITBIS3", "maxOccurs": 1, "children": [] },
+              { "name": "MontoImpuestoAdicional", "maxOccurs": 1, "children": [] },
+              {
+                "name": "ImpuestosAdicionales",
+                "maxOccurs": 1,
+                "children": [
+                  {
+                    "name": "ImpuestoAdicional",
+                    "maxOccurs": 20,
+                    "children": [
+                      { "name": "TipoImpuesto", "maxOccurs": 1, "children": [] },
+                      { "name": "TasaImpuestoAdicional", "maxOccurs": 1, "children": [] },
+                      {
+                        "name": "MontoImpuestoSelectivoConsumoEspecifico",
+                        "maxOccurs": 1,
+                        "children": []
+                      },
+                      {
+                        "name": "MontoImpuestoSelectivoConsumoAdvalorem",
+                        "maxOccurs": 1,
+                        "children": []
+                      },
+                      { "name": "OtrosImpuestosAdicionales", "maxOccurs": 1, "children": [] }
+                    ]
+                  }
+                ]
+              },
+              { "name": "MontoTotal", "maxOccurs": 1, "children": [] },
+              { "name": "MontoNoFacturable", "maxOccurs": 1, "children": [] },
+              { "name": "MontoPeriodo", "maxOccurs": 1, "children": [] },
+              { "name": "SaldoAnterior", "maxOccurs": 1, "children": [] },
+              { "name": "MontoAvancePago", "maxOccurs": 1, "children": [] },
+              { "name": "ValorPagar", "maxOccurs": 1, "children": [] },
+              { "name": "TotalITBISRetenido", "maxOccurs": 1, "children": [] },
+              { "name": "TotalISRRetencion", "maxOccurs": 1, "children": [] },
+              { "name": "TotalITBISPercepcion", "maxOccurs": 1, "children": [] },
+              { "name": "TotalISRPercepcion", "maxOccurs": 1, "children": [] }
+            ]
+          },
+          {
+            "name": "OtraMoneda",
+            "maxOccurs": 1,
+            "children": [
+              { "name": "TipoMoneda", "maxOccurs": 1, "children": [] },
+              { "name": "TipoCambio", "maxOccurs": 1, "children": [] },
+              { "name": "MontoGravadoTotalOtraMoneda", "maxOccurs": 1, "children": [] },
+              { "name": "MontoGravado1OtraMoneda", "maxOccurs": 1, "children": [] },
+              { "name": "MontoGravado2OtraMoneda", "maxOccurs": 1, "children": [] },
+              { "name": "MontoGravado3OtraMoneda", "maxOccurs": 1, "children": [] },
+              { "name": "MontoExentoOtraMoneda", "maxOccurs": 1, "children": [] },
+              { "name": "TotalITBISOtraMoneda", "maxOccurs": 1, "children": [] },
+              { "name": "TotalITBIS1OtraMoneda", "maxOccurs": 1, "children": [] },
+              { "name": "TotalITBIS2OtraMoneda", "maxOccurs": 1, "children": [] },
+              { "name": "TotalITBIS3OtraMoneda", "maxOccurs": 1, "children": [] },
+              { "name": "MontoImpuestoAdicionalOtraMoneda", "maxOccurs": 1, "children": [] },
+              {
+                "name": "ImpuestosAdicionalesOtraMoneda",
+                "maxOccurs": 1,
+                "children": [
+                  {
+                    "name": "ImpuestoAdicionalOtraMoneda",
+                    "maxOccurs": 20,
+                    "children": [
+                      { "name": "TipoImpuestoOtraMoneda", "maxOccurs": 1, "children": [] },
+                      { "name": "TasaImpuestoAdicionalOtraMoneda", "maxOccurs": 1, "children": [] },
+                      {
+                        "name": "MontoImpuestoSelectivoConsumoEspecificoOtraMoneda",
+                        "maxOccurs": 1,
+                        "children": []
+                      },
+                      {
+                        "name": "MontoImpuestoSelectivoConsumoAdvaloremOtraMoneda",
+                        "maxOccurs": 1,
+                        "children": []
+                      },
+                      {
+                        "name": "OtrosImpuestosAdicionalesOtraMoneda",
+                        "maxOccurs": 1,
+                        "children": []
+                      }
+                    ]
+                  }
+                ]
+              },
+              { "name": "MontoTotalOtraMoneda", "maxOccurs": 1, "children": [] }
+            ]
+          }
+        ]
+      },
+      {
+        "name": "DetallesItems",
+        "maxOccurs": 1,
+        "children": [
+          {
+            "name": "Item",
+            "maxOccurs": 10000,
+            "children": [
+              { "name": "NumeroLinea", "maxOccurs": 1, "children": [] },
+              {
+                "name": "TablaCodigosItem",
+                "maxOccurs": 1,
+                "children": [
+                  {
+                    "name": "CodigosItem",
+                    "maxOccurs": 5,
+                    "children": [
+                      { "name": "TipoCodigo", "maxOccurs": 1, "children": [] },
+                      { "name": "CodigoItem", "maxOccurs": 1, "children": [] }
+                    ]
+                  }
+                ]
+              },
+              { "name": "IndicadorFacturacion", "maxOccurs": 1, "children": [] },
+              {
+                "name": "Retencion",
+                "maxOccurs": 1,
+                "children": [
+                  { "name": "IndicadorAgenteRetencionoPercepcion", "maxOccurs": 1, "children": [] },
+                  { "name": "MontoITBISRetenido", "maxOccurs": 1, "children": [] },
+                  { "name": "MontoISRRetenido", "maxOccurs": 1, "children": [] }
+                ]
+              },
+              { "name": "NombreItem", "maxOccurs": 1, "children": [] },
+              { "name": "IndicadorBienoServicio", "maxOccurs": 1, "children": [] },
+              { "name": "DescripcionItem", "maxOccurs": 1, "children": [] },
+              { "name": "CantidadItem", "maxOccurs": 1, "children": [] },
+              { "name": "UnidadMedida", "maxOccurs": 1, "children": [] },
+              { "name": "CantidadReferencia", "maxOccurs": 1, "children": [] },
+              { "name": "UnidadReferencia", "maxOccurs": 1, "children": [] },
+              {
+                "name": "TablaSubcantidad",
+                "maxOccurs": 1,
+                "children": [
+                  {
+                    "name": "SubcantidadItem",
+                    "maxOccurs": 5,
+                    "children": [
+                      { "name": "Subcantidad", "maxOccurs": 1, "children": [] },
+                      { "name": "CodigoSubcantidad", "maxOccurs": 1, "children": [] }
+                    ]
+                  }
+                ]
+              },
+              { "name": "GradosAlcohol", "maxOccurs": 1, "children": [] },
+              { "name": "PrecioUnitarioReferencia", "maxOccurs": 1, "children": [] },
+              { "name": "FechaElaboracion", "maxOccurs": 1, "children": [] },
+              { "name": "FechaVencimientoItem", "maxOccurs": 1, "children": [] },
+              {
+                "name": "Mineria",
+                "maxOccurs": 1,
+                "children": [
+                  { "name": "PesoNetoKilogramo", "maxOccurs": 1, "children": [] },
+                  { "name": "PesoNetoMineria", "maxOccurs": 1, "children": [] },
+                  { "name": "TipoAfiliacion", "maxOccurs": 1, "children": [] },
+                  { "name": "Liquidacion", "maxOccurs": 1, "children": [] }
+                ]
+              },
+              { "name": "PrecioUnitarioItem", "maxOccurs": 1, "children": [] },
+              { "name": "DescuentoMonto", "maxOccurs": 1, "children": [] },
+              {
+                "name": "TablaSubDescuento",
+                "maxOccurs": 1,
+                "children": [
+                  {
+                    "name": "SubDescuento",
+                    "maxOccurs": 12,
+                    "children": [
+                      { "name": "TipoSubDescuento", "maxOccurs": 1, "children": [] },
+                      { "name": "SubDescuentoPorcentaje", "maxOccurs": 1, "children": [] },
+                      { "name": "MontoSubDescuento", "maxOccurs": 1, "children": [] }
+                    ]
+                  }
+                ]
+              },
+              { "name": "RecargoMonto", "maxOccurs": 1, "children": [] },
+              {
+                "name": "TablaSubRecargo",
+                "maxOccurs": 1,
+                "children": [
+                  {
+                    "name": "SubRecargo",
+                    "maxOccurs": 12,
+                    "children": [
+                      { "name": "TipoSubRecargo", "maxOccurs": 1, "children": [] },
+                      { "name": "SubRecargoPorcentaje", "maxOccurs": 1, "children": [] },
+                      { "name": "MontoSubRecargo", "maxOccurs": 1, "children": [] }
+                    ]
+                  }
+                ]
+              },
+              {
+                "name": "TablaImpuestoAdicional",
+                "maxOccurs": 1,
+                "children": [
+                  {
+                    "name": "ImpuestoAdicional",
+                    "maxOccurs": 2,
+                    "children": [{ "name": "TipoImpuesto", "maxOccurs": 1, "children": [] }]
+                  }
+                ]
+              },
+              {
+                "name": "OtraMonedaDetalle",
+                "maxOccurs": 1,
+                "children": [
+                  { "name": "PrecioOtraMoneda", "maxOccurs": 1, "children": [] },
+                  { "name": "DescuentoOtraMoneda", "maxOccurs": 1, "children": [] },
+                  { "name": "RecargoOtraMoneda", "maxOccurs": 1, "children": [] },
+                  { "name": "MontoItemOtraMoneda", "maxOccurs": 1, "children": [] }
+                ]
+              },
+              { "name": "MontoItem", "maxOccurs": 1, "children": [] }
+            ]
+          }
+        ]
+      },
+      {
+        "name": "Subtotales",
+        "maxOccurs": 1,
+        "children": [
+          {
+            "name": "Subtotal",
+            "maxOccurs": 20,
+            "children": [
+              { "name": "NumeroSubTotal", "maxOccurs": 1, "children": [] },
+              { "name": "DescripcionSubtotal", "maxOccurs": 1, "children": [] },
+              { "name": "Orden", "maxOccurs": 1, "children": [] },
+              { "name": "SubTotalMontoGravadoTotal", "maxOccurs": 1, "children": [] },
+              { "name": "SubTotalMontoGravadoI1", "maxOccurs": 1, "children": [] },
+              { "name": "SubTotalMontoGravadoI2", "maxOccurs": 1, "children": [] },
+              { "name": "SubTotalMontoGravadoI3", "maxOccurs": 1, "children": [] },
+              { "name": "SubTotaITBIS", "maxOccurs": 1, "children": [] },
+              { "name": "SubTotaITBIS1", "maxOccurs": 1, "children": [] },
+              { "name": "SubTotaITBIS2", "maxOccurs": 1, "children": [] },
+              { "name": "SubTotaITBIS3", "maxOccurs": 1, "children": [] },
+              { "name": "SubTotalImpuestoAdicional", "maxOccurs": 1, "children": [] },
+              { "name": "SubTotalExento", "maxOccurs": 1, "children": [] },
+              { "name": "MontoSubTotal", "maxOccurs": 1, "children": [] },
+              { "name": "Lineas", "maxOccurs": 1, "children": [] }
+            ]
+          }
+        ]
+      },
+      {
+        "name": "DescuentosORecargos",
+        "maxOccurs": 1,
+        "children": [
+          {
+            "name": "DescuentoORecargo",
+            "maxOccurs": 20,
+            "children": [
+              { "name": "NumeroLinea", "maxOccurs": 1, "children": [] },
+              { "name": "TipoAjuste", "maxOccurs": 1, "children": [] },
+              { "name": "IndicadorNorma1007", "maxOccurs": 1, "children": [] },
+              { "name": "DescripcionDescuentooRecargo", "maxOccurs": 1, "children": [] },
+              { "name": "TipoValor", "maxOccurs": 1, "children": [] },
+              { "name": "ValorDescuentooRecargo", "maxOccurs": 1, "children": [] },
+              { "name": "MontoDescuentooRecargo", "maxOccurs": 1, "children": [] },
+              { "name": "MontoDescuentooRecargoOtraMoneda", "maxOccurs": 1, "children": [] },
+              { "name": "IndicadorFacturacionDescuentooRecargo", "maxOccurs": 1, "children": [] }
+            ]
+          }
+        ]
+      },
+      {
+        "name": "Paginacion",
+        "maxOccurs": 1,
+        "children": [
+          {
+            "name": "Pagina",
+            "maxOccurs": 10000,
+            "children": [
+              { "name": "PaginaNo", "maxOccurs": 1, "children": [] },
+              { "name": "NoLineaDesde", "maxOccurs": 1, "children": [] },
+              { "name": "NoLineaHasta", "maxOccurs": 1, "children": [] },
+              { "name": "SubtotalMontoGravadoPagina", "maxOccurs": 1, "children": [] },
+              { "name": "SubtotalMontoGravado1Pagina", "maxOccurs": 1, "children": [] },
+              { "name": "SubtotalMontoGravado2Pagina", "maxOccurs": 1, "children": [] },
+              { "name": "SubtotalMontoGravado3Pagina", "maxOccurs": 1, "children": [] },
+              { "name": "SubtotalExentoPagina", "maxOccurs": 1, "children": [] },
+              { "name": "SubtotalItbisPagina", "maxOccurs": 1, "children": [] },
+              { "name": "SubtotalItbis1Pagina", "maxOccurs": 1, "children": [] },
+              { "name": "SubtotalItbis2Pagina", "maxOccurs": 1, "children": [] },
+              { "name": "SubtotalItbis3Pagina", "maxOccurs": 1, "children": [] },
+              { "name": "SubtotalImpuestoAdicionalPagina", "maxOccurs": 1, "children": [] },
+              {
+                "name": "SubtotalImpuestoAdicional",
+                "maxOccurs": 1,
+                "children": [
+                  {
+                    "name": "SubtotalImpuestoSelectivoConsumoEspecificoPagina",
+                    "maxOccurs": 1,
+                    "children": []
+                  },
+                  { "name": "SubtotalOtrosImpuesto", "maxOccurs": 1, "children": [] }
+                ]
+              },
+              { "name": "MontoSubtotalPagina", "maxOccurs": 1, "children": [] },
+              { "name": "SubtotalMontoNoFacturablePagina", "maxOccurs": 1, "children": [] }
+            ]
+          }
+        ]
+      },
+      {
+        "name": "InformacionReferencia",
+        "maxOccurs": 1,
+        "children": [
+          { "name": "NCFModificado", "maxOccurs": 1, "children": [] },
+          { "name": "RNCOtroContribuyente", "maxOccurs": 1, "children": [] },
+          { "name": "FechaNCFModificado", "maxOccurs": 1, "children": [] },
+          { "name": "CodigoModificacion", "maxOccurs": 1, "children": [] },
+          { "name": "RazonModificacion", "maxOccurs": 1, "children": [] }
+        ]
+      },
+      { "name": "FechaHoraFirma", "maxOccurs": 1, "children": [] }
+    ]
+  },
+  "41": {
+    "name": "ECF",
+    "maxOccurs": 1,
+    "children": [
+      {
+        "name": "Encabezado",
+        "maxOccurs": 1,
+        "children": [
+          { "name": "Version", "maxOccurs": 1, "children": [] },
+          {
+            "name": "IdDoc",
+            "maxOccurs": 1,
+            "children": [
+              { "name": "TipoeCF", "maxOccurs": 1, "children": [] },
+              { "name": "eNCF", "maxOccurs": 1, "children": [] },
+              { "name": "FechaVencimientoSecuencia", "maxOccurs": 1, "children": [] },
+              { "name": "IndicadorMontoGravado", "maxOccurs": 1, "children": [] },
+              { "name": "TipoPago", "maxOccurs": 1, "children": [] },
+              { "name": "FechaLimitePago", "maxOccurs": 1, "children": [] },
+              { "name": "TerminoPago", "maxOccurs": 1, "children": [] },
+              {
+                "name": "TablaFormasPago",
+                "maxOccurs": 1,
+                "children": [
+                  {
+                    "name": "FormaDePago",
+                    "maxOccurs": 7,
+                    "children": [
+                      { "name": "FormaPago", "maxOccurs": 1, "children": [] },
+                      { "name": "MontoPago", "maxOccurs": 1, "children": [] }
+                    ]
+                  }
+                ]
+              },
+              { "name": "TipoCuentaPago", "maxOccurs": 1, "children": [] },
+              { "name": "NumeroCuentaPago", "maxOccurs": 1, "children": [] },
+              { "name": "BancoPago", "maxOccurs": 1, "children": [] },
+              { "name": "TotalPaginas", "maxOccurs": 1, "children": [] }
+            ]
+          },
+          {
+            "name": "Emisor",
+            "maxOccurs": 1,
+            "children": [
+              { "name": "RNCEmisor", "maxOccurs": 1, "children": [] },
+              { "name": "RazonSocialEmisor", "maxOccurs": 1, "children": [] },
+              { "name": "NombreComercial", "maxOccurs": 1, "children": [] },
+              { "name": "Sucursal", "maxOccurs": 1, "children": [] },
+              { "name": "DireccionEmisor", "maxOccurs": 1, "children": [] },
+              { "name": "Municipio", "maxOccurs": 1, "children": [] },
+              { "name": "Provincia", "maxOccurs": 1, "children": [] },
+              {
+                "name": "TablaTelefonoEmisor",
+                "maxOccurs": 1,
+                "children": [{ "name": "TelefonoEmisor", "maxOccurs": 3, "children": [] }]
+              },
+              { "name": "CorreoEmisor", "maxOccurs": 1, "children": [] },
+              { "name": "WebSite", "maxOccurs": 1, "children": [] },
+              { "name": "ActividadEconomica", "maxOccurs": 1, "children": [] },
+              { "name": "NumeroFacturaInterna", "maxOccurs": 1, "children": [] },
+              { "name": "NumeroPedidoInterno", "maxOccurs": 1, "children": [] },
+              { "name": "InformacionAdicionalEmisor", "maxOccurs": 1, "children": [] },
+              { "name": "FechaEmision", "maxOccurs": 1, "children": [] }
+            ]
+          },
+          {
+            "name": "Comprador",
+            "maxOccurs": 1,
+            "children": [
+              { "name": "RNCComprador", "maxOccurs": 1, "children": [] },
+              { "name": "RazonSocialComprador", "maxOccurs": 1, "children": [] },
+              { "name": "ContactoComprador", "maxOccurs": 1, "children": [] },
+              { "name": "CorreoComprador", "maxOccurs": 1, "children": [] },
+              { "name": "DireccionComprador", "maxOccurs": 1, "children": [] },
+              { "name": "MunicipioComprador", "maxOccurs": 1, "children": [] },
+              { "name": "ProvinciaComprador", "maxOccurs": 1, "children": [] },
+              { "name": "CodigoInternoComprador", "maxOccurs": 1, "children": [] },
+              { "name": "ResponsablePago", "maxOccurs": 1, "children": [] },
+              { "name": "InformacionAdicionalComprador", "maxOccurs": 1, "children": [] }
+            ]
+          },
+          {
+            "name": "Totales",
+            "maxOccurs": 1,
+            "children": [
+              { "name": "MontoGravadoTotal", "maxOccurs": 1, "children": [] },
+              { "name": "MontoGravadoI1", "maxOccurs": 1, "children": [] },
+              { "name": "MontoGravadoI2", "maxOccurs": 1, "children": [] },
+              { "name": "MontoGravadoI3", "maxOccurs": 1, "children": [] },
+              { "name": "MontoExento", "maxOccurs": 1, "children": [] },
+              { "name": "ITBIS1", "maxOccurs": 1, "children": [] },
+              { "name": "ITBIS2", "maxOccurs": 1, "children": [] },
+              { "name": "ITBIS3", "maxOccurs": 1, "children": [] },
+              { "name": "TotalITBIS", "maxOccurs": 1, "children": [] },
+              { "name": "TotalITBIS1", "maxOccurs": 1, "children": [] },
+              { "name": "TotalITBIS2", "maxOccurs": 1, "children": [] },
+              { "name": "TotalITBIS3", "maxOccurs": 1, "children": [] },
+              { "name": "MontoTotal", "maxOccurs": 1, "children": [] },
+              { "name": "MontoPeriodo", "maxOccurs": 1, "children": [] },
+              { "name": "SaldoAnterior", "maxOccurs": 1, "children": [] },
+              { "name": "MontoAvancePago", "maxOccurs": 1, "children": [] },
+              { "name": "ValorPagar", "maxOccurs": 1, "children": [] },
+              { "name": "TotalITBISRetenido", "maxOccurs": 1, "children": [] },
+              { "name": "TotalISRRetencion", "maxOccurs": 1, "children": [] },
+              { "name": "TotalITBISPercepcion", "maxOccurs": 1, "children": [] },
+              { "name": "TotalISRPercepcion", "maxOccurs": 1, "children": [] }
+            ]
+          },
+          {
+            "name": "OtraMoneda",
+            "maxOccurs": 1,
+            "children": [
+              { "name": "TipoMoneda", "maxOccurs": 1, "children": [] },
+              { "name": "TipoCambio", "maxOccurs": 1, "children": [] },
+              { "name": "MontoGravadoTotalOtraMoneda", "maxOccurs": 1, "children": [] },
+              { "name": "MontoGravado1OtraMoneda", "maxOccurs": 1, "children": [] },
+              { "name": "MontoGravado2OtraMoneda", "maxOccurs": 1, "children": [] },
+              { "name": "MontoGravado3OtraMoneda", "maxOccurs": 1, "children": [] },
+              { "name": "MontoExentoOtraMoneda", "maxOccurs": 1, "children": [] },
+              { "name": "TotalITBISOtraMoneda", "maxOccurs": 1, "children": [] },
+              { "name": "TotalITBIS1OtraMoneda", "maxOccurs": 1, "children": [] },
+              { "name": "TotalITBIS2OtraMoneda", "maxOccurs": 1, "children": [] },
+              { "name": "TotalITBIS3OtraMoneda", "maxOccurs": 1, "children": [] },
+              { "name": "MontoTotalOtraMoneda", "maxOccurs": 1, "children": [] }
+            ]
+          }
+        ]
+      },
+      {
+        "name": "DetallesItems",
+        "maxOccurs": 1,
+        "children": [
+          {
+            "name": "Item",
+            "maxOccurs": 1000,
+            "children": [
+              { "name": "NumeroLinea", "maxOccurs": 1, "children": [] },
+              {
+                "name": "TablaCodigosItem",
+                "maxOccurs": 1,
+                "children": [
+                  {
+                    "name": "CodigosItem",
+                    "maxOccurs": 5,
+                    "children": [
+                      { "name": "TipoCodigo", "maxOccurs": 1, "children": [] },
+                      { "name": "CodigoItem", "maxOccurs": 1, "children": [] }
+                    ]
+                  }
+                ]
+              },
+              { "name": "IndicadorFacturacion", "maxOccurs": 1, "children": [] },
+              {
+                "name": "Retencion",
+                "maxOccurs": 1,
+                "children": [
+                  { "name": "IndicadorAgenteRetencionoPercepcion", "maxOccurs": 1, "children": [] },
+                  { "name": "MontoITBISRetenido", "maxOccurs": 1, "children": [] },
+                  { "name": "MontoISRRetenido", "maxOccurs": 1, "children": [] }
+                ]
+              },
+              { "name": "NombreItem", "maxOccurs": 1, "children": [] },
+              { "name": "IndicadorBienoServicio", "maxOccurs": 1, "children": [] },
+              { "name": "DescripcionItem", "maxOccurs": 1, "children": [] },
+              { "name": "CantidadItem", "maxOccurs": 1, "children": [] },
+              { "name": "UnidadMedida", "maxOccurs": 1, "children": [] },
+              { "name": "FechaElaboracion", "maxOccurs": 1, "children": [] },
+              { "name": "FechaVencimientoItem", "maxOccurs": 1, "children": [] },
+              { "name": "PrecioUnitarioItem", "maxOccurs": 1, "children": [] },
+              { "name": "DescuentoMonto", "maxOccurs": 1, "children": [] },
+              {
+                "name": "TablaSubDescuento",
+                "maxOccurs": 1,
+                "children": [
+                  {
+                    "name": "SubDescuento",
+                    "maxOccurs": 12,
+                    "children": [
+                      { "name": "TipoSubDescuento", "maxOccurs": 1, "children": [] },
+                      { "name": "SubDescuentoPorcentaje", "maxOccurs": 1, "children": [] },
+                      { "name": "MontoSubDescuento", "maxOccurs": 1, "children": [] }
+                    ]
+                  }
+                ]
+              },
+              { "name": "RecargoMonto", "maxOccurs": 1, "children": [] },
+              {
+                "name": "TablaSubRecargo",
+                "maxOccurs": 1,
+                "children": [
+                  {
+                    "name": "SubRecargo",
+                    "maxOccurs": 12,
+                    "children": [
+                      { "name": "TipoSubRecargo", "maxOccurs": 1, "children": [] },
+                      { "name": "SubRecargoPorcentaje", "maxOccurs": 1, "children": [] },
+                      { "name": "MontoSubRecargo", "maxOccurs": 1, "children": [] }
+                    ]
+                  }
+                ]
+              },
+              {
+                "name": "OtraMonedaDetalle",
+                "maxOccurs": 1,
+                "children": [
+                  { "name": "PrecioOtraMoneda", "maxOccurs": 1, "children": [] },
+                  { "name": "DescuentoOtraMoneda", "maxOccurs": 1, "children": [] },
+                  { "name": "RecargoOtraMoneda", "maxOccurs": 1, "children": [] },
+                  { "name": "MontoItemOtraMoneda", "maxOccurs": 1, "children": [] }
+                ]
+              },
+              { "name": "MontoItem", "maxOccurs": 1, "children": [] }
+            ]
+          }
+        ]
+      },
+      {
+        "name": "Subtotales",
+        "maxOccurs": 1,
+        "children": [
+          {
+            "name": "Subtotal",
+            "maxOccurs": 20,
+            "children": [
+              { "name": "NumeroSubTotal", "maxOccurs": 1, "children": [] },
+              { "name": "DescripcionSubtotal", "maxOccurs": 1, "children": [] },
+              { "name": "Orden", "maxOccurs": 1, "children": [] },
+              { "name": "SubTotalMontoGravadoTotal", "maxOccurs": 1, "children": [] },
+              { "name": "SubTotalMontoGravadoI1", "maxOccurs": 1, "children": [] },
+              { "name": "SubTotalMontoGravadoI2", "maxOccurs": 1, "children": [] },
+              { "name": "SubTotalMontoGravadoI3", "maxOccurs": 1, "children": [] },
+              { "name": "SubTotaITBIS", "maxOccurs": 1, "children": [] },
+              { "name": "SubTotaITBIS1", "maxOccurs": 1, "children": [] },
+              { "name": "SubTotaITBIS2", "maxOccurs": 1, "children": [] },
+              { "name": "SubTotaITBIS3", "maxOccurs": 1, "children": [] },
+              { "name": "SubTotalImpuestoAdicional", "maxOccurs": 1, "children": [] },
+              { "name": "SubTotalExento", "maxOccurs": 1, "children": [] },
+              { "name": "MontoSubTotal", "maxOccurs": 1, "children": [] },
+              { "name": "Lineas", "maxOccurs": 1, "children": [] }
+            ]
+          }
+        ]
+      },
+      {
+        "name": "DescuentosORecargos",
+        "maxOccurs": 1,
+        "children": [
+          {
+            "name": "DescuentoORecargo",
+            "maxOccurs": 20,
+            "children": [
+              { "name": "NumeroLinea", "maxOccurs": 1, "children": [] },
+              { "name": "TipoAjuste", "maxOccurs": 1, "children": [] },
+              { "name": "DescripcionDescuentooRecargo", "maxOccurs": 1, "children": [] },
+              { "name": "TipoValor", "maxOccurs": 1, "children": [] },
+              { "name": "ValorDescuentooRecargo", "maxOccurs": 1, "children": [] },
+              { "name": "MontoDescuentooRecargo", "maxOccurs": 1, "children": [] },
+              { "name": "MontoDescuentooRecargoOtraMoneda", "maxOccurs": 1, "children": [] },
+              { "name": "IndicadorFacturacionDescuentooRecargo", "maxOccurs": 1, "children": [] }
+            ]
+          }
+        ]
+      },
+      {
+        "name": "Paginacion",
+        "maxOccurs": 1,
+        "children": [
+          {
+            "name": "Pagina",
+            "maxOccurs": 1000,
+            "children": [
+              { "name": "PaginaNo", "maxOccurs": 1, "children": [] },
+              { "name": "NoLineaDesde", "maxOccurs": 1, "children": [] },
+              { "name": "NoLineaHasta", "maxOccurs": 1, "children": [] },
+              { "name": "SubtotalMontoGravadoPagina", "maxOccurs": 1, "children": [] },
+              { "name": "SubtotalMontoGravado1Pagina", "maxOccurs": 1, "children": [] },
+              { "name": "SubtotalMontoGravado2Pagina", "maxOccurs": 1, "children": [] },
+              { "name": "SubtotalMontoGravado3Pagina", "maxOccurs": 1, "children": [] },
+              { "name": "SubtotalExentoPagina", "maxOccurs": 1, "children": [] },
+              { "name": "SubtotalItbisPagina", "maxOccurs": 1, "children": [] },
+              { "name": "SubtotalItbis1Pagina", "maxOccurs": 1, "children": [] },
+              { "name": "SubtotalItbis2Pagina", "maxOccurs": 1, "children": [] },
+              { "name": "SubtotalItbis3Pagina", "maxOccurs": 1, "children": [] },
+              { "name": "MontoSubtotalPagina", "maxOccurs": 1, "children": [] }
+            ]
+          }
+        ]
+      },
+      {
+        "name": "InformacionReferencia",
+        "maxOccurs": 1,
+        "children": [
+          { "name": "NCFModificado", "maxOccurs": 1, "children": [] },
+          { "name": "RNCOtroContribuyente", "maxOccurs": 1, "children": [] },
+          { "name": "FechaNCFModificado", "maxOccurs": 1, "children": [] },
+          { "name": "CodigoModificacion", "maxOccurs": 1, "children": [] }
+        ]
+      },
+      { "name": "FechaHoraFirma", "maxOccurs": 1, "children": [] }
+    ]
+  },
+  "43": {
+    "name": "ECF",
+    "maxOccurs": 1,
+    "children": [
+      {
+        "name": "Encabezado",
+        "maxOccurs": 1,
+        "children": [
+          { "name": "Version", "maxOccurs": 1, "children": [] },
+          {
+            "name": "IdDoc",
+            "maxOccurs": 1,
+            "children": [
+              { "name": "TipoeCF", "maxOccurs": 1, "children": [] },
+              { "name": "eNCF", "maxOccurs": 1, "children": [] },
+              { "name": "FechaVencimientoSecuencia", "maxOccurs": 1, "children": [] },
+              { "name": "TipoPago", "maxOccurs": 1, "children": [] },
+              { "name": "TotalPaginas", "maxOccurs": 1, "children": [] }
+            ]
+          },
+          {
+            "name": "Emisor",
+            "maxOccurs": 1,
+            "children": [
+              { "name": "RNCEmisor", "maxOccurs": 1, "children": [] },
+              { "name": "RazonSocialEmisor", "maxOccurs": 1, "children": [] },
+              { "name": "NombreComercial", "maxOccurs": 1, "children": [] },
+              { "name": "Sucursal", "maxOccurs": 1, "children": [] },
+              { "name": "DireccionEmisor", "maxOccurs": 1, "children": [] },
+              { "name": "Municipio", "maxOccurs": 1, "children": [] },
+              { "name": "Provincia", "maxOccurs": 1, "children": [] },
+              {
+                "name": "TablaTelefonoEmisor",
+                "maxOccurs": 1,
+                "children": [{ "name": "TelefonoEmisor", "maxOccurs": 3, "children": [] }]
+              },
+              { "name": "CorreoEmisor", "maxOccurs": 1, "children": [] },
+              { "name": "WebSite", "maxOccurs": 1, "children": [] },
+              { "name": "ActividadEconomica", "maxOccurs": 1, "children": [] },
+              { "name": "NumeroFacturaInterna", "maxOccurs": 1, "children": [] },
+              { "name": "NumeroPedidoInterno", "maxOccurs": 1, "children": [] },
+              { "name": "InformacionAdicionalEmisor", "maxOccurs": 1, "children": [] },
+              { "name": "FechaEmision", "maxOccurs": 1, "children": [] }
+            ]
+          },
+          {
+            "name": "Totales",
+            "maxOccurs": 1,
+            "children": [
+              { "name": "MontoExento", "maxOccurs": 1, "children": [] },
+              { "name": "MontoTotal", "maxOccurs": 1, "children": [] },
+              { "name": "MontoPeriodo", "maxOccurs": 1, "children": [] },
+              { "name": "SaldoAnterior", "maxOccurs": 1, "children": [] },
+              { "name": "MontoAvancePago", "maxOccurs": 1, "children": [] },
+              { "name": "ValorPagar", "maxOccurs": 1, "children": [] }
+            ]
+          },
+          {
+            "name": "OtraMoneda",
+            "maxOccurs": 1,
+            "children": [
+              { "name": "TipoMoneda", "maxOccurs": 1, "children": [] },
+              { "name": "TipoCambio", "maxOccurs": 1, "children": [] },
+              { "name": "MontoExentoOtraMoneda", "maxOccurs": 1, "children": [] },
+              { "name": "MontoTotalOtraMoneda", "maxOccurs": 1, "children": [] }
+            ]
+          }
+        ]
+      },
+      {
+        "name": "DetallesItems",
+        "maxOccurs": 1,
+        "children": [
+          {
+            "name": "Item",
+            "maxOccurs": 1000,
+            "children": [
+              { "name": "NumeroLinea", "maxOccurs": 1, "children": [] },
+              {
+                "name": "TablaCodigosItem",
+                "maxOccurs": 1,
+                "children": [
+                  {
+                    "name": "CodigosItem",
+                    "maxOccurs": 5,
+                    "children": [
+                      { "name": "TipoCodigo", "maxOccurs": 1, "children": [] },
+                      { "name": "CodigoItem", "maxOccurs": 1, "children": [] }
+                    ]
+                  }
+                ]
+              },
+              { "name": "IndicadorFacturacion", "maxOccurs": 1, "children": [] },
+              { "name": "NombreItem", "maxOccurs": 1, "children": [] },
+              { "name": "IndicadorBienoServicio", "maxOccurs": 1, "children": [] },
+              { "name": "DescripcionItem", "maxOccurs": 1, "children": [] },
+              { "name": "CantidadItem", "maxOccurs": 1, "children": [] },
+              { "name": "UnidadMedida", "maxOccurs": 1, "children": [] },
+              { "name": "PrecioUnitarioItem", "maxOccurs": 1, "children": [] },
+              {
+                "name": "OtraMonedaDetalle",
+                "maxOccurs": 1,
+                "children": [
+                  { "name": "PrecioOtraMoneda", "maxOccurs": 1, "children": [] },
+                  { "name": "DescuentoOtraMoneda", "maxOccurs": 1, "children": [] },
+                  { "name": "RecargoOtraMoneda", "maxOccurs": 1, "children": [] },
+                  { "name": "MontoItemOtraMoneda", "maxOccurs": 1, "children": [] }
+                ]
+              },
+              { "name": "MontoItem", "maxOccurs": 1, "children": [] }
+            ]
+          }
+        ]
+      },
+      {
+        "name": "Subtotales",
+        "maxOccurs": 1,
+        "children": [
+          {
+            "name": "Subtotal",
+            "maxOccurs": 20,
+            "children": [
+              { "name": "NumeroSubTotal", "maxOccurs": 1, "children": [] },
+              { "name": "DescripcionSubtotal", "maxOccurs": 1, "children": [] },
+              { "name": "Orden", "maxOccurs": 1, "children": [] },
+              { "name": "SubTotalExento", "maxOccurs": 1, "children": [] },
+              { "name": "MontoSubTotal", "maxOccurs": 1, "children": [] },
+              { "name": "Lineas", "maxOccurs": 1, "children": [] }
+            ]
+          }
+        ]
+      },
+      {
+        "name": "Paginacion",
+        "maxOccurs": 1,
+        "children": [
+          {
+            "name": "Pagina",
+            "maxOccurs": 1000,
+            "children": [
+              { "name": "PaginaNo", "maxOccurs": 1, "children": [] },
+              { "name": "NoLineaDesde", "maxOccurs": 1, "children": [] },
+              { "name": "NoLineaHasta", "maxOccurs": 1, "children": [] },
+              { "name": "SubtotalExentoPagina", "maxOccurs": 1, "children": [] },
+              { "name": "MontoSubtotalPagina", "maxOccurs": 1, "children": [] }
+            ]
+          }
+        ]
+      },
+      {
+        "name": "InformacionReferencia",
+        "maxOccurs": 1,
+        "children": [
+          { "name": "NCFModificado", "maxOccurs": 1, "children": [] },
+          { "name": "RNCOtroContribuyente", "maxOccurs": 1, "children": [] },
+          { "name": "FechaNCFModificado", "maxOccurs": 1, "children": [] },
+          { "name": "CodigoModificacion", "maxOccurs": 1, "children": [] }
+        ]
+      },
+      { "name": "FechaHoraFirma", "maxOccurs": 1, "children": [] }
+    ]
+  },
+  "44": {
+    "name": "ECF",
+    "maxOccurs": 1,
+    "children": [
+      {
+        "name": "Encabezado",
+        "maxOccurs": 1,
+        "children": [
+          { "name": "Version", "maxOccurs": 1, "children": [] },
+          {
+            "name": "IdDoc",
+            "maxOccurs": 1,
+            "children": [
+              { "name": "TipoeCF", "maxOccurs": 1, "children": [] },
+              { "name": "eNCF", "maxOccurs": 1, "children": [] },
+              { "name": "FechaVencimientoSecuencia", "maxOccurs": 1, "children": [] },
+              { "name": "IndicadorEnvioDiferido", "maxOccurs": 1, "children": [] },
+              { "name": "IndicadorServicioTodoIncluido", "maxOccurs": 1, "children": [] },
+              { "name": "TipoIngresos", "maxOccurs": 1, "children": [] },
+              { "name": "TipoPago", "maxOccurs": 1, "children": [] },
+              { "name": "FechaLimitePago", "maxOccurs": 1, "children": [] },
+              { "name": "TerminoPago", "maxOccurs": 1, "children": [] },
+              {
+                "name": "TablaFormasPago",
+                "maxOccurs": 1,
+                "children": [
+                  {
+                    "name": "FormaDePago",
+                    "maxOccurs": 7,
+                    "children": [
+                      { "name": "FormaPago", "maxOccurs": 1, "children": [] },
+                      { "name": "MontoPago", "maxOccurs": 1, "children": [] }
+                    ]
+                  }
+                ]
+              },
+              { "name": "TipoCuentaPago", "maxOccurs": 1, "children": [] },
+              { "name": "NumeroCuentaPago", "maxOccurs": 1, "children": [] },
+              { "name": "BancoPago", "maxOccurs": 1, "children": [] },
+              { "name": "FechaDesde", "maxOccurs": 1, "children": [] },
+              { "name": "FechaHasta", "maxOccurs": 1, "children": [] },
+              { "name": "TotalPaginas", "maxOccurs": 1, "children": [] }
+            ]
+          },
+          {
+            "name": "Emisor",
+            "maxOccurs": 1,
+            "children": [
+              { "name": "RNCEmisor", "maxOccurs": 1, "children": [] },
+              { "name": "RazonSocialEmisor", "maxOccurs": 1, "children": [] },
+              { "name": "NombreComercial", "maxOccurs": 1, "children": [] },
+              { "name": "Sucursal", "maxOccurs": 1, "children": [] },
+              { "name": "DireccionEmisor", "maxOccurs": 1, "children": [] },
+              { "name": "Municipio", "maxOccurs": 1, "children": [] },
+              { "name": "Provincia", "maxOccurs": 1, "children": [] },
+              {
+                "name": "TablaTelefonoEmisor",
+                "maxOccurs": 1,
+                "children": [{ "name": "TelefonoEmisor", "maxOccurs": 3, "children": [] }]
+              },
+              { "name": "CorreoEmisor", "maxOccurs": 1, "children": [] },
+              { "name": "WebSite", "maxOccurs": 1, "children": [] },
+              { "name": "ActividadEconomica", "maxOccurs": 1, "children": [] },
+              { "name": "CodigoVendedor", "maxOccurs": 1, "children": [] },
+              { "name": "NumeroFacturaInterna", "maxOccurs": 1, "children": [] },
+              { "name": "NumeroPedidoInterno", "maxOccurs": 1, "children": [] },
+              { "name": "ZonaVenta", "maxOccurs": 1, "children": [] },
+              { "name": "RutaVenta", "maxOccurs": 1, "children": [] },
+              { "name": "InformacionAdicionalEmisor", "maxOccurs": 1, "children": [] },
+              { "name": "FechaEmision", "maxOccurs": 1, "children": [] }
+            ]
+          },
+          {
+            "name": "Comprador",
+            "maxOccurs": 1,
+            "children": [
+              { "name": "RNCComprador", "maxOccurs": 1, "children": [] },
+              { "name": "IdentificadorExtranjero", "maxOccurs": 1, "children": [] },
+              { "name": "RazonSocialComprador", "maxOccurs": 1, "children": [] },
+              { "name": "ContactoComprador", "maxOccurs": 1, "children": [] },
+              { "name": "CorreoComprador", "maxOccurs": 1, "children": [] },
+              { "name": "DireccionComprador", "maxOccurs": 1, "children": [] },
+              { "name": "MunicipioComprador", "maxOccurs": 1, "children": [] },
+              { "name": "ProvinciaComprador", "maxOccurs": 1, "children": [] },
+              { "name": "FechaEntrega", "maxOccurs": 1, "children": [] },
+              { "name": "ContactoEntrega", "maxOccurs": 1, "children": [] },
+              { "name": "DireccionEntrega", "maxOccurs": 1, "children": [] },
+              { "name": "TelefonoAdicional", "maxOccurs": 1, "children": [] },
+              { "name": "FechaOrdenCompra", "maxOccurs": 1, "children": [] },
+              { "name": "NumeroOrdenCompra", "maxOccurs": 1, "children": [] },
+              { "name": "CodigoInternoComprador", "maxOccurs": 1, "children": [] },
+              { "name": "ResponsablePago", "maxOccurs": 1, "children": [] },
+              { "name": "InformacionAdicionalComprador", "maxOccurs": 1, "children": [] }
+            ]
+          },
+          {
+            "name": "InformacionesAdicionales",
+            "maxOccurs": 1,
+            "children": [
+              { "name": "FechaEmbarque", "maxOccurs": 1, "children": [] },
+              { "name": "NumeroEmbarque", "maxOccurs": 1, "children": [] },
+              { "name": "NumeroContenedor", "maxOccurs": 1, "children": [] },
+              { "name": "NumeroReferencia", "maxOccurs": 1, "children": [] },
+              { "name": "PesoBruto", "maxOccurs": 1, "children": [] },
+              { "name": "PesoNeto", "maxOccurs": 1, "children": [] },
+              { "name": "UnidadPesoBruto", "maxOccurs": 1, "children": [] },
+              { "name": "UnidadPesoNeto", "maxOccurs": 1, "children": [] },
+              { "name": "CantidadBulto", "maxOccurs": 1, "children": [] },
+              { "name": "UnidadBulto", "maxOccurs": 1, "children": [] },
+              { "name": "VolumenBulto", "maxOccurs": 1, "children": [] },
+              { "name": "UnidadVolumen", "maxOccurs": 1, "children": [] }
+            ]
+          },
+          {
+            "name": "Transporte",
+            "maxOccurs": 1,
+            "children": [
+              { "name": "Conductor", "maxOccurs": 1, "children": [] },
+              { "name": "DocumentoTransporte", "maxOccurs": 1, "children": [] },
+              { "name": "Ficha", "maxOccurs": 1, "children": [] },
+              { "name": "Placa", "maxOccurs": 1, "children": [] },
+              { "name": "RutaTransporte", "maxOccurs": 1, "children": [] },
+              { "name": "ZonaTransporte", "maxOccurs": 1, "children": [] },
+              { "name": "NumeroAlbaran", "maxOccurs": 1, "children": [] }
+            ]
+          },
+          {
+            "name": "Totales",
+            "maxOccurs": 1,
+            "children": [
+              { "name": "MontoExento", "maxOccurs": 1, "children": [] },
+              { "name": "MontoImpuestoAdicional", "maxOccurs": 1, "children": [] },
+              {
+                "name": "ImpuestosAdicionales",
+                "maxOccurs": 1,
+                "children": [
+                  {
+                    "name": "ImpuestoAdicional",
+                    "maxOccurs": 20,
+                    "children": [
+                      { "name": "TipoImpuesto", "maxOccurs": 1, "children": [] },
+                      { "name": "TasaImpuestoAdicional", "maxOccurs": 1, "children": [] },
+                      { "name": "OtrosImpuestosAdicionales", "maxOccurs": 1, "children": [] }
+                    ]
+                  }
+                ]
+              },
+              { "name": "MontoTotal", "maxOccurs": 1, "children": [] },
+              { "name": "MontoNoFacturable", "maxOccurs": 1, "children": [] },
+              { "name": "MontoPeriodo", "maxOccurs": 1, "children": [] },
+              { "name": "SaldoAnterior", "maxOccurs": 1, "children": [] },
+              { "name": "MontoAvancePago", "maxOccurs": 1, "children": [] },
+              { "name": "ValorPagar", "maxOccurs": 1, "children": [] }
+            ]
+          },
+          {
+            "name": "OtraMoneda",
+            "maxOccurs": 1,
+            "children": [
+              { "name": "TipoMoneda", "maxOccurs": 1, "children": [] },
+              { "name": "TipoCambio", "maxOccurs": 1, "children": [] },
+              { "name": "MontoExentoOtraMoneda", "maxOccurs": 1, "children": [] },
+              { "name": "MontoImpuestoAdicionalOtraMoneda", "maxOccurs": 1, "children": [] },
+              {
+                "name": "ImpuestosAdicionalesOtraMoneda",
+                "maxOccurs": 1,
+                "children": [
+                  {
+                    "name": "ImpuestoAdicionalOtraMoneda",
+                    "maxOccurs": 20,
+                    "children": [
+                      { "name": "TipoImpuestoOtraMoneda", "maxOccurs": 1, "children": [] },
+                      { "name": "TasaImpuestoAdicionalOtraMoneda", "maxOccurs": 1, "children": [] },
+                      {
+                        "name": "OtrosImpuestosAdicionalesOtraMoneda",
+                        "maxOccurs": 1,
+                        "children": []
+                      }
+                    ]
+                  }
+                ]
+              },
+              { "name": "MontoTotalOtraMoneda", "maxOccurs": 1, "children": [] }
+            ]
+          }
+        ]
+      },
+      {
+        "name": "DetallesItems",
+        "maxOccurs": 1,
+        "children": [
+          {
+            "name": "Item",
+            "maxOccurs": 1000,
+            "children": [
+              { "name": "NumeroLinea", "maxOccurs": 1, "children": [] },
+              {
+                "name": "TablaCodigosItem",
+                "maxOccurs": 1,
+                "children": [
+                  {
+                    "name": "CodigosItem",
+                    "maxOccurs": 5,
+                    "children": [
+                      { "name": "TipoCodigo", "maxOccurs": 1, "children": [] },
+                      { "name": "CodigoItem", "maxOccurs": 1, "children": [] }
+                    ]
+                  }
+                ]
+              },
+              { "name": "IndicadorFacturacion", "maxOccurs": 1, "children": [] },
+              { "name": "NombreItem", "maxOccurs": 1, "children": [] },
+              { "name": "IndicadorBienoServicio", "maxOccurs": 1, "children": [] },
+              { "name": "DescripcionItem", "maxOccurs": 1, "children": [] },
+              { "name": "CantidadItem", "maxOccurs": 1, "children": [] },
+              { "name": "UnidadMedida", "maxOccurs": 1, "children": [] },
+              { "name": "FechaElaboracion", "maxOccurs": 1, "children": [] },
+              { "name": "FechaVencimientoItem", "maxOccurs": 1, "children": [] },
+              { "name": "PrecioUnitarioItem", "maxOccurs": 1, "children": [] },
+              { "name": "DescuentoMonto", "maxOccurs": 1, "children": [] },
+              {
+                "name": "TablaSubDescuento",
+                "maxOccurs": 1,
+                "children": [
+                  {
+                    "name": "SubDescuento",
+                    "maxOccurs": 12,
+                    "children": [
+                      { "name": "TipoSubDescuento", "maxOccurs": 1, "children": [] },
+                      { "name": "SubDescuentoPorcentaje", "maxOccurs": 1, "children": [] },
+                      { "name": "MontoSubDescuento", "maxOccurs": 1, "children": [] }
+                    ]
+                  }
+                ]
+              },
+              { "name": "RecargoMonto", "maxOccurs": 1, "children": [] },
+              {
+                "name": "TablaSubRecargo",
+                "maxOccurs": 1,
+                "children": [
+                  {
+                    "name": "SubRecargo",
+                    "maxOccurs": 12,
+                    "children": [
+                      { "name": "TipoSubRecargo", "maxOccurs": 1, "children": [] },
+                      { "name": "SubRecargoPorcentaje", "maxOccurs": 1, "children": [] },
+                      { "name": "MontoSubRecargo", "maxOccurs": 1, "children": [] }
+                    ]
+                  }
+                ]
+              },
+              {
+                "name": "TablaImpuestoAdicional",
+                "maxOccurs": 1,
+                "children": [
+                  {
+                    "name": "ImpuestoAdicional",
+                    "maxOccurs": 2,
+                    "children": [{ "name": "TipoImpuesto", "maxOccurs": 1, "children": [] }]
+                  }
+                ]
+              },
+              {
+                "name": "OtraMonedaDetalle",
+                "maxOccurs": 1,
+                "children": [
+                  { "name": "PrecioOtraMoneda", "maxOccurs": 1, "children": [] },
+                  { "name": "DescuentoOtraMoneda", "maxOccurs": 1, "children": [] },
+                  { "name": "RecargoOtraMoneda", "maxOccurs": 1, "children": [] },
+                  { "name": "MontoItemOtraMoneda", "maxOccurs": 1, "children": [] }
+                ]
+              },
+              { "name": "MontoItem", "maxOccurs": 1, "children": [] }
+            ]
+          }
+        ]
+      },
+      {
+        "name": "Subtotales",
+        "maxOccurs": 1,
+        "children": [
+          {
+            "name": "Subtotal",
+            "maxOccurs": 20,
+            "children": [
+              { "name": "NumeroSubTotal", "maxOccurs": 1, "children": [] },
+              { "name": "DescripcionSubtotal", "maxOccurs": 1, "children": [] },
+              { "name": "Orden", "maxOccurs": 1, "children": [] },
+              { "name": "SubTotalImpuestoAdicional", "maxOccurs": 1, "children": [] },
+              { "name": "SubTotalExento", "maxOccurs": 1, "children": [] },
+              { "name": "MontoSubTotal", "maxOccurs": 1, "children": [] },
+              { "name": "Lineas", "maxOccurs": 1, "children": [] }
+            ]
+          }
+        ]
+      },
+      {
+        "name": "DescuentosORecargos",
+        "maxOccurs": 1,
+        "children": [
+          {
+            "name": "DescuentoORecargo",
+            "maxOccurs": 20,
+            "children": [
+              { "name": "NumeroLinea", "maxOccurs": 1, "children": [] },
+              { "name": "TipoAjuste", "maxOccurs": 1, "children": [] },
+              { "name": "DescripcionDescuentooRecargo", "maxOccurs": 1, "children": [] },
+              { "name": "TipoValor", "maxOccurs": 1, "children": [] },
+              { "name": "ValorDescuentooRecargo", "maxOccurs": 1, "children": [] },
+              { "name": "MontoDescuentooRecargo", "maxOccurs": 1, "children": [] },
+              { "name": "MontoDescuentooRecargoOtraMoneda", "maxOccurs": 1, "children": [] },
+              { "name": "IndicadorFacturacionDescuentooRecargo", "maxOccurs": 1, "children": [] }
+            ]
+          }
+        ]
+      },
+      {
+        "name": "Paginacion",
+        "maxOccurs": 1,
+        "children": [
+          {
+            "name": "Pagina",
+            "maxOccurs": 1000,
+            "children": [
+              { "name": "PaginaNo", "maxOccurs": 1, "children": [] },
+              { "name": "NoLineaDesde", "maxOccurs": 1, "children": [] },
+              { "name": "NoLineaHasta", "maxOccurs": 1, "children": [] },
+              { "name": "SubtotalExentoPagina", "maxOccurs": 1, "children": [] },
+              { "name": "SubtotalImpuestoAdicionalPagina", "maxOccurs": 1, "children": [] },
+              {
+                "name": "SubtotalImpuestoAdicional",
+                "maxOccurs": 1,
+                "children": [{ "name": "SubtotalOtrosImpuesto", "maxOccurs": 1, "children": [] }]
+              },
+              { "name": "MontoSubtotalPagina", "maxOccurs": 1, "children": [] },
+              { "name": "SubtotalMontoNoFacturablePagina", "maxOccurs": 1, "children": [] }
+            ]
+          }
+        ]
+      },
+      {
+        "name": "InformacionReferencia",
+        "maxOccurs": 1,
+        "children": [
+          { "name": "NCFModificado", "maxOccurs": 1, "children": [] },
+          { "name": "RNCOtroContribuyente", "maxOccurs": 1, "children": [] },
+          { "name": "FechaNCFModificado", "maxOccurs": 1, "children": [] },
+          { "name": "CodigoModificacion", "maxOccurs": 1, "children": [] }
+        ]
+      },
+      { "name": "FechaHoraFirma", "maxOccurs": 1, "children": [] }
+    ]
+  },
+  "45": {
+    "name": "ECF",
+    "maxOccurs": 1,
+    "children": [
+      {
+        "name": "Encabezado",
+        "maxOccurs": 1,
+        "children": [
+          { "name": "Version", "maxOccurs": 1, "children": [] },
+          {
+            "name": "IdDoc",
+            "maxOccurs": 1,
+            "children": [
+              { "name": "TipoeCF", "maxOccurs": 1, "children": [] },
+              { "name": "eNCF", "maxOccurs": 1, "children": [] },
+              { "name": "FechaVencimientoSecuencia", "maxOccurs": 1, "children": [] },
+              { "name": "IndicadorEnvioDiferido", "maxOccurs": 1, "children": [] },
+              { "name": "IndicadorMontoGravado", "maxOccurs": 1, "children": [] },
+              { "name": "IndicadorServicioTodoIncluido", "maxOccurs": 1, "children": [] },
+              { "name": "TipoIngresos", "maxOccurs": 1, "children": [] },
+              { "name": "TipoPago", "maxOccurs": 1, "children": [] },
+              { "name": "FechaLimitePago", "maxOccurs": 1, "children": [] },
+              { "name": "TerminoPago", "maxOccurs": 1, "children": [] },
+              {
+                "name": "TablaFormasPago",
+                "maxOccurs": 1,
+                "children": [
+                  {
+                    "name": "FormaDePago",
+                    "maxOccurs": 7,
+                    "children": [
+                      { "name": "FormaPago", "maxOccurs": 1, "children": [] },
+                      { "name": "MontoPago", "maxOccurs": 1, "children": [] }
+                    ]
+                  }
+                ]
+              },
+              { "name": "TipoCuentaPago", "maxOccurs": 1, "children": [] },
+              { "name": "NumeroCuentaPago", "maxOccurs": 1, "children": [] },
+              { "name": "BancoPago", "maxOccurs": 1, "children": [] },
+              { "name": "FechaDesde", "maxOccurs": 1, "children": [] },
+              { "name": "FechaHasta", "maxOccurs": 1, "children": [] },
+              { "name": "TotalPaginas", "maxOccurs": 1, "children": [] }
+            ]
+          },
+          {
+            "name": "Emisor",
+            "maxOccurs": 1,
+            "children": [
+              { "name": "RNCEmisor", "maxOccurs": 1, "children": [] },
+              { "name": "RazonSocialEmisor", "maxOccurs": 1, "children": [] },
+              { "name": "NombreComercial", "maxOccurs": 1, "children": [] },
+              { "name": "Sucursal", "maxOccurs": 1, "children": [] },
+              { "name": "DireccionEmisor", "maxOccurs": 1, "children": [] },
+              { "name": "Municipio", "maxOccurs": 1, "children": [] },
+              { "name": "Provincia", "maxOccurs": 1, "children": [] },
+              {
+                "name": "TablaTelefonoEmisor",
+                "maxOccurs": 1,
+                "children": [{ "name": "TelefonoEmisor", "maxOccurs": 3, "children": [] }]
+              },
+              { "name": "CorreoEmisor", "maxOccurs": 1, "children": [] },
+              { "name": "WebSite", "maxOccurs": 1, "children": [] },
+              { "name": "ActividadEconomica", "maxOccurs": 1, "children": [] },
+              { "name": "CodigoVendedor", "maxOccurs": 1, "children": [] },
+              { "name": "NumeroFacturaInterna", "maxOccurs": 1, "children": [] },
+              { "name": "NumeroPedidoInterno", "maxOccurs": 1, "children": [] },
+              { "name": "ZonaVenta", "maxOccurs": 1, "children": [] },
+              { "name": "RutaVenta", "maxOccurs": 1, "children": [] },
+              { "name": "InformacionAdicionalEmisor", "maxOccurs": 1, "children": [] },
+              { "name": "FechaEmision", "maxOccurs": 1, "children": [] }
+            ]
+          },
+          {
+            "name": "Comprador",
+            "maxOccurs": 1,
+            "children": [
+              { "name": "RNCComprador", "maxOccurs": 1, "children": [] },
+              { "name": "RazonSocialComprador", "maxOccurs": 1, "children": [] },
+              { "name": "ContactoComprador", "maxOccurs": 1, "children": [] },
+              { "name": "CorreoComprador", "maxOccurs": 1, "children": [] },
+              { "name": "DireccionComprador", "maxOccurs": 1, "children": [] },
+              { "name": "MunicipioComprador", "maxOccurs": 1, "children": [] },
+              { "name": "ProvinciaComprador", "maxOccurs": 1, "children": [] },
+              { "name": "FechaEntrega", "maxOccurs": 1, "children": [] },
+              { "name": "ContactoEntrega", "maxOccurs": 1, "children": [] },
+              { "name": "DireccionEntrega", "maxOccurs": 1, "children": [] },
+              { "name": "TelefonoAdicional", "maxOccurs": 1, "children": [] },
+              { "name": "FechaOrdenCompra", "maxOccurs": 1, "children": [] },
+              { "name": "NumeroOrdenCompra", "maxOccurs": 1, "children": [] },
+              { "name": "CodigoInternoComprador", "maxOccurs": 1, "children": [] },
+              { "name": "ResponsablePago", "maxOccurs": 1, "children": [] },
+              { "name": "InformacionAdicionalComprador", "maxOccurs": 1, "children": [] }
+            ]
+          },
+          {
+            "name": "InformacionesAdicionales",
+            "maxOccurs": 1,
+            "children": [
+              { "name": "FechaEmbarque", "maxOccurs": 1, "children": [] },
+              { "name": "NumeroEmbarque", "maxOccurs": 1, "children": [] },
+              { "name": "NumeroContenedor", "maxOccurs": 1, "children": [] },
+              { "name": "NumeroReferencia", "maxOccurs": 1, "children": [] },
+              { "name": "PesoBruto", "maxOccurs": 1, "children": [] },
+              { "name": "PesoNeto", "maxOccurs": 1, "children": [] },
+              { "name": "UnidadPesoBruto", "maxOccurs": 1, "children": [] },
+              { "name": "UnidadPesoNeto", "maxOccurs": 1, "children": [] },
+              { "name": "CantidadBulto", "maxOccurs": 1, "children": [] },
+              { "name": "UnidadBulto", "maxOccurs": 1, "children": [] },
+              { "name": "VolumenBulto", "maxOccurs": 1, "children": [] },
+              { "name": "UnidadVolumen", "maxOccurs": 1, "children": [] }
+            ]
+          },
+          {
+            "name": "Transporte",
+            "maxOccurs": 1,
+            "children": [
+              { "name": "Conductor", "maxOccurs": 1, "children": [] },
+              { "name": "DocumentoTransporte", "maxOccurs": 1, "children": [] },
+              { "name": "Ficha", "maxOccurs": 1, "children": [] },
+              { "name": "Placa", "maxOccurs": 1, "children": [] },
+              { "name": "RutaTransporte", "maxOccurs": 1, "children": [] },
+              { "name": "ZonaTransporte", "maxOccurs": 1, "children": [] },
+              { "name": "NumeroAlbaran", "maxOccurs": 1, "children": [] }
+            ]
+          },
+          {
+            "name": "Totales",
+            "maxOccurs": 1,
+            "children": [
+              { "name": "MontoGravadoTotal", "maxOccurs": 1, "children": [] },
+              { "name": "MontoGravadoI1", "maxOccurs": 1, "children": [] },
+              { "name": "MontoGravadoI2", "maxOccurs": 1, "children": [] },
+              { "name": "MontoGravadoI3", "maxOccurs": 1, "children": [] },
+              { "name": "MontoExento", "maxOccurs": 1, "children": [] },
+              { "name": "ITBIS1", "maxOccurs": 1, "children": [] },
+              { "name": "ITBIS2", "maxOccurs": 1, "children": [] },
+              { "name": "ITBIS3", "maxOccurs": 1, "children": [] },
+              { "name": "TotalITBIS", "maxOccurs": 1, "children": [] },
+              { "name": "TotalITBIS1", "maxOccurs": 1, "children": [] },
+              { "name": "TotalITBIS2", "maxOccurs": 1, "children": [] },
+              { "name": "TotalITBIS3", "maxOccurs": 1, "children": [] },
+              { "name": "MontoImpuestoAdicional", "maxOccurs": 1, "children": [] },
+              {
+                "name": "ImpuestosAdicionales",
+                "maxOccurs": 1,
+                "children": [
+                  {
+                    "name": "ImpuestoAdicional",
+                    "maxOccurs": 20,
+                    "children": [
+                      { "name": "TipoImpuesto", "maxOccurs": 1, "children": [] },
+                      { "name": "TasaImpuestoAdicional", "maxOccurs": 1, "children": [] },
+                      {
+                        "name": "MontoImpuestoSelectivoConsumoEspecifico",
+                        "maxOccurs": 1,
+                        "children": []
+                      },
+                      {
+                        "name": "MontoImpuestoSelectivoConsumoAdvalorem",
+                        "maxOccurs": 1,
+                        "children": []
+                      },
+                      { "name": "OtrosImpuestosAdicionales", "maxOccurs": 1, "children": [] }
+                    ]
+                  }
+                ]
+              },
+              { "name": "MontoTotal", "maxOccurs": 1, "children": [] },
+              { "name": "MontoNoFacturable", "maxOccurs": 1, "children": [] },
+              { "name": "MontoPeriodo", "maxOccurs": 1, "children": [] },
+              { "name": "SaldoAnterior", "maxOccurs": 1, "children": [] },
+              { "name": "MontoAvancePago", "maxOccurs": 1, "children": [] },
+              { "name": "ValorPagar", "maxOccurs": 1, "children": [] }
+            ]
+          },
+          {
+            "name": "OtraMoneda",
+            "maxOccurs": 1,
+            "children": [
+              { "name": "TipoMoneda", "maxOccurs": 1, "children": [] },
+              { "name": "TipoCambio", "maxOccurs": 1, "children": [] },
+              { "name": "MontoGravadoTotalOtraMoneda", "maxOccurs": 1, "children": [] },
+              { "name": "MontoGravado1OtraMoneda", "maxOccurs": 1, "children": [] },
+              { "name": "MontoGravado2OtraMoneda", "maxOccurs": 1, "children": [] },
+              { "name": "MontoGravado3OtraMoneda", "maxOccurs": 1, "children": [] },
+              { "name": "MontoExentoOtraMoneda", "maxOccurs": 1, "children": [] },
+              { "name": "TotalITBISOtraMoneda", "maxOccurs": 1, "children": [] },
+              { "name": "TotalITBIS1OtraMoneda", "maxOccurs": 1, "children": [] },
+              { "name": "TotalITBIS2OtraMoneda", "maxOccurs": 1, "children": [] },
+              { "name": "TotalITBIS3OtraMoneda", "maxOccurs": 1, "children": [] },
+              { "name": "MontoImpuestoAdicionalOtraMoneda", "maxOccurs": 1, "children": [] },
+              {
+                "name": "ImpuestosAdicionalesOtraMoneda",
+                "maxOccurs": 1,
+                "children": [
+                  {
+                    "name": "ImpuestoAdicionalOtraMoneda",
+                    "maxOccurs": 20,
+                    "children": [
+                      { "name": "TipoImpuestoOtraMoneda", "maxOccurs": 1, "children": [] },
+                      { "name": "TasaImpuestoAdicionalOtraMoneda", "maxOccurs": 1, "children": [] },
+                      {
+                        "name": "MontoImpuestoSelectivoConsumoEspecificoOtraMoneda",
+                        "maxOccurs": 1,
+                        "children": []
+                      },
+                      {
+                        "name": "MontoImpuestoSelectivoConsumoAdvaloremOtraMoneda",
+                        "maxOccurs": 1,
+                        "children": []
+                      },
+                      {
+                        "name": "OtrosImpuestosAdicionalesOtraMoneda",
+                        "maxOccurs": 1,
+                        "children": []
+                      }
+                    ]
+                  }
+                ]
+              },
+              { "name": "MontoTotalOtraMoneda", "maxOccurs": 1, "children": [] }
+            ]
+          }
+        ]
+      },
+      {
+        "name": "DetallesItems",
+        "maxOccurs": 1,
+        "children": [
+          {
+            "name": "Item",
+            "maxOccurs": 1000,
+            "children": [
+              { "name": "NumeroLinea", "maxOccurs": 1, "children": [] },
+              {
+                "name": "TablaCodigosItem",
+                "maxOccurs": 1,
+                "children": [
+                  {
+                    "name": "CodigosItem",
+                    "maxOccurs": 5,
+                    "children": [
+                      { "name": "TipoCodigo", "maxOccurs": 1, "children": [] },
+                      { "name": "CodigoItem", "maxOccurs": 1, "children": [] }
+                    ]
+                  }
+                ]
+              },
+              { "name": "IndicadorFacturacion", "maxOccurs": 1, "children": [] },
+              { "name": "NombreItem", "maxOccurs": 1, "children": [] },
+              { "name": "IndicadorBienoServicio", "maxOccurs": 1, "children": [] },
+              { "name": "DescripcionItem", "maxOccurs": 1, "children": [] },
+              { "name": "CantidadItem", "maxOccurs": 1, "children": [] },
+              { "name": "UnidadMedida", "maxOccurs": 1, "children": [] },
+              { "name": "CantidadReferencia", "maxOccurs": 1, "children": [] },
+              { "name": "UnidadReferencia", "maxOccurs": 1, "children": [] },
+              {
+                "name": "TablaSubcantidad",
+                "maxOccurs": 1,
+                "children": [
+                  {
+                    "name": "SubcantidadItem",
+                    "maxOccurs": 5,
+                    "children": [
+                      { "name": "Subcantidad", "maxOccurs": 1, "children": [] },
+                      { "name": "CodigoSubcantidad", "maxOccurs": 1, "children": [] }
+                    ]
+                  }
+                ]
+              },
+              { "name": "GradosAlcohol", "maxOccurs": 1, "children": [] },
+              { "name": "PrecioUnitarioReferencia", "maxOccurs": 1, "children": [] },
+              { "name": "FechaElaboracion", "maxOccurs": 1, "children": [] },
+              { "name": "FechaVencimientoItem", "maxOccurs": 1, "children": [] },
+              { "name": "PrecioUnitarioItem", "maxOccurs": 1, "children": [] },
+              { "name": "DescuentoMonto", "maxOccurs": 1, "children": [] },
+              {
+                "name": "TablaSubDescuento",
+                "maxOccurs": 1,
+                "children": [
+                  {
+                    "name": "SubDescuento",
+                    "maxOccurs": 12,
+                    "children": [
+                      { "name": "TipoSubDescuento", "maxOccurs": 1, "children": [] },
+                      { "name": "SubDescuentoPorcentaje", "maxOccurs": 1, "children": [] },
+                      { "name": "MontoSubDescuento", "maxOccurs": 1, "children": [] }
+                    ]
+                  }
+                ]
+              },
+              { "name": "RecargoMonto", "maxOccurs": 1, "children": [] },
+              {
+                "name": "TablaSubRecargo",
+                "maxOccurs": 1,
+                "children": [
+                  {
+                    "name": "SubRecargo",
+                    "maxOccurs": 12,
+                    "children": [
+                      { "name": "TipoSubRecargo", "maxOccurs": 1, "children": [] },
+                      { "name": "SubRecargoPorcentaje", "maxOccurs": 1, "children": [] },
+                      { "name": "MontoSubRecargo", "maxOccurs": 1, "children": [] }
+                    ]
+                  }
+                ]
+              },
+              {
+                "name": "TablaImpuestoAdicional",
+                "maxOccurs": 1,
+                "children": [
+                  {
+                    "name": "ImpuestoAdicional",
+                    "maxOccurs": 2,
+                    "children": [{ "name": "TipoImpuesto", "maxOccurs": 1, "children": [] }]
+                  }
+                ]
+              },
+              {
+                "name": "OtraMonedaDetalle",
+                "maxOccurs": 1,
+                "children": [
+                  { "name": "PrecioOtraMoneda", "maxOccurs": 1, "children": [] },
+                  { "name": "DescuentoOtraMoneda", "maxOccurs": 1, "children": [] },
+                  { "name": "RecargoOtraMoneda", "maxOccurs": 1, "children": [] },
+                  { "name": "MontoItemOtraMoneda", "maxOccurs": 1, "children": [] }
+                ]
+              },
+              { "name": "MontoItem", "maxOccurs": 1, "children": [] }
+            ]
+          }
+        ]
+      },
+      {
+        "name": "Subtotales",
+        "maxOccurs": 1,
+        "children": [
+          {
+            "name": "Subtotal",
+            "maxOccurs": 20,
+            "children": [
+              { "name": "NumeroSubTotal", "maxOccurs": 1, "children": [] },
+              { "name": "DescripcionSubtotal", "maxOccurs": 1, "children": [] },
+              { "name": "Orden", "maxOccurs": 1, "children": [] },
+              { "name": "SubTotalMontoGravadoTotal", "maxOccurs": 1, "children": [] },
+              { "name": "SubTotalMontoGravadoI1", "maxOccurs": 1, "children": [] },
+              { "name": "SubTotalMontoGravadoI2", "maxOccurs": 1, "children": [] },
+              { "name": "SubTotalMontoGravadoI3", "maxOccurs": 1, "children": [] },
+              { "name": "SubTotaITBIS", "maxOccurs": 1, "children": [] },
+              { "name": "SubTotaITBIS1", "maxOccurs": 1, "children": [] },
+              { "name": "SubTotaITBIS2", "maxOccurs": 1, "children": [] },
+              { "name": "SubTotaITBIS3", "maxOccurs": 1, "children": [] },
+              { "name": "SubTotalImpuestoAdicional", "maxOccurs": 1, "children": [] },
+              { "name": "SubTotalExento", "maxOccurs": 1, "children": [] },
+              { "name": "MontoSubTotal", "maxOccurs": 1, "children": [] },
+              { "name": "Lineas", "maxOccurs": 1, "children": [] }
+            ]
+          }
+        ]
+      },
+      {
+        "name": "DescuentosORecargos",
+        "maxOccurs": 1,
+        "children": [
+          {
+            "name": "DescuentoORecargo",
+            "maxOccurs": 20,
+            "children": [
+              { "name": "NumeroLinea", "maxOccurs": 1, "children": [] },
+              { "name": "TipoAjuste", "maxOccurs": 1, "children": [] },
+              { "name": "IndicadorNorma1007", "maxOccurs": 1, "children": [] },
+              { "name": "DescripcionDescuentooRecargo", "maxOccurs": 1, "children": [] },
+              { "name": "TipoValor", "maxOccurs": 1, "children": [] },
+              { "name": "ValorDescuentooRecargo", "maxOccurs": 1, "children": [] },
+              { "name": "MontoDescuentooRecargo", "maxOccurs": 1, "children": [] },
+              { "name": "MontoDescuentooRecargoOtraMoneda", "maxOccurs": 1, "children": [] },
+              { "name": "IndicadorFacturacionDescuentooRecargo", "maxOccurs": 1, "children": [] }
+            ]
+          }
+        ]
+      },
+      {
+        "name": "Paginacion",
+        "maxOccurs": 1,
+        "children": [
+          {
+            "name": "Pagina",
+            "maxOccurs": 1000,
+            "children": [
+              { "name": "PaginaNo", "maxOccurs": 1, "children": [] },
+              { "name": "NoLineaDesde", "maxOccurs": 1, "children": [] },
+              { "name": "NoLineaHasta", "maxOccurs": 1, "children": [] },
+              { "name": "SubtotalMontoGravadoPagina", "maxOccurs": 1, "children": [] },
+              { "name": "SubtotalMontoGravado1Pagina", "maxOccurs": 1, "children": [] },
+              { "name": "SubtotalMontoGravado2Pagina", "maxOccurs": 1, "children": [] },
+              { "name": "SubtotalMontoGravado3Pagina", "maxOccurs": 1, "children": [] },
+              { "name": "SubtotalExentoPagina", "maxOccurs": 1, "children": [] },
+              { "name": "SubtotalItbisPagina", "maxOccurs": 1, "children": [] },
+              { "name": "SubtotalItbis1Pagina", "maxOccurs": 1, "children": [] },
+              { "name": "SubtotalItbis2Pagina", "maxOccurs": 1, "children": [] },
+              { "name": "SubtotalItbis3Pagina", "maxOccurs": 1, "children": [] },
+              { "name": "SubtotalImpuestoAdicionalPagina", "maxOccurs": 1, "children": [] },
+              {
+                "name": "SubtotalImpuestoAdicional",
+                "maxOccurs": 1,
+                "children": [
+                  {
+                    "name": "SubtotalImpuestoSelectivoConsumoEspecificoPagina",
+                    "maxOccurs": 1,
+                    "children": []
+                  },
+                  { "name": "SubtotalOtrosImpuesto", "maxOccurs": 1, "children": [] }
+                ]
+              },
+              { "name": "MontoSubtotalPagina", "maxOccurs": 1, "children": [] },
+              { "name": "SubtotalMontoNoFacturablePagina", "maxOccurs": 1, "children": [] }
+            ]
+          }
+        ]
+      },
+      {
+        "name": "InformacionReferencia",
+        "maxOccurs": 1,
+        "children": [
+          { "name": "NCFModificado", "maxOccurs": 1, "children": [] },
+          { "name": "RNCOtroContribuyente", "maxOccurs": 1, "children": [] },
+          { "name": "FechaNCFModificado", "maxOccurs": 1, "children": [] },
+          { "name": "CodigoModificacion", "maxOccurs": 1, "children": [] }
+        ]
+      },
+      { "name": "FechaHoraFirma", "maxOccurs": 1, "children": [] }
+    ]
+  },
+  "46": {
+    "name": "ECF",
+    "maxOccurs": 1,
+    "children": [
+      {
+        "name": "Encabezado",
+        "maxOccurs": 1,
+        "children": [
+          { "name": "Version", "maxOccurs": 1, "children": [] },
+          {
+            "name": "IdDoc",
+            "maxOccurs": 1,
+            "children": [
+              { "name": "TipoeCF", "maxOccurs": 1, "children": [] },
+              { "name": "eNCF", "maxOccurs": 1, "children": [] },
+              { "name": "FechaVencimientoSecuencia", "maxOccurs": 1, "children": [] },
+              { "name": "IndicadorEnvioDiferido", "maxOccurs": 1, "children": [] },
+              { "name": "TipoIngresos", "maxOccurs": 1, "children": [] },
+              { "name": "TipoPago", "maxOccurs": 1, "children": [] },
+              { "name": "FechaLimitePago", "maxOccurs": 1, "children": [] },
+              { "name": "TerminoPago", "maxOccurs": 1, "children": [] },
+              {
+                "name": "TablaFormasPago",
+                "maxOccurs": 1,
+                "children": [
+                  {
+                    "name": "FormaDePago",
+                    "maxOccurs": 7,
+                    "children": [
+                      { "name": "FormaPago", "maxOccurs": 1, "children": [] },
+                      { "name": "MontoPago", "maxOccurs": 1, "children": [] }
+                    ]
+                  }
+                ]
+              },
+              { "name": "TipoCuentaPago", "maxOccurs": 1, "children": [] },
+              { "name": "NumeroCuentaPago", "maxOccurs": 1, "children": [] },
+              { "name": "BancoPago", "maxOccurs": 1, "children": [] },
+              { "name": "FechaDesde", "maxOccurs": 1, "children": [] },
+              { "name": "FechaHasta", "maxOccurs": 1, "children": [] },
+              { "name": "TotalPaginas", "maxOccurs": 1, "children": [] }
+            ]
+          },
+          {
+            "name": "Emisor",
+            "maxOccurs": 1,
+            "children": [
+              { "name": "RNCEmisor", "maxOccurs": 1, "children": [] },
+              { "name": "RazonSocialEmisor", "maxOccurs": 1, "children": [] },
+              { "name": "NombreComercial", "maxOccurs": 1, "children": [] },
+              { "name": "Sucursal", "maxOccurs": 1, "children": [] },
+              { "name": "DireccionEmisor", "maxOccurs": 1, "children": [] },
+              { "name": "Municipio", "maxOccurs": 1, "children": [] },
+              { "name": "Provincia", "maxOccurs": 1, "children": [] },
+              {
+                "name": "TablaTelefonoEmisor",
+                "maxOccurs": 1,
+                "children": [{ "name": "TelefonoEmisor", "maxOccurs": 3, "children": [] }]
+              },
+              { "name": "CorreoEmisor", "maxOccurs": 1, "children": [] },
+              { "name": "WebSite", "maxOccurs": 1, "children": [] },
+              { "name": "ActividadEconomica", "maxOccurs": 1, "children": [] },
+              { "name": "CodigoVendedor", "maxOccurs": 1, "children": [] },
+              { "name": "NumeroFacturaInterna", "maxOccurs": 1, "children": [] },
+              { "name": "NumeroPedidoInterno", "maxOccurs": 1, "children": [] },
+              { "name": "ZonaVenta", "maxOccurs": 1, "children": [] },
+              { "name": "RutaVenta", "maxOccurs": 1, "children": [] },
+              { "name": "InformacionAdicionalEmisor", "maxOccurs": 1, "children": [] },
+              { "name": "FechaEmision", "maxOccurs": 1, "children": [] }
+            ]
+          },
+          {
+            "name": "Comprador",
+            "maxOccurs": 1,
+            "children": [
+              { "name": "RNCComprador", "maxOccurs": 1, "children": [] },
+              { "name": "IdentificadorExtranjero", "maxOccurs": 1, "children": [] },
+              { "name": "RazonSocialComprador", "maxOccurs": 1, "children": [] },
+              { "name": "ContactoComprador", "maxOccurs": 1, "children": [] },
+              { "name": "CorreoComprador", "maxOccurs": 1, "children": [] },
+              { "name": "DireccionComprador", "maxOccurs": 1, "children": [] },
+              { "name": "MunicipioComprador", "maxOccurs": 1, "children": [] },
+              { "name": "ProvinciaComprador", "maxOccurs": 1, "children": [] },
+              { "name": "PaisComprador", "maxOccurs": 1, "children": [] },
+              { "name": "FechaEntrega", "maxOccurs": 1, "children": [] },
+              { "name": "ContactoEntrega", "maxOccurs": 1, "children": [] },
+              { "name": "DireccionEntrega", "maxOccurs": 1, "children": [] },
+              { "name": "TelefonoAdicional", "maxOccurs": 1, "children": [] },
+              { "name": "FechaOrdenCompra", "maxOccurs": 1, "children": [] },
+              { "name": "NumeroOrdenCompra", "maxOccurs": 1, "children": [] },
+              { "name": "CodigoInternoComprador", "maxOccurs": 1, "children": [] },
+              { "name": "ResponsablePago", "maxOccurs": 1, "children": [] },
+              { "name": "InformacionAdicionalComprador", "maxOccurs": 1, "children": [] }
+            ]
+          },
+          {
+            "name": "InformacionesAdicionales",
+            "maxOccurs": 1,
+            "children": [
+              { "name": "FechaEmbarque", "maxOccurs": 1, "children": [] },
+              { "name": "NumeroEmbarque", "maxOccurs": 1, "children": [] },
+              { "name": "NumeroContenedor", "maxOccurs": 1, "children": [] },
+              { "name": "NumeroReferencia", "maxOccurs": 1, "children": [] },
+              { "name": "NombrePuertoEmbarque", "maxOccurs": 1, "children": [] },
+              { "name": "CondicionesEntrega", "maxOccurs": 1, "children": [] },
+              { "name": "TotalFob", "maxOccurs": 1, "children": [] },
+              { "name": "Seguro", "maxOccurs": 1, "children": [] },
+              { "name": "Flete", "maxOccurs": 1, "children": [] },
+              { "name": "OtrosGastos", "maxOccurs": 1, "children": [] },
+              { "name": "TotalCif", "maxOccurs": 1, "children": [] },
+              { "name": "RegimenAduanero", "maxOccurs": 1, "children": [] },
+              { "name": "NombrePuertoSalida", "maxOccurs": 1, "children": [] },
+              { "name": "NombrePuertoDesembarque", "maxOccurs": 1, "children": [] },
+              { "name": "PesoBruto", "maxOccurs": 1, "children": [] },
+              { "name": "PesoNeto", "maxOccurs": 1, "children": [] },
+              { "name": "UnidadPesoBruto", "maxOccurs": 1, "children": [] },
+              { "name": "UnidadPesoNeto", "maxOccurs": 1, "children": [] },
+              { "name": "CantidadBulto", "maxOccurs": 1, "children": [] },
+              { "name": "UnidadBulto", "maxOccurs": 1, "children": [] },
+              { "name": "VolumenBulto", "maxOccurs": 1, "children": [] },
+              { "name": "UnidadVolumen", "maxOccurs": 1, "children": [] }
+            ]
+          },
+          {
+            "name": "Transporte",
+            "maxOccurs": 1,
+            "children": [
+              { "name": "ViaTransporte", "maxOccurs": 1, "children": [] },
+              { "name": "PaisOrigen", "maxOccurs": 1, "children": [] },
+              { "name": "DireccionDestino", "maxOccurs": 1, "children": [] },
+              { "name": "PaisDestino", "maxOccurs": 1, "children": [] },
+              { "name": "RNCIdentificacionCompaniaTransportista", "maxOccurs": 1, "children": [] },
+              { "name": "NombreCompaniaTransportista", "maxOccurs": 1, "children": [] },
+              { "name": "NumeroViaje", "maxOccurs": 1, "children": [] },
+              { "name": "Conductor", "maxOccurs": 1, "children": [] },
+              { "name": "DocumentoTransporte", "maxOccurs": 1, "children": [] },
+              { "name": "Ficha", "maxOccurs": 1, "children": [] },
+              { "name": "Placa", "maxOccurs": 1, "children": [] },
+              { "name": "RutaTransporte", "maxOccurs": 1, "children": [] },
+              { "name": "ZonaTransporte", "maxOccurs": 1, "children": [] },
+              { "name": "NumeroAlbaran", "maxOccurs": 1, "children": [] }
+            ]
+          },
+          {
+            "name": "Totales",
+            "maxOccurs": 1,
+            "children": [
+              { "name": "MontoGravadoTotal", "maxOccurs": 1, "children": [] },
+              { "name": "MontoGravadoI3", "maxOccurs": 1, "children": [] },
+              { "name": "ITBIS3", "maxOccurs": 1, "children": [] },
+              { "name": "TotalITBIS", "maxOccurs": 1, "children": [] },
+              { "name": "TotalITBIS3", "maxOccurs": 1, "children": [] },
+              { "name": "MontoTotal", "maxOccurs": 1, "children": [] },
+              { "name": "MontoNoFacturable", "maxOccurs": 1, "children": [] },
+              { "name": "MontoPeriodo", "maxOccurs": 1, "children": [] },
+              { "name": "SaldoAnterior", "maxOccurs": 1, "children": [] },
+              { "name": "MontoAvancePago", "maxOccurs": 1, "children": [] },
+              { "name": "ValorPagar", "maxOccurs": 1, "children": [] }
+            ]
+          },
+          {
+            "name": "OtraMoneda",
+            "maxOccurs": 1,
+            "children": [
+              { "name": "TipoMoneda", "maxOccurs": 1, "children": [] },
+              { "name": "TipoCambio", "maxOccurs": 1, "children": [] },
+              { "name": "MontoGravadoTotalOtraMoneda", "maxOccurs": 1, "children": [] },
+              { "name": "MontoGravado3OtraMoneda", "maxOccurs": 1, "children": [] },
+              { "name": "TotalITBISOtraMoneda", "maxOccurs": 1, "children": [] },
+              { "name": "TotalITBIS3OtraMoneda", "maxOccurs": 1, "children": [] },
+              { "name": "MontoTotalOtraMoneda", "maxOccurs": 1, "children": [] }
+            ]
+          }
+        ]
+      },
+      {
+        "name": "DetallesItems",
+        "maxOccurs": 1,
+        "children": [
+          {
+            "name": "Item",
+            "maxOccurs": 1000,
+            "children": [
+              { "name": "NumeroLinea", "maxOccurs": 1, "children": [] },
+              {
+                "name": "TablaCodigosItem",
+                "maxOccurs": 1,
+                "children": [
+                  {
+                    "name": "CodigosItem",
+                    "maxOccurs": 5,
+                    "children": [
+                      { "name": "TipoCodigo", "maxOccurs": 1, "children": [] },
+                      { "name": "CodigoItem", "maxOccurs": 1, "children": [] }
+                    ]
+                  }
+                ]
+              },
+              { "name": "IndicadorFacturacion", "maxOccurs": 1, "children": [] },
+              { "name": "NombreItem", "maxOccurs": 1, "children": [] },
+              { "name": "IndicadorBienoServicio", "maxOccurs": 1, "children": [] },
+              { "name": "DescripcionItem", "maxOccurs": 1, "children": [] },
+              { "name": "CantidadItem", "maxOccurs": 1, "children": [] },
+              { "name": "UnidadMedida", "maxOccurs": 1, "children": [] },
+              { "name": "FechaElaboracion", "maxOccurs": 1, "children": [] },
+              { "name": "FechaVencimientoItem", "maxOccurs": 1, "children": [] },
+              {
+                "name": "Mineria",
+                "maxOccurs": 1,
+                "children": [
+                  { "name": "PesoNetoKilogramo", "maxOccurs": 1, "children": [] },
+                  { "name": "PesoNetoMineria", "maxOccurs": 1, "children": [] },
+                  { "name": "TipoAfiliacion", "maxOccurs": 1, "children": [] },
+                  { "name": "Liquidacion", "maxOccurs": 1, "children": [] }
+                ]
+              },
+              { "name": "PrecioUnitarioItem", "maxOccurs": 1, "children": [] },
+              { "name": "DescuentoMonto", "maxOccurs": 1, "children": [] },
+              {
+                "name": "TablaSubDescuento",
+                "maxOccurs": 1,
+                "children": [
+                  {
+                    "name": "SubDescuento",
+                    "maxOccurs": 12,
+                    "children": [
+                      { "name": "TipoSubDescuento", "maxOccurs": 1, "children": [] },
+                      { "name": "SubDescuentoPorcentaje", "maxOccurs": 1, "children": [] },
+                      { "name": "MontoSubDescuento", "maxOccurs": 1, "children": [] }
+                    ]
+                  }
+                ]
+              },
+              { "name": "RecargoMonto", "maxOccurs": 1, "children": [] },
+              {
+                "name": "TablaSubRecargo",
+                "maxOccurs": 1,
+                "children": [
+                  {
+                    "name": "SubRecargo",
+                    "maxOccurs": 12,
+                    "children": [
+                      { "name": "TipoSubRecargo", "maxOccurs": 1, "children": [] },
+                      { "name": "SubRecargoPorcentaje", "maxOccurs": 1, "children": [] },
+                      { "name": "MontoSubRecargo", "maxOccurs": 1, "children": [] }
+                    ]
+                  }
+                ]
+              },
+              {
+                "name": "OtraMonedaDetalle",
+                "maxOccurs": 1,
+                "children": [
+                  { "name": "PrecioOtraMoneda", "maxOccurs": 1, "children": [] },
+                  { "name": "DescuentoOtraMoneda", "maxOccurs": 1, "children": [] },
+                  { "name": "RecargoOtraMoneda", "maxOccurs": 1, "children": [] },
+                  { "name": "MontoItemOtraMoneda", "maxOccurs": 1, "children": [] }
+                ]
+              },
+              { "name": "MontoItem", "maxOccurs": 1, "children": [] }
+            ]
+          }
+        ]
+      },
+      {
+        "name": "Subtotales",
+        "maxOccurs": 1,
+        "children": [
+          {
+            "name": "Subtotal",
+            "maxOccurs": 20,
+            "children": [
+              { "name": "NumeroSubTotal", "maxOccurs": 1, "children": [] },
+              { "name": "DescripcionSubtotal", "maxOccurs": 1, "children": [] },
+              { "name": "Orden", "maxOccurs": 1, "children": [] },
+              { "name": "SubTotalMontoGravadoTotal", "maxOccurs": 1, "children": [] },
+              { "name": "SubTotalMontoGravadoI3", "maxOccurs": 1, "children": [] },
+              { "name": "SubTotaITBIS", "maxOccurs": 1, "children": [] },
+              { "name": "SubTotaITBIS3", "maxOccurs": 1, "children": [] },
+              { "name": "MontoSubTotal", "maxOccurs": 1, "children": [] },
+              { "name": "Lineas", "maxOccurs": 1, "children": [] }
+            ]
+          }
+        ]
+      },
+      {
+        "name": "DescuentosORecargos",
+        "maxOccurs": 1,
+        "children": [
+          {
+            "name": "DescuentoORecargo",
+            "maxOccurs": 20,
+            "children": [
+              { "name": "NumeroLinea", "maxOccurs": 1, "children": [] },
+              { "name": "TipoAjuste", "maxOccurs": 1, "children": [] },
+              { "name": "DescripcionDescuentooRecargo", "maxOccurs": 1, "children": [] },
+              { "name": "TipoValor", "maxOccurs": 1, "children": [] },
+              { "name": "ValorDescuentooRecargo", "maxOccurs": 1, "children": [] },
+              { "name": "MontoDescuentooRecargo", "maxOccurs": 1, "children": [] },
+              { "name": "MontoDescuentooRecargoOtraMoneda", "maxOccurs": 1, "children": [] },
+              { "name": "IndicadorFacturacionDescuentooRecargo", "maxOccurs": 1, "children": [] }
+            ]
+          }
+        ]
+      },
+      {
+        "name": "Paginacion",
+        "maxOccurs": 1,
+        "children": [
+          {
+            "name": "Pagina",
+            "maxOccurs": 1000,
+            "children": [
+              { "name": "PaginaNo", "maxOccurs": 1, "children": [] },
+              { "name": "NoLineaDesde", "maxOccurs": 1, "children": [] },
+              { "name": "NoLineaHasta", "maxOccurs": 1, "children": [] },
+              { "name": "SubtotalMontoGravadoPagina", "maxOccurs": 1, "children": [] },
+              { "name": "SubtotalMontoGravado3Pagina", "maxOccurs": 1, "children": [] },
+              { "name": "SubtotalItbisPagina", "maxOccurs": 1, "children": [] },
+              { "name": "SubtotalItbis3Pagina", "maxOccurs": 1, "children": [] },
+              { "name": "MontoSubtotalPagina", "maxOccurs": 1, "children": [] },
+              { "name": "SubtotalMontoNoFacturablePagina", "maxOccurs": 1, "children": [] }
+            ]
+          }
+        ]
+      },
+      {
+        "name": "InformacionReferencia",
+        "maxOccurs": 1,
+        "children": [
+          { "name": "NCFModificado", "maxOccurs": 1, "children": [] },
+          { "name": "RNCOtroContribuyente", "maxOccurs": 1, "children": [] },
+          { "name": "FechaNCFModificado", "maxOccurs": 1, "children": [] },
+          { "name": "CodigoModificacion", "maxOccurs": 1, "children": [] }
+        ]
+      },
+      { "name": "FechaHoraFirma", "maxOccurs": 1, "children": [] }
+    ]
+  },
+  "47": {
+    "name": "ECF",
+    "maxOccurs": 1,
+    "children": [
+      {
+        "name": "Encabezado",
+        "maxOccurs": 1,
+        "children": [
+          { "name": "Version", "maxOccurs": 1, "children": [] },
+          {
+            "name": "IdDoc",
+            "maxOccurs": 1,
+            "children": [
+              { "name": "TipoeCF", "maxOccurs": 1, "children": [] },
+              { "name": "eNCF", "maxOccurs": 1, "children": [] },
+              { "name": "FechaVencimientoSecuencia", "maxOccurs": 1, "children": [] },
+              { "name": "TipoPago", "maxOccurs": 1, "children": [] },
+              { "name": "FechaLimitePago", "maxOccurs": 1, "children": [] },
+              { "name": "TerminoPago", "maxOccurs": 1, "children": [] },
+              {
+                "name": "TablaFormasPago",
+                "maxOccurs": 1,
+                "children": [
+                  {
+                    "name": "FormaDePago",
+                    "maxOccurs": 7,
+                    "children": [
+                      { "name": "FormaPago", "maxOccurs": 1, "children": [] },
+                      { "name": "MontoPago", "maxOccurs": 1, "children": [] }
+                    ]
+                  }
+                ]
+              },
+              { "name": "TipoCuentaPago", "maxOccurs": 1, "children": [] },
+              { "name": "NumeroCuentaPago", "maxOccurs": 1, "children": [] },
+              { "name": "BancoPago", "maxOccurs": 1, "children": [] },
+              { "name": "FechaDesde", "maxOccurs": 1, "children": [] },
+              { "name": "FechaHasta", "maxOccurs": 1, "children": [] },
+              { "name": "TotalPaginas", "maxOccurs": 1, "children": [] }
+            ]
+          },
+          {
+            "name": "Emisor",
+            "maxOccurs": 1,
+            "children": [
+              { "name": "RNCEmisor", "maxOccurs": 1, "children": [] },
+              { "name": "RazonSocialEmisor", "maxOccurs": 1, "children": [] },
+              { "name": "NombreComercial", "maxOccurs": 1, "children": [] },
+              { "name": "Sucursal", "maxOccurs": 1, "children": [] },
+              { "name": "DireccionEmisor", "maxOccurs": 1, "children": [] },
+              { "name": "Municipio", "maxOccurs": 1, "children": [] },
+              { "name": "Provincia", "maxOccurs": 1, "children": [] },
+              {
+                "name": "TablaTelefonoEmisor",
+                "maxOccurs": 1,
+                "children": [{ "name": "TelefonoEmisor", "maxOccurs": 3, "children": [] }]
+              },
+              { "name": "CorreoEmisor", "maxOccurs": 1, "children": [] },
+              { "name": "WebSite", "maxOccurs": 1, "children": [] },
+              { "name": "ActividadEconomica", "maxOccurs": 1, "children": [] },
+              { "name": "NumeroFacturaInterna", "maxOccurs": 1, "children": [] },
+              { "name": "NumeroPedidoInterno", "maxOccurs": 1, "children": [] },
+              { "name": "InformacionAdicionalEmisor", "maxOccurs": 1, "children": [] },
+              { "name": "FechaEmision", "maxOccurs": 1, "children": [] }
+            ]
+          },
+          {
+            "name": "Comprador",
+            "maxOccurs": 1,
+            "children": [
+              { "name": "IdentificadorExtranjero", "maxOccurs": 1, "children": [] },
+              { "name": "RazonSocialComprador", "maxOccurs": 1, "children": [] }
+            ]
+          },
+          {
+            "name": "Transporte",
+            "maxOccurs": 1,
+            "children": [{ "name": "PaisDestino", "maxOccurs": 1, "children": [] }]
+          },
+          {
+            "name": "Totales",
+            "maxOccurs": 1,
+            "children": [
+              { "name": "MontoExento", "maxOccurs": 1, "children": [] },
+              { "name": "MontoTotal", "maxOccurs": 1, "children": [] },
+              { "name": "MontoPeriodo", "maxOccurs": 1, "children": [] },
+              { "name": "SaldoAnterior", "maxOccurs": 1, "children": [] },
+              { "name": "MontoAvancePago", "maxOccurs": 1, "children": [] },
+              { "name": "ValorPagar", "maxOccurs": 1, "children": [] },
+              { "name": "TotalISRRetencion", "maxOccurs": 1, "children": [] }
+            ]
+          },
+          {
+            "name": "OtraMoneda",
+            "maxOccurs": 1,
+            "children": [
+              { "name": "TipoMoneda", "maxOccurs": 1, "children": [] },
+              { "name": "TipoCambio", "maxOccurs": 1, "children": [] },
+              { "name": "MontoExentoOtraMoneda", "maxOccurs": 1, "children": [] },
+              { "name": "MontoTotalOtraMoneda", "maxOccurs": 1, "children": [] }
+            ]
+          }
+        ]
+      },
+      {
+        "name": "DetallesItems",
+        "maxOccurs": 1,
+        "children": [
+          {
+            "name": "Item",
+            "maxOccurs": 1000,
+            "children": [
+              { "name": "NumeroLinea", "maxOccurs": 1, "children": [] },
+              {
+                "name": "TablaCodigosItem",
+                "maxOccurs": 1,
+                "children": [
+                  {
+                    "name": "CodigosItem",
+                    "maxOccurs": 5,
+                    "children": [
+                      { "name": "TipoCodigo", "maxOccurs": 1, "children": [] },
+                      { "name": "CodigoItem", "maxOccurs": 1, "children": [] }
+                    ]
+                  }
+                ]
+              },
+              { "name": "IndicadorFacturacion", "maxOccurs": 1, "children": [] },
+              {
+                "name": "Retencion",
+                "maxOccurs": 1,
+                "children": [
+                  { "name": "IndicadorAgenteRetencionoPercepcion", "maxOccurs": 1, "children": [] },
+                  { "name": "MontoISRRetenido", "maxOccurs": 1, "children": [] }
+                ]
+              },
+              { "name": "NombreItem", "maxOccurs": 1, "children": [] },
+              { "name": "IndicadorBienoServicio", "maxOccurs": 1, "children": [] },
+              { "name": "DescripcionItem", "maxOccurs": 1, "children": [] },
+              { "name": "CantidadItem", "maxOccurs": 1, "children": [] },
+              { "name": "UnidadMedida", "maxOccurs": 1, "children": [] },
+              { "name": "PrecioUnitarioItem", "maxOccurs": 1, "children": [] },
+              {
+                "name": "OtraMonedaDetalle",
+                "maxOccurs": 1,
+                "children": [
+                  { "name": "PrecioOtraMoneda", "maxOccurs": 1, "children": [] },
+                  { "name": "DescuentoOtraMoneda", "maxOccurs": 1, "children": [] },
+                  { "name": "RecargoOtraMoneda", "maxOccurs": 1, "children": [] },
+                  { "name": "MontoItemOtraMoneda", "maxOccurs": 1, "children": [] }
+                ]
+              },
+              { "name": "MontoItem", "maxOccurs": 1, "children": [] }
+            ]
+          }
+        ]
+      },
+      {
+        "name": "Subtotales",
+        "maxOccurs": 1,
+        "children": [
+          {
+            "name": "Subtotal",
+            "maxOccurs": 20,
+            "children": [
+              { "name": "NumeroSubTotal", "maxOccurs": 1, "children": [] },
+              { "name": "DescripcionSubtotal", "maxOccurs": 1, "children": [] },
+              { "name": "Orden", "maxOccurs": 1, "children": [] },
+              { "name": "SubTotalExento", "maxOccurs": 1, "children": [] },
+              { "name": "MontoSubTotal", "maxOccurs": 1, "children": [] },
+              { "name": "Lineas", "maxOccurs": 1, "children": [] }
+            ]
+          }
+        ]
+      },
+      {
+        "name": "Paginacion",
+        "maxOccurs": 1,
+        "children": [
+          {
+            "name": "Pagina",
+            "maxOccurs": 1000,
+            "children": [
+              { "name": "PaginaNo", "maxOccurs": 1, "children": [] },
+              { "name": "NoLineaDesde", "maxOccurs": 1, "children": [] },
+              { "name": "NoLineaHasta", "maxOccurs": 1, "children": [] },
+              { "name": "SubtotalExentoPagina", "maxOccurs": 1, "children": [] },
+              { "name": "MontoSubtotalPagina", "maxOccurs": 1, "children": [] }
+            ]
+          }
+        ]
+      },
+      {
+        "name": "InformacionReferencia",
+        "maxOccurs": 1,
+        "children": [
+          { "name": "NCFModificado", "maxOccurs": 1, "children": [] },
+          { "name": "RNCOtroContribuyente", "maxOccurs": 1, "children": [] },
+          { "name": "FechaNCFModificado", "maxOccurs": 1, "children": [] },
+          { "name": "CodigoModificacion", "maxOccurs": 1, "children": [] }
+        ]
+      },
+      { "name": "FechaHoraFirma", "maxOccurs": 1, "children": [] }
+    ]
+  },
+  "RFCE": {
+    "name": "RFCE",
+    "maxOccurs": 1,
+    "children": [
+      {
+        "name": "Encabezado",
+        "maxOccurs": 1,
+        "children": [
+          { "name": "Version", "maxOccurs": 1, "children": [] },
+          {
+            "name": "IdDoc",
+            "maxOccurs": 1,
+            "children": [
+              { "name": "TipoeCF", "maxOccurs": 1, "children": [] },
+              { "name": "eNCF", "maxOccurs": 1, "children": [] },
+              { "name": "TipoIngresos", "maxOccurs": 1, "children": [] },
+              { "name": "TipoPago", "maxOccurs": 1, "children": [] },
+              {
+                "name": "TablaFormasPago",
+                "maxOccurs": 1,
+                "children": [
+                  {
+                    "name": "FormaDePago",
+                    "maxOccurs": 7,
+                    "children": [
+                      { "name": "FormaPago", "maxOccurs": 1, "children": [] },
+                      { "name": "MontoPago", "maxOccurs": 1, "children": [] }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "name": "Emisor",
+            "maxOccurs": 1,
+            "children": [
+              { "name": "RNCEmisor", "maxOccurs": 1, "children": [] },
+              { "name": "RazonSocialEmisor", "maxOccurs": 1, "children": [] },
+              { "name": "FechaEmision", "maxOccurs": 1, "children": [] }
+            ]
+          },
+          {
+            "name": "Comprador",
+            "maxOccurs": 1,
+            "children": [
+              { "name": "RNCComprador", "maxOccurs": 1, "children": [] },
+              { "name": "IdentificadorExtranjero", "maxOccurs": 1, "children": [] },
+              { "name": "RazonSocialComprador", "maxOccurs": 1, "children": [] }
+            ]
+          },
+          {
+            "name": "Totales",
+            "maxOccurs": 1,
+            "children": [
+              { "name": "MontoGravadoTotal", "maxOccurs": 1, "children": [] },
+              { "name": "MontoGravadoI1", "maxOccurs": 1, "children": [] },
+              { "name": "MontoGravadoI2", "maxOccurs": 1, "children": [] },
+              { "name": "MontoGravadoI3", "maxOccurs": 1, "children": [] },
+              { "name": "MontoExento", "maxOccurs": 1, "children": [] },
+              { "name": "TotalITBIS", "maxOccurs": 1, "children": [] },
+              { "name": "TotalITBIS1", "maxOccurs": 1, "children": [] },
+              { "name": "TotalITBIS2", "maxOccurs": 1, "children": [] },
+              { "name": "TotalITBIS3", "maxOccurs": 1, "children": [] },
+              { "name": "MontoImpuestoAdicional", "maxOccurs": 1, "children": [] },
+              {
+                "name": "ImpuestosAdicionales",
+                "maxOccurs": 1,
+                "children": [
+                  {
+                    "name": "ImpuestoAdicional",
+                    "maxOccurs": 20,
+                    "children": [
+                      { "name": "TipoImpuesto", "maxOccurs": 1, "children": [] },
+                      {
+                        "name": "MontoImpuestoSelectivoConsumoEspecifico",
+                        "maxOccurs": 1,
+                        "children": []
+                      },
+                      {
+                        "name": "MontoImpuestoSelectivoConsumoAdvalorem",
+                        "maxOccurs": 1,
+                        "children": []
+                      },
+                      { "name": "OtrosImpuestosAdicionales", "maxOccurs": 1, "children": [] }
+                    ]
+                  }
+                ]
+              },
+              { "name": "MontoTotal", "maxOccurs": 1, "children": [] },
+              { "name": "MontoNoFacturable", "maxOccurs": 1, "children": [] },
+              { "name": "MontoPeriodo", "maxOccurs": 1, "children": [] }
+            ]
+          },
+          { "name": "CodigoSeguridadeCF", "maxOccurs": 1, "children": [] }
+        ]
+      }
+    ]
+  },
+  "ACECF": {
+    "name": "ACECF",
+    "maxOccurs": 1,
+    "children": [
+      {
+        "name": "DetalleAprobacionComercial",
+        "maxOccurs": 1,
+        "children": [
+          { "name": "Version", "maxOccurs": 1, "children": [] },
+          { "name": "RNCEmisor", "maxOccurs": 1, "children": [] },
+          { "name": "eNCF", "maxOccurs": 1, "children": [] },
+          { "name": "FechaEmision", "maxOccurs": 1, "children": [] },
+          { "name": "MontoTotal", "maxOccurs": 1, "children": [] },
+          { "name": "RNCComprador", "maxOccurs": 1, "children": [] },
+          { "name": "Estado", "maxOccurs": 1, "children": [] },
+          { "name": "DetalleMotivoRechazo", "maxOccurs": 1, "children": [] },
+          { "name": "FechaHoraAprobacionComercial", "maxOccurs": 1, "children": [] }
+        ]
+      }
+    ]
+  }
+}

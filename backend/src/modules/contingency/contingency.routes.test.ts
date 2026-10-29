@@ -24,8 +24,7 @@ import { sessionCookie, sessionTokenFrom } from '../../../test/session';
 import { runWithTenant } from '../../tenancy/tenantContext';
 import { AuditEvent } from '../audit/auditEvent.model';
 import { createCertificateCustody } from '../certificates/certificateCustody';
-import { createDgiiClient } from '../dgii/dgiiClient';
-import { createDgiiSessions } from '../dgii/sessions';
+import { createDgiiClients } from '../dgii/clients';
 import { createTransmission } from '../transmission/transmission.service';
 import { ContingencyPeriod } from './contingency.model';
 import { contingencyDeadline, createContingencies } from './contingency.service';
@@ -49,16 +48,8 @@ beforeEach(async () => {
   ({ app, clock, dgii } = context);
   ({ organizationId, admin, customerId } = await billingOrganization(context, '131000001'));
   const custody = createCertificateCustody({ dataKeys: context.dataKeys, logger, now: clock.now });
-  const sessions = createDgiiSessions({
-    environment: 'testecf',
-    custody,
-    now: clock.now,
-    fetch: dgii.fetch,
-  });
-  const client = createDgiiClient({ environment: 'testecf', sessions, fetch: dgii.fetch });
   const transmission = createTransmission({
-    environment: 'testecf',
-    client,
+    clients: createDgiiClients({ custody, now: clock.now, fetch: dgii.fetch }),
     logger,
     now: clock.now,
   });

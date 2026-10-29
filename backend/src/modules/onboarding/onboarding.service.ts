@@ -16,7 +16,6 @@ import { Organization } from '../organizations/organization.model';
 import type { Sequences } from '../sequences/sequences.service';
 
 export interface OnboardingDependencies {
-  environment: DgiiEnvironment;
   sequences: Pick<Sequences, 'list'>;
   directory: Pick<Directory, 'lookup'>;
   logger: Logger;
@@ -28,15 +27,16 @@ export interface OnboardingDependencies {
  * own records. An Organization whose steps are all done is marked `complete`, and stays so: a
  * certificate expiring later is a matter for its own warnings, not a return to onboarding.
  */
-export function createOnboarding({
-  environment,
-  sequences,
-  directory,
-  logger,
-  now,
-}: OnboardingDependencies) {
-  /** Whether DGII's directory lists the issuer `rnc`: the cache, then (if `live`) DGII itself. */
-  async function isInDirectory(rnc: string, live: boolean): Promise<boolean> {
+export function createOnboarding({ sequences, directory, logger, now }: OnboardingDependencies) {
+  /**
+   * Whether DGII's directory in `environment` lists the issuer `rnc`: the cache, then (if `live`)
+   * DGII itself.
+   */
+  async function isInDirectory(
+    rnc: string,
+    environment: DgiiEnvironment,
+    live: boolean,
+  ): Promise<boolean> {
     if (await DirectoryEntry.exists({ environment, rnc })) return true;
     if (!live) return false;
     try {
@@ -54,7 +54,7 @@ export function createOnboarding({
     const [certificate, ranges, directoryListed, accepted] = await Promise.all([
       Certificate.findOne({ status: 'active' }),
       sequences.list(),
-      isInDirectory(organization.rnc, live),
+      isInDirectory(organization.rnc, organization.ambiente, live),
       EcfDocument.exists({ status: { $in: ['accepted', 'conditionally_accepted'] } }),
     ]);
     const done: Record<(typeof ONBOARDING_STEPS)[number], boolean> = {

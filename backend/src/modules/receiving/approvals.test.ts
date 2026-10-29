@@ -17,8 +17,7 @@ import {
   type CertificateCustody,
 } from '../certificates/certificateCustody';
 import { SigningEvent } from '../certificates/signingEvent.model';
-import { createDgiiClient } from '../dgii/dgiiClient';
-import { createDgiiSessions } from '../dgii/sessions';
+import { createDgiiClients } from '../dgii/clients';
 import { createDirectory } from '../directory/directory.service';
 import { DirectoryEntry } from '../directory/directoryEntry.model';
 import { ApprovalDelivery } from './approvalDelivery.model';
@@ -54,13 +53,11 @@ beforeEach(async () => {
   peer = new FakePeer();
   const fetch = fetchByHost({ 'ecf.dgii.gov.do': dgii.fetch, [PEER_HOST]: peer.fetch });
   custody = createCertificateCustody({ dataKeys: new LocalDataKeys(), logger, now: clock.now });
-  const environment = 'testecf';
-  const sessions = createDgiiSessions({ environment, custody, now: clock.now, fetch });
-  const client = createDgiiClient({ environment, sessions, fetch });
+  const clients = createDgiiClients({ custody, now: clock.now, fetch });
   approvals = createApprovals({
     custody,
-    dgii: client,
-    directory: createDirectory({ environment, client, logger, now: clock.now }),
+    clients,
+    directory: createDirectory({ clients, logger, now: clock.now }),
     peers: createPeerClient({ fetch }),
     logger,
     now: clock.now,
@@ -71,7 +68,7 @@ beforeEach(async () => {
   userId = await createUser('compras@example.com', 'Carla');
   // The issuer, in BillingSoft's directory cache and in DGII's directory (asked once it is stale).
   await DirectoryEntry.create({
-    environment,
+    environment: 'testecf',
     rnc: OUTSIDE_ISSUER.rnc,
     name: 'Suplidora Externa, S.R.L.',
     receptionUrl: `https://${PEER_HOST}`,

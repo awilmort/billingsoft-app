@@ -1,6 +1,7 @@
 import mongoose, { type Types } from 'mongoose';
 import type { Logger } from '../../lib/logger';
 import { currentOrganizationId } from '../../tenancy/tenantContext';
+import { currentEnvironment } from '../organizations/environment';
 import { parseEcfInvoice } from '../ecf/ecfInvoice';
 import type { EcfSigning, UnsignedEcfInvoice } from '../ecf/ecfSigning';
 import { ecfFacts, requiresSummary, securityCode } from '../ecf/rfce';
@@ -45,10 +46,11 @@ export function createIssuing({ sequences, ecfSigning, logger, now }: IssuingDep
    */
   async function issue({ draft, actor, customerId }: IssueRequest) {
     const organizationId = currentOrganizationId('Issuing a document');
+    const environment = await currentEnvironment();
     let allocation: Allocation | undefined;
 
     const document = await mongoose.connection.transaction(async (session) => {
-      allocation = await sequences.allocate(draft.type, session);
+      allocation = await sequences.allocate(draft.type, session, environment);
       const invoice: UnsignedEcfInvoice = {
         ...draft,
         encf: allocation.encf,
@@ -63,6 +65,7 @@ export function createIssuing({ sequences, ecfSigning, logger, now }: IssuingDep
 
       const fields: Omit<EcfDocumentAttributes, 'organizationId' | 'createdAt' | 'updatedAt'> = {
         documentType: draft.type,
+        environment,
         encf: allocation.encf,
         sequenceId: allocation.sequence._id,
         issuedOn: draft.issuedOn,

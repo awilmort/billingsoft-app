@@ -1,6 +1,7 @@
 import type { DgiiEnvironment } from '@billingsoft/shared';
 import type { Logger } from '../../lib/logger';
 import type { DgiiClient, DirectoryListing } from '../dgii/dgiiClient';
+import { currentEnvironment } from '../organizations/environment';
 import { DirectoryEntry, type DirectoryEntryAttributes } from './directoryEntry.model';
 
 /**
@@ -16,14 +17,17 @@ export const DIRECTORY_MAX_AGE_MS = 2 * DIRECTORY_REFRESH_INTERVAL_MS;
 const RNC = /^(\d{9}|\d{11})$/;
 
 export interface DirectoryDependencies {
-  environment: DgiiEnvironment;
-  client: Pick<DgiiClient, 'directory' | 'directoryEntry'>;
+  clients: (environment: DgiiEnvironment) => Pick<DgiiClient, 'directory' | 'directoryEntry'>;
   logger: Logger;
   now: () => Date;
 }
 
-export function createDirectory({ environment, client, logger, now }: DirectoryDependencies) {
-  const entryOf = (listing: DirectoryListing, refreshedAt: Date): DirectoryEntryAttributes => ({
+export function createDirectory({ clients, logger, now }: DirectoryDependencies) {
+  const entryOf = (
+    environment: DgiiEnvironment,
+    listing: DirectoryListing,
+    refreshedAt: Date,
+  ): DirectoryEntryAttributes => ({
     environment,
     ...listing,
     refreshedAt,
@@ -34,9 +38,9 @@ export function createDirectory({ environment, client, logger, now }: DirectoryD
    * returns how many entries it holds. An empty listing leaves the cache as it is: DGII never lists
    * no issuers at all, so it means something went wrong.
    */
-  async function refresh(): Promise<number> {
+  async function refresh(environment: DgiiEnvironment): Promise<number> {
     const refreshedAt = now();
-    const listings = await client.directory();
+    const listings = await clients(environment).directory();
     const valid = listings.filter((listing) => RNC.test(listing.rnc));
     if (valid.length < listings.length) {
       logger.warn(
@@ -53,7 +57,7 @@ export function createDirectory({ environment, client, logger, now }: DirectoryD
       valid.map((listing) => ({
         replaceOne: {
           filter: { environment, rnc: listing.rnc },
-          replacement: entryOf(listing, refreshedAt),
+          replacement: entryOf(environment, listing, refreshedAt),
           upsert: true,
         },
       })),
@@ -70,17 +74,18 @@ export function createDirectory({ environment, client, logger, now }: DirectoryD
    * cached.
    */
   async function lookup(rnc: string): Promise<DirectoryEntryAttributes | undefined> {
+    const environment = await currentEnvironment();
     const cached = await DirectoryEntry.findOne({ environment, rnc }).lean();
     if (cached && now().getTime() - cached.refreshedAt.getTime() < DIRECTORY_MAX_AGE_MS) {
       return cached;
     }
 
-    const listing = await client.directoryEntry(rnc);
+    const listing = await clients(environment).directoryEntry(rnc);
     if (!listing) {
       if (cached) await DirectoryEntry.deleteOne({ environment, rnc });
       return undefined;
     }
-    const entry = entryOf(listing, now());
+    const entry = entryOf(environment, listing, now());
     await DirectoryEntry.replaceOne({ environment, rnc }, entry, { upsert: true });
     return entry;
   }

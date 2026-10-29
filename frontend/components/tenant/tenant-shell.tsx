@@ -1,6 +1,7 @@
 'use client';
 
 import {
+  BadgeCheck,
   FileKey,
   FileText,
   House,
@@ -30,6 +31,7 @@ import { api } from '@/lib/api';
 import { currentPath, withNext } from '@/lib/safe-next';
 import {
   CERTIFICATE_PATH,
+  CERTIFICATION_PATH,
   CONTINGENCY_PATH,
   CUSTOMERS_PATH,
   DOCUMENTS_PATH,
@@ -103,6 +105,12 @@ export function TenantShell({ children }: { children: ReactNode }) {
       label: t('tenant.nav.certificate'),
       icon: FileKey,
       visible: organization.permissions.includes('billing.certificates.manage'),
+    },
+    {
+      href: CERTIFICATION_PATH,
+      label: t('tenant.nav.certification'),
+      icon: BadgeCheck,
+      visible: organization.permissions.includes('billing.certification.manage'),
     },
     {
       href: CONTINGENCY_PATH,

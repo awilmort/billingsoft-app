@@ -34,9 +34,8 @@ import {
   SigningRefusedError,
 } from '../src/modules/certificates/certificateCustody';
 import { createAwsKmsDataKeys } from '../src/modules/certificates/dataKeys';
-import { createDgiiClient } from '../src/modules/dgii/dgiiClient';
+import { createDgiiClients } from '../src/modules/dgii/clients';
 import { DgiiRequestError } from '../src/modules/dgii/http';
-import { createDgiiSessions } from '../src/modules/dgii/sessions';
 import { createDirectory } from '../src/modules/directory/directory.service';
 import { EcfDocument } from '../src/modules/documents/ecfDocument.model';
 import { createIssuing, type DocumentDraft } from '../src/modules/documents/issuing.service';
@@ -94,8 +93,8 @@ const custody = createCertificateCustody({
   logger,
   now,
 });
-const sessions = createDgiiSessions({ environment, custody, now });
-const client = createDgiiClient({ environment, sessions });
+const clients = createDgiiClients({ custody, now });
+const client = clients(environment);
 const sequences = createSequences({ logger, now });
 const issuing = createIssuing({
   sequences,
@@ -103,8 +102,8 @@ const issuing = createIssuing({
   logger,
   now,
 });
-const transmission = createTransmission({ environment, client, logger, now });
-const annulments = createAnnulments({ environment, client, custody, logger, now });
+const transmission = createTransmission({ clients, logger, now });
+const annulments = createAnnulments({ clients, custody, logger, now });
 const type = parsedType.data;
 const rules = ECF_TYPE_RULES[type];
 const show = (value: unknown) => console.log(JSON.stringify(value, null, 2));
@@ -115,7 +114,7 @@ const show = (value: unknown) => console.log(JSON.stringify(value, null, 2));
  * already received from earlier runs.
  */
 async function ensureTestecfRange() {
-  if (await Sequence.exists({ documentType: type })) return;
+  if (await Sequence.exists({ environment, documentType: type })) return;
   const rangeEnd = type === '32' ? TESTECF_RANGE_END.consumer : TESTECF_RANGE_END.other;
   const expiresOn = rules.sequenceExpires ? TESTECF_EXPIRY : undefined;
   const rangeStart = (Math.floor(Date.now() / 1000) % (rangeEnd / 2)) + 1;
@@ -208,9 +207,11 @@ try {
           }),
         );
       case 'directory': {
-        const directory = createDirectory({ environment, client, logger, now });
+        const directory = createDirectory({ clients, logger, now });
         if (values.for) return show(await directory.lookup(values.for));
-        return console.log(`Directory cache refreshed: ${await directory.refresh()} entries.`);
+        return console.log(
+          `Directory cache refreshed: ${await directory.refresh(environment)} entries.`,
+        );
       }
       default:
         throw new Error(USAGE);

@@ -24,6 +24,14 @@ export interface SignEcfRequest {
   actor: string;
 }
 
+export interface SignGeneratedRequest {
+  /** Must be the current tenant context's Organization, as custody requires. */
+  organizationId: Types.ObjectId;
+  /** An unsigned e-CF, as `generateEcfXml` returns it. */
+  ecf: GeneratedEcf;
+  actor: string;
+}
+
 export interface SignRfceRequest {
   /** Must be the current tenant context's Organization, as custody requires. */
   organizationId: Types.ObjectId;
@@ -50,6 +58,25 @@ export function createEcfSigning({ custody, now }: EcfSigningDependencies) {
   }
 
   /**
+   * Signs an e-CF that was generated elsewhere (`ecf.xml`, unsigned, with its `FechaHoraFirma`), as
+   * the Organization, recording the signing under its e-NCF. Throws `EcfInvoiceError` for a
+   * document that names another taxpayer as its issuer (custody is not asked to sign it), and
+   * custody's `SigningRefusedError` when the Organization has no valid certificate.
+   */
+  async function signGenerated({
+    organizationId,
+    ecf,
+    actor,
+  }: SignGeneratedRequest): Promise<GeneratedEcf> {
+    const { encf, issuerRnc } = ecfFacts(ecf.xml);
+    await assertIssuer(organizationId, issuerRnc);
+    const xml = await signXml(ecf.xml, (digest) =>
+      custody.sign({ organizationId, digest, documentRef: encf, actor }),
+    );
+    return { fileName: ecf.fileName, xml };
+  }
+
+  /**
    * Generates and signs `invoice` as the Organization: `FechaHoraFirma` is now, and the signing is
    * recorded under the invoice's e-NCF. Throws `EcfInvoiceError` for an invoice that cannot be
    * generated or that names another taxpayer as its issuer (custody is not asked to sign either),
@@ -57,12 +84,7 @@ export function createEcfSigning({ custody, now }: EcfSigningDependencies) {
    */
   async function sign({ organizationId, invoice, actor }: SignEcfRequest): Promise<GeneratedEcf> {
     const generated = generateEcfXml({ ...invoice, signedAt: now() });
-    await assertIssuer(organizationId, invoice.issuer.rnc);
-
-    const xml = await signXml(generated.xml, (digest) =>
-      custody.sign({ organizationId, digest, documentRef: invoice.encf, actor }),
-    );
-    return { fileName: generated.fileName, xml };
+    return signGenerated({ organizationId, ecf: generated, actor });
   }
 
   /**
@@ -83,7 +105,7 @@ export function createEcfSigning({ custody, now }: EcfSigningDependencies) {
     return { fileName: rfce.fileName, xml };
   }
 
-  return { sign, signRfce };
+  return { sign, signGenerated, signRfce };
 }
 
 export type EcfSigning = ReturnType<typeof createEcfSigning>;

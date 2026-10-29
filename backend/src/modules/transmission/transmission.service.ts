@@ -60,21 +60,17 @@ export interface SubmitRequest {
 }
 
 export interface TransmissionDependencies {
-  environment: DgiiEnvironment;
-  client: Pick<DgiiClient, 'submitEcf' | 'submitRfce' | 'result'>;
+  /** DGII's services of an environment: a document goes to the one it was issued for. */
+  clients: (
+    environment: DgiiEnvironment,
+  ) => Pick<DgiiClient, 'submitEcf' | 'submitRfce' | 'result'>;
   logger: Logger;
   now: () => Date;
   /** Tells the Organization's webhook about each verdict. */
   events?: WebhookEmitter;
 }
 
-export function createTransmission({
-  environment,
-  client,
-  logger,
-  now,
-  events,
-}: TransmissionDependencies) {
+export function createTransmission({ clients, logger, now, events }: TransmissionDependencies) {
   /** One entry of a submission's history. */
   const answer = (
     dgiiStatus: DgiiStatus | 'received',
@@ -137,6 +133,8 @@ export function createTransmission({
     );
     if (!document) throw new DocumentNotSubmittableError(documentId);
 
+    const { environment } = document;
+    const client = clients(environment);
     const base = {
       documentId,
       environment,
@@ -198,10 +196,9 @@ export function createTransmission({
     return recorded;
   }
 
-  /** The polling job's filter: in-process submissions to this environment whose poll is due. */
+  /** The polling job's filter: in-process submissions, to any environment, whose poll is due. */
   const due = () => ({
     status: 'in_process' as const,
-    environment,
     nextPollAt: { $lte: now() },
   });
 
@@ -275,7 +272,7 @@ export function createTransmission({
   async function poll(submission: SubmissionDocument): Promise<void> {
     let result;
     try {
-      result = await client.result(submission.trackId!);
+      result = await clients(submission.environment).result(submission.trackId!);
     } catch (err) {
       await reschedule(submission);
       throw err;

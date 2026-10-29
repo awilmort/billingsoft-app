@@ -20,6 +20,8 @@ export const PERMISSIONS = [
   'billing.sequences.manage',
   /** Sensitive: uploading or rotating the Organization's signing certificate. */
   'billing.certificates.manage',
+  /** Running the Organization's DGII certification as an e-CF issuer: signing DGII's files, sending its test sets. */
+  'billing.certification.manage',
   'billing.reports.view',
   /** Declaring, ending and regularizing a notified contingency (paper documents). */
   'billing.contingency.manage',

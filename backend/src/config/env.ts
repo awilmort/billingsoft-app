@@ -29,7 +29,11 @@ const envSchema = z
      * secret instead (middleware/edge.ts).
      */
     TRUST_PROXY: z.coerce.number().int().min(0).default(0),
-    /** Which DGII environment every DGII call targets (BILLINGSOFT_ARCHITECTURE.md §3.5). */
+    /**
+     * The DGII environment the shared directory cache is refreshed for, and the API reports as its
+     * default (BILLINGSOFT_ARCHITECTURE.md §3.5). Each Organization's own documents go to its
+     * `ambiente`, which platform operators set.
+     */
     DGII_ENVIRONMENT: dgiiEnvironmentSchema,
     /**
      * BillingSoft's own RNC: the Organization whose DGII session refreshes the shared DGII

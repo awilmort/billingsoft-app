@@ -1,4 +1,4 @@
-import { DOCUMENT_STATUSES, ECF_TYPES } from '@billingsoft/shared';
+import { DGII_ENVIRONMENTS, DOCUMENT_STATUSES, ECF_TYPES } from '@billingsoft/shared';
 import { model, Schema, type InferSchemaType } from 'mongoose';
 import { tenantScopedPlugin, type TenantOwned } from '../../tenancy/tenantScopedPlugin';
 import { retainedPlugin } from './retention';
@@ -15,6 +15,12 @@ import { retainedPlugin } from './retention';
 const documentSchema = new Schema(
   {
     documentType: { type: String, enum: ECF_TYPES, required: true },
+    /**
+     * The DGII environment it was issued for (the Organization's, then): where it is sent and
+     * checked, and what its printed QR points to. Fixed with the document, whatever the Organization
+     * is later moved to.
+     */
+    environment: { type: String, enum: DGII_ENVIRONMENTS, required: true, default: 'testecf' },
     encf: { type: String, required: true, match: /^E\d{12}$/ },
     /** The authorized range the e-NCF was allocated from. */
     sequenceId: { type: Schema.Types.ObjectId, ref: 'Sequence', required: true },

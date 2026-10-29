@@ -8,8 +8,7 @@ import { FakeDgii } from '../../../test/fakeDgii';
 import { createIssuer } from '../../../test/fixtures';
 import { runWithTenant } from '../../tenancy/tenantContext';
 import { createCertificateCustody } from '../certificates/certificateCustody';
-import { createDgiiClient } from '../dgii/dgiiClient';
-import { createDgiiSessions } from '../dgii/sessions';
+import { createDgiiClients } from '../dgii/clients';
 import { createDirectory, DIRECTORY_MAX_AGE_MS, type Directory } from './directory.service';
 import { DirectoryEntry } from './directoryEntry.model';
 
@@ -38,18 +37,15 @@ beforeEach(async () => {
     logger,
     now: clock.now,
   });
-  const sessions = createDgiiSessions({
-    environment: 'testecf',
-    custody,
+  directory = createDirectory({
+    clients: createDgiiClients({ custody, now: clock.now, fetch: dgii.fetch }),
+    logger,
     now: clock.now,
-    fetch: dgii.fetch,
   });
-  const client = createDgiiClient({ environment: 'testecf', sessions, fetch: dgii.fetch });
-  directory = createDirectory({ environment: 'testecf', client, logger, now: clock.now });
   organizationId = (await createIssuer(custody, dgii, '131000001')).organizationId;
 });
 
-const refresh = () => runWithTenant(organizationId, directory.refresh);
+const refresh = () => runWithTenant(organizationId, () => directory.refresh('testecf'));
 const lookup = (rnc: string) => runWithTenant(organizationId, () => directory.lookup(rnc));
 const cached = () => DirectoryEntry.find().sort({ rnc: 1 }).lean();
 

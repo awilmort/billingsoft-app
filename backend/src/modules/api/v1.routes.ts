@@ -9,7 +9,6 @@ import {
   type ApiDocumentRequest,
   type ApiDocumentResponse,
   type AnnulSequencesResponse,
-  type DgiiEnvironment,
   type DocumentRoute,
 } from '@billingsoft/shared';
 import { Router } from 'express';
@@ -47,7 +46,6 @@ export interface V1Dependencies {
   annulments: Pick<Annulments, 'annul'>;
   directory: Pick<Directory, 'lookup'>;
   sequences: Pick<Sequences, 'list'>;
-  environment: DgiiEnvironment;
   now: () => Date;
 }
 
@@ -63,7 +61,6 @@ export function v1Router({
   annulments,
   directory,
   sequences,
-  environment,
   now,
 }: V1Dependencies): Router {
   const router = Router();
@@ -120,7 +117,7 @@ export function v1Router({
   });
 
   router.get('/documents/:id/pdf', async (req, res) => {
-    await sendDocumentPdf(res, await findDocument(String(req.params.id)), environment);
+    await sendDocumentPdf(res, await findDocument(String(req.params.id)));
   });
 
   router.post('/documents/:id/refresh-status', async (req, res) => {
@@ -167,7 +164,7 @@ export function v1Router({
     ]);
     const body: ApiConfigTestResponse = {
       organization: { rnc: organization!.rnc, razonSocial: organization!.razonSocial },
-      environment,
+      environment: organization!.ambiente,
       certificate: certificate ? certificateState(certificate, now()) : 'none',
       usableTypes: [
         ...new Set(ranges.filter((range) => range.usable).map((r) => r.sequence.documentType)),

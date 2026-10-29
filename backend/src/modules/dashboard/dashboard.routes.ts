@@ -1,7 +1,6 @@
 import {
   ATTENTION_LIST_SIZE,
   type Dashboard,
-  type DgiiEnvironment,
   type DocumentStatus,
   type Permission,
 } from '@billingsoft/shared';
@@ -11,6 +10,7 @@ import { Certificate } from '../certificates/certificate.model';
 import { certificateState } from '../certificates/certificateState';
 import { EcfDocument } from '../documents/ecfDocument.model';
 import { toSummary, WITHOUT_XML } from '../documents/documents.routes';
+import { currentEnvironment } from '../organizations/environment';
 import { ReceivedDocument } from '../receiving/receivedDocument.model';
 import { resolvePermissions } from '../roles/permissions';
 import { healthByType, type Sequences } from '../sequences/sequences.service';
@@ -28,7 +28,6 @@ const NEEDS_ATTENTION: DocumentStatus[] = [...AWAITING_DGII, 'rejected'];
 export function dashboardRouter(
   sequences: Pick<Sequences, 'list'>,
   contingencies: Pick<Contingencies, 'listOpenOfTenant'>,
-  environment: DgiiEnvironment,
   now: () => Date,
 ): Router {
   const router = Router();
@@ -36,7 +35,7 @@ export function dashboardRouter(
   router.get('/', async (req, res) => {
     const granted = await resolvePermissions(req.membership!);
     const may = (permission: Permission) => granted.includes(permission);
-    const body: Dashboard = { dgii: { environment } };
+    const body: Dashboard = { dgii: { environment: await currentEnvironment() } };
 
     if (may('billing.invoices.view')) {
       const [recent, attention, awaitingDgii, rejected] = await Promise.all([

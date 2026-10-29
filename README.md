@@ -138,6 +138,23 @@ only; it uses dev dependencies). `--out` keeps the signed files:
 npm run ecf:check-signing -- --rnc 131234567 --out ./signed
 ```
 
+The e-CF issuer certification wizard (dashboard → Certificación, permission
+`billing.certification.manage`) walks an Organization through DGII's process for authorizing it to
+issue e-CF (implementation plan 10.4): it signs the files DGII's portal generates (the application,
+the sworn declaration) with the Organization's certificate, builds, signs and sends DGII's two test
+data sets (Excel files) to `certecf` one step at a time, tracks the simulation from the
+Organization's own documents, and tells it what only it can do in DGII's portal. Starting it moves
+the Organization to `certecf` (`Organization.ambiente`): its documents go to the DGII environment
+they were issued for.
+
+DGII's XSDs are not read at run time: the structure the data sets are converted with is kept in
+`backend/src/modules/certification/dgiiSchemaTrees.json` (a test fails when it falls behind the
+schemas in `backend/test/fixtures/dgii-xsd`). After DGII publishes new schemas:
+
+```sh
+npm run schemas:generate --workspace backend
+```
+
 ### DGII
 
 The API talks to the DGII environment in `DGII_ENVIRONMENT`, each Organization with its own DGII

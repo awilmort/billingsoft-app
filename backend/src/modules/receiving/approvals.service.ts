@@ -8,6 +8,7 @@ import {
   runWithTenant,
 } from '../../tenancy/tenantContext';
 import type { CertificateCustody } from '../certificates/certificateCustody';
+import type { DgiiEnvironment } from '@billingsoft/shared';
 import type { DgiiClient } from '../dgii/dgiiClient';
 import { DgiiRequestError } from '../dgii/http';
 import { signXml, type DigestSigner } from '../dgii/xmlSignature';
@@ -73,7 +74,8 @@ const isFinalRefusal = (status: number) =>
 
 export interface ApprovalsDependencies {
   custody: CertificateCustody;
-  dgii: Pick<DgiiClient, 'submitApproval'>;
+  /** DGII's services of an environment: approvals go to the one the Organization is in. */
+  clients: (environment: DgiiEnvironment) => Pick<DgiiClient, 'submitApproval'>;
   directory: Pick<Directory, 'lookup'>;
   peers: PeerClient;
   logger: Logger;
@@ -89,7 +91,7 @@ export interface DecideRequest {
 
 export function createApprovals({
   custody,
-  dgii,
+  clients,
   directory,
   peers,
   logger,
@@ -118,11 +120,14 @@ export function createApprovals({
     received: ReceivedDocumentDocument,
   ): Promise<AttemptOutcome> {
     const { xml } = received.approval!;
-    const organization = await Organization.findById(currentOrganizationId('Delivery'), { rnc: 1 });
+    const organization = await Organization.findById(currentOrganizationId('Delivery'), {
+      rnc: 1,
+      ambiente: 1,
+    });
     const fileName = acecfFileName(organization!.rnc, received.encf);
     try {
       if (delivery.target === 'dgii') {
-        const answer = await dgii.submitApproval(fileName, xml);
+        const answer = await clients(organization!.ambiente).submitApproval(fileName, xml);
         if (answer.accepted) return { kind: 'delivered', messages: answer.messages };
         const tryAgain = answer.messages.some((message) => DGII_TRY_AGAIN.test(message));
         return { kind: tryAgain ? 'retry' : 'refused', messages: answer.messages };

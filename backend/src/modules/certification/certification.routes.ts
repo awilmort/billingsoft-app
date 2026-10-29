@@ -1,0 +1,115 @@
+import {
+  certificationSetSchema,
+  certificationStageSchema,
+  confirmationKeySchema,
+  confirmRequestSchema,
+  importSetRequestSchema,
+  signFileRequestSchema,
+  type CertificationState,
+  type ConfirmRequest,
+  type ImportSetRequest,
+  type SetProgress,
+  type SignedFileResponse,
+  type SignFileRequest,
+} from '@billingsoft/shared';
+import express, { Router, type Request } from 'express';
+import { z } from 'zod';
+import { AppError } from '../../lib/errors';
+import { validateBody } from '../../middleware/validate';
+import { sendFiscalFile } from '../../lib/fiscalFiles';
+import type { Certification } from './certification.service';
+
+/** The upload of a data set: the only request of the browser API that outgrows its small body limit. */
+const SET_UPLOAD_PATH = /^\/api\/certification\/sets\/[a-z]+$/;
+const SET_UPLOAD_LIMIT = '3mb';
+
+/** Whether `req` uploads a data set: app.ts leaves its body to this router, behind the permission check. */
+export const isSetUpload = (req: Request) =>
+  req.method === 'POST' && SET_UPLOAD_PATH.test(req.path);
+
+const kindSchema = z.enum(['ecf', 'rfce', 'consumer', 'acecf']);
+
+/** A route parameter parsed with `schema`, or 404: a path that names nothing is not found. */
+function param<T>(schema: z.ZodType<T>, value: unknown): T {
+  const parsed = schema.safeParse(value);
+  if (!parsed.success) throw new AppError(404, 'NOT_FOUND', 'No encontrado.');
+  return parsed.data;
+}
+
+const actorOf = (req: Request) => `user:${String(req.user!.userId)}`;
+
+/**
+ * `/api/certification`: the e-CF issuer certification wizard. Mounted behind `tenantFromSession`
+ * and `billing.certification.manage`.
+ */
+export function certificationRouter(certification: Certification): Router {
+  const router = Router();
+
+  router.get('/', async (_req, res) => {
+    const body: CertificationState = await certification.state();
+    res.set('Cache-Control', 'no-store').json(body);
+  });
+
+  router.post('/start', async (_req, res) => {
+    await certification.start();
+    const body: CertificationState = await certification.state();
+    res.json(body);
+  });
+
+  router.put('/confirmations/:key', validateBody(confirmRequestSchema), async (req, res) => {
+    const key = param(confirmationKeySchema, req.params.key);
+    await certification.confirm(key, (req.body as ConfirmRequest).done, req.user!.userId);
+    const body: CertificationState = await certification.state();
+    res.json(body);
+  });
+
+  router.put('/stages/:stage', validateBody(confirmRequestSchema), async (req, res) => {
+    const stage = param(certificationStageSchema, req.params.stage);
+    await certification.markStage(stage, (req.body as ConfirmRequest).done, req.user!.userId);
+    const body: CertificationState = await certification.state();
+    res.json(body);
+  });
+
+  router.post('/sign/:kind', validateBody(signFileRequestSchema), async (req, res) => {
+    const kind = param(z.enum(['application', 'declaration']), req.params.kind);
+    const body: SignedFileResponse = await certification.signFile(
+      kind,
+      (req.body as SignFileRequest).xml,
+      actorOf(req),
+    );
+    res.json(body);
+  });
+
+  router.post(
+    '/sets/:set',
+    express.json({ limit: SET_UPLOAD_LIMIT }),
+    validateBody(importSetRequestSchema),
+    async (req, res) => {
+      const set = param(certificationSetSchema, req.params.set);
+      const body: SetProgress = await certification.importSet(
+        set,
+        (req.body as ImportSetRequest).xlsx,
+        actorOf(req),
+      );
+      res.status(201).json(body);
+    },
+  );
+
+  router.post('/sets/:set/advance', async (req, res) => {
+    const body: SetProgress = await certification.advance(
+      param(certificationSetSchema, req.params.set),
+    );
+    res.json(body);
+  });
+
+  router.get('/sets/:set/documents/:kind/:key/xml', async (req, res) => {
+    const file = await certification.documentFile(
+      param(certificationSetSchema, req.params.set),
+      param(z.string().regex(/^E\d{12}$/), req.params.key),
+      param(kindSchema, req.params.kind),
+    );
+    sendFiscalFile(res, 'application/xml', `attachment; filename="${file.fileName}"`, file.xml);
+  });
+
+  return router;
+}

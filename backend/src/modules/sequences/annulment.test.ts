@@ -13,9 +13,8 @@ import { verifiesXmlSignature } from '../../../test/xmlSignature';
 import { runWithTenant } from '../../tenancy/tenantContext';
 import { createCertificateCustody } from '../certificates/certificateCustody';
 import { SigningEvent } from '../certificates/signingEvent.model';
-import { createDgiiClient } from '../dgii/dgiiClient';
+import { createDgiiClients } from '../dgii/clients';
 import { DgiiRequestError } from '../dgii/http';
-import { createDgiiSessions } from '../dgii/sessions';
 import { EcfDocument } from '../documents/ecfDocument.model';
 import type { Issuing } from '../documents/issuing.service';
 import {
@@ -23,6 +22,7 @@ import {
   DocumentNotSubmittableError,
 } from '../transmission/transmission.service';
 import { allocateSequenceNumber } from './sequence.allocator';
+import { Organization } from '../organizations/organization.model';
 import { Sequence } from './sequence.model';
 import { SequenceAnnulment } from './sequenceAnnulment.model';
 import {
@@ -58,24 +58,16 @@ beforeEach(async () => {
     logger,
     now: clock.now,
   });
-  const sessions = createDgiiSessions({
-    environment: 'testecf',
-    custody,
-    now: clock.now,
-    fetch: dgii.fetch,
-  });
-  const client = createDgiiClient({ environment: 'testecf', sessions, fetch: dgii.fetch });
+  const clients = createDgiiClients({ custody, now: clock.now, fetch: dgii.fetch });
   annulments = createAnnulments({
-    environment: 'testecf',
-    client,
+    clients,
     custody,
     logger,
     now: clock.now,
   });
   ({ issuing, sequences } = issuingServices(custody, logger, clock.now));
   const transmission = createTransmission({
-    environment: 'testecf',
-    client,
+    clients,
     logger,
     now: clock.now,
   });
@@ -123,6 +115,19 @@ const allocateNext = () =>
       allocateSequenceNumber(sequenceId, session, clock.now()),
     ),
   );
+
+describe('annul, in the DGII environment the Organization is in', () => {
+  it('does not find a range authorized in another environment', async () => {
+    await Organization.updateOne({ _id: organizationId }, { ambiente: 'certecf' });
+
+    const problems = await refusal(annul([10, 19]));
+
+    expect(problems).toEqual([
+      'E310000000010–E310000000019 is not within one range authorized to this Organization',
+    ]);
+    expect(dgii.callsTo('anulacionrangos')).toEqual([]);
+  });
+});
 
 describe('annul', () => {
   it('cancels numbers never used, with a signed ANECF, and allocation skips them', async () => {

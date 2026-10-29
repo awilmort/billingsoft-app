@@ -13,6 +13,7 @@ describe('the permission catalog', () => {
       'billing.received.decide',
       'billing.sequences.manage',
       'billing.certificates.manage',
+      'billing.certification.manage',
       'billing.reports.view',
       'billing.contingency.manage',
       'billing.api.manage',

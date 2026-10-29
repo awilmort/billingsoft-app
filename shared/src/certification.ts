@@ -1,0 +1,197 @@
+import { z } from 'zod';
+import { dgiiEnvironmentSchema } from './dgii';
+
+/**
+ * Contracts of the e-CF issuer certification wizard: DGII's process for authorizing an Organization
+ * to issue e-CF ("Proceso de Certificación para ser Emisor Electrónico", DGII, July 2025), which has
+ * fifteen steps in DGII's certification portal. The wizard groups them into stages, does what
+ * BillingSoft can do for the Organization (signing DGII's files, generating and sending its test
+ * documents) and tells it what only it can do in DGII's portal.
+ *
+ * Stages, with the portal steps (in the order DGII's flow has them):
+ * - `requirements`: before the portal: the certificate, and the Oficina Virtual's side.
+ * - `application`: 1, the Postulación.
+ * - `data_tests`: 2, the test e-CFs from DGII's data set.
+ * - `approval_tests`: 3, the commercial approvals from DGII's data set.
+ * - `simulation`: 4, documents issued from real operations.
+ * - `printed`: 5 and 6, their printed representations.
+ * - `communication`: 7 to 11, DGII calling the Organization's reception and approval URLs.
+ * - `production`: 12 to 15, production URLs, sworn declaration, final check.
+ */
+export const CERTIFICATION_STAGES = [
+  'requirements',
+  'application',
+  'data_tests',
+  'approval_tests',
+  'simulation',
+  'printed',
+  'communication',
+  'production',
+] as const;
+export const certificationStageSchema = z.enum(CERTIFICATION_STAGES);
+export type CertificationStage = z.infer<typeof certificationStageSchema>;
+
+/**
+ * What only the Organization can confirm, because it happens in DGII's portal or Oficina Virtual,
+ * and the stage each belongs to. A stage is done when its confirmations are.
+ */
+export const CERTIFICATION_CONFIRMATIONS = {
+  ofv_ready: 'requirements',
+  application_accepted: 'application',
+  consumer_invoices_uploaded: 'data_tests',
+  printed_uploaded: 'printed',
+  printed_approved: 'printed',
+  test_urls_confirmed: 'communication',
+  reception_test_passed: 'communication',
+  approval_reception_passed: 'communication',
+  production_urls_confirmed: 'production',
+  declaration_submitted: 'production',
+  certification_finished: 'production',
+} as const satisfies Record<string, CertificationStage>;
+export const CONFIRMATION_KEYS = Object.keys(
+  CERTIFICATION_CONFIRMATIONS,
+) as (keyof typeof CERTIFICATION_CONFIRMATIONS)[];
+export type ConfirmationKey = keyof typeof CERTIFICATION_CONFIRMATIONS;
+export const confirmationKeySchema = z.enum(
+  CONFIRMATION_KEYS as [ConfirmationKey, ...ConfirmationKey[]],
+);
+
+/** The software as DGII's application form asks for it. */
+export const CERTIFICATION_SOFTWARE = { name: 'BillingSoft', version: 'v1' } as const;
+
+/** DGII's two test data sets, each an Excel file the Organization downloads from the portal. */
+export const CERTIFICATION_SETS = ['data', 'approvals'] as const;
+export const certificationSetSchema = z.enum(CERTIFICATION_SETS);
+export type CertificationSet = z.infer<typeof certificationSetSchema>;
+
+/**
+ * What each document of a set is: an e-CF; the summary (RFCE) of a consumer invoice under
+ * DOP 250,000; that invoice's full e-CF (`consumer`), which is not sent to DGII's reception but
+ * uploaded in its portal once the summary is accepted; or a commercial approval.
+ */
+export const SET_DOCUMENT_KINDS = ['ecf', 'rfce', 'consumer', 'acecf'] as const;
+
+/** Where a set document stands: not sent yet, with DGII, or DGII's verdict. */
+export const SET_DOCUMENT_STATUSES = [
+  'ready',
+  'in_process',
+  'accepted',
+  'conditionally_accepted',
+  'rejected',
+] as const;
+export const setDocumentStatusSchema = z.enum(SET_DOCUMENT_STATUSES);
+export type SetDocumentStatus = z.infer<typeof setDocumentStatusSchema>;
+
+/**
+ * Where sending a set stands: `ready` (nothing sent), `sending`, `blocked` (DGII rejected a
+ * document: its rules make the Organization download a new set), or `complete`.
+ */
+export const SET_PHASES = ['ready', 'sending', 'blocked', 'complete'] as const;
+
+export const setProgressSchema = z.object({
+  phase: z.enum(SET_PHASES),
+  documents: z.array(
+    z.object({
+      /** The e-NCF (an approval's, the e-CF it decides on). */
+      key: z.string(),
+      kind: z.enum(SET_DOCUMENT_KINDS),
+      /** The e-CF type, `32` for a summary too. */
+      type: z.string(),
+      status: setDocumentStatusSchema,
+      /** DGII's reasons, when it gave any. */
+      messages: z.array(z.string()),
+    }),
+  ),
+});
+export type SetProgress = z.infer<typeof setProgressSchema>;
+
+/**
+ * What stage 4 asks for, per kind of document, as DGII's portal counts it (the portal's own
+ * counters are authoritative if it changes them).
+ */
+export const SIMULATION_REQUIREMENTS = [
+  { id: '31', required: 4 },
+  { id: '32_large', required: 2 },
+  { id: '33', required: 1 },
+  { id: '34', required: 2 },
+  { id: '41', required: 2 },
+  { id: '43', required: 2 },
+  { id: '44', required: 2 },
+  { id: '45', required: 2 },
+  { id: '46', required: 2 },
+  { id: '47', required: 2 },
+  { id: '32_summary', required: 4 },
+] as const;
+export const simulationRequirementIdSchema = z.enum(
+  SIMULATION_REQUIREMENTS.map((requirement) => requirement.id) as [
+    (typeof SIMULATION_REQUIREMENTS)[number]['id'],
+    ...(typeof SIMULATION_REQUIREMENTS)[number]['id'][],
+  ],
+);
+export type SimulationRequirementId = z.infer<typeof simulationRequirementIdSchema>;
+
+export const certificationStateSchema = z.object({
+  /** Whether the Organization started the process: until then, only what starting does is offered. */
+  started: z.boolean(),
+  /** The DGII environment the Organization's documents go to: `certecf` once started. */
+  environment: dgiiEnvironmentSchema,
+  /** Whether it has a certificate that can sign now. */
+  certificateReady: z.boolean(),
+  stages: z.array(
+    z.object({
+      stage: certificationStageSchema,
+      status: z.enum(['done', 'current', 'upcoming']),
+      /** The Organization said it completed the stage (in DGII's portal, or before using the wizard). */
+      markedComplete: z.boolean(),
+      confirmations: z.array(z.object({ key: confirmationKeySchema, done: z.boolean() })),
+    }),
+  ),
+  /** Absent until the Organization imports DGII's data set. */
+  dataSet: setProgressSchema.optional(),
+  approvalSet: setProgressSchema.optional(),
+  simulation: z.array(
+    z.object({
+      id: simulationRequirementIdSchema,
+      required: z.number().int(),
+      accepted: z.number().int(),
+      /** The latest accepted document of the kind: its printed representation is what DGII asks for. */
+      documentId: z.string().optional(),
+    }),
+  ),
+  /** What the Organization enters in DGII's forms. */
+  forms: z.object({
+    softwareName: z.string(),
+    softwareVersion: z.string(),
+    receptionUrl: z.string(),
+    approvalUrl: z.string(),
+    /** BillingSoft's own RNC, which DGII's form asks for as the provider of the software. */
+    providerRnc: z.string().optional(),
+  }),
+});
+export type CertificationState = z.infer<typeof certificationStateSchema>;
+
+/** `PUT /api/certification/confirmations/:key` and `PUT /api/certification/stages/:stage`. */
+export const confirmRequestSchema = z.object({ done: z.boolean() });
+export type ConfirmRequest = z.infer<typeof confirmRequestSchema>;
+
+/** A file DGII's portal generated (the application, the sworn declaration), for BillingSoft to sign. */
+export const signFileRequestSchema = z.object({
+  xml: z
+    .string()
+    .min(1, 'Seleccione el archivo XML que generó el portal de la DGII.')
+    .max(100_000, 'El archivo es demasiado grande para ser el generado por la DGII.'),
+});
+export type SignFileRequest = z.infer<typeof signFileRequestSchema>;
+
+export const signedFileResponseSchema = z.object({ fileName: z.string(), xml: z.string() });
+export type SignedFileResponse = z.infer<typeof signedFileResponseSchema>;
+
+/** The Excel set DGII gives (its bytes as base64, as every upload of the API). */
+const MAX_SET_BASE64_LENGTH = 2_000_000;
+export const importSetRequestSchema = z.object({
+  xlsx: z
+    .base64('El archivo no es válido.')
+    .min(1, 'Seleccione el archivo Excel del set de datos.')
+    .max(MAX_SET_BASE64_LENGTH, 'El archivo es demasiado grande para ser un set de datos.'),
+});
+export type ImportSetRequest = z.infer<typeof importSetRequestSchema>;

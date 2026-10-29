@@ -13,6 +13,8 @@ import { verifiesXmlSignature } from './xmlSignature';
 const SEMILLA = readFileSync(new URL('fixtures/xmldsig/semilla.xml', import.meta.url), 'utf8');
 
 export interface DgiiCall {
+  /** The environment segment of the URL, e.g. `testecf`. */
+  environment: string;
   /** The service segment of the URL, e.g. `recepcion`, and the path after `/api/`. */
   service: string;
   path: string;
@@ -96,11 +98,12 @@ export class FakeDgii {
       throw error;
     }
     const url = new URL(input instanceof Request ? input.url : String(input));
-    const [, , service = '', , ...rest] = url.pathname.split('/');
+    const [, environment = '', service = '', , ...rest] = url.pathname.split('/');
     const method = init?.method ?? 'GET';
     const file = init?.body instanceof FormData ? (init.body.get('xml') as File | null) : null;
     const token = new Headers(init?.headers).get('Authorization')?.replace(/^bearer /i, '');
     const call: DgiiCall = {
+      environment,
       service,
       path: rest.join('/'),
       host: url.host,

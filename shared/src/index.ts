@@ -1,6 +1,7 @@
 export * from './api';
 export * from './auth';
 export * from './certificates';
+export * from './certification';
 export * from './contact';
 export * from './contingency';
 export * from './customers';

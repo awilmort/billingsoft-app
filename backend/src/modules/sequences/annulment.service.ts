@@ -117,28 +117,27 @@ function shapeProblems(ranges: AnnulmentRange[]): string[] {
 }
 
 export interface AnnulmentsDependencies {
-  environment: DgiiEnvironment;
-  client: Pick<DgiiClient, 'annulRanges'>;
+  /** DGII's services of an environment: ranges are cancelled where the Organization is. */
+  clients: (environment: DgiiEnvironment) => Pick<DgiiClient, 'annulRanges'>;
   custody: Pick<CertificateCustody, 'sign'>;
   logger: Logger;
   now: () => Date;
 }
 
-export function createAnnulments({
-  environment,
-  client,
-  custody,
-  logger,
-  now,
-}: AnnulmentsDependencies) {
+export function createAnnulments({ clients, custody, logger, now }: AnnulmentsDependencies) {
   /** Checks every range and, if all may be cancelled, reserves them; else throws, reserving none. */
-  async function reserve(ranges: AnnulmentRange[], session: ClientSession): Promise<Reservation> {
+  async function reserve(
+    ranges: AnnulmentRange[],
+    environment: DgiiEnvironment,
+    session: ClientSession,
+  ): Promise<Reservation> {
     const problems: string[] = [];
     const reservation: Reservation = { documentIds: [], skipped: [] };
 
     for (const range of ranges) {
       const { documentType, from, to } = range;
       const sequence = await Sequence.findOne({
+        environment,
         documentType,
         rangeStart: { $lte: from },
         rangeEnd: { $gte: to },
@@ -232,10 +231,10 @@ export function createAnnulments({
     const problems = shapeProblems(ranges);
     if (problems.length > 0) throw new AnnulmentRefusedError(problems);
 
-    const organization = await Organization.findById(organizationId).select('rnc');
+    const organization = await Organization.findById(organizationId).select('rnc ambiente');
     if (!organization) throw new Error(`Organization ${String(organizationId)} does not exist`);
     const reservation = await mongoose.connection.transaction((session) =>
-      reserve(ranges, session),
+      reserve(ranges, organization.ambiente, session),
     );
 
     const at = now();
@@ -248,7 +247,7 @@ export function createAnnulments({
       xml = await signXml(buildAnecf({ issuerRnc: organization.rnc, lines, at }), (digest) =>
         custody.sign({ organizationId, digest, documentRef: `ANECF ${count} e-NCF`, actor }),
       );
-      response = await client.annulRanges(fileName, xml);
+      response = await clients(organization.ambiente).annulRanges(fileName, xml);
     } catch (err) {
       await release(reservation);
       throw err;
@@ -270,7 +269,7 @@ export function createAnnulments({
       );
     }
     return SequenceAnnulment.create({
-      environment,
+      environment: organization.ambiente,
       ranges,
       count,
       fileName,

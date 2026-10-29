@@ -38,7 +38,8 @@
     "onboarding": "First steps",
     "onboardingBoard": "Onboarding",
     "integrations": "Integrations",
-    "monitoring": "Monitoring"
+    "monitoring": "Monitoring",
+    "certification": "Issuer certification"
   },
   "notFound": {
     "title": "Page not found",
@@ -113,7 +114,8 @@
       "settings": "Settings",
       "users": "Users",
       "contingency": "Contingency",
-      "integrations": "Integrations"
+      "integrations": "Integrations",
+      "certification": "Certification"
     },
     "home": {
       "greeting": "Hello, {name}",
@@ -522,6 +524,305 @@
       "expired": "The digital certificate expired on {date}: no document can be signed.",
       "not_yet_valid": "The digital certificate becomes valid on {date}: until then no document can be signed.",
       "action": "Go to Certificate"
+    },
+    "certification": {
+      "title": "e-CF issuer certification",
+      "description": "We guide you step by step through DGII's process so your company can issue electronic tax receipts (e-CF). BillingSoft does what can be done here for you and tells you what to do in DGII's portal.",
+      "copy": "Copy",
+      "copied": "Copied",
+      "copyValue": "Copy {label}",
+      "where": {
+        "here": "In BillingSoft",
+        "portal": "In DGII's portal",
+        "stepDone": "Step completed"
+      },
+      "confirm": {
+        "undo": "Undo"
+      },
+      "intro": {
+        "heading": "Before you start",
+        "body": "DGII requires every company to go through a testing process before it is authorized to issue e-CF. It has several stages, and some are done in DGII's portal. This assistant puts them in order, does for you what BillingSoft can do and remembers where you are.",
+        "points": {
+          "signs": "Signs with your certificate the files DGII's portal generates.",
+          "tests": "Prepares and sends the test documents DGII gives you in Excel files.",
+          "guides": "Tells you, step by step, what to do in DGII's portal and what to type.",
+          "resumes": "Remembers what you already did: you can close the page and carry on later."
+        },
+        "environment": "When you start, your organization's documents will be sent to DGII's certification environment, where they have no fiscal effect, until the process ends.",
+        "noCertificate": "You need a valid digital certificate to sign.",
+        "uploadCertificate": "Upload the certificate",
+        "start": "Start the certification",
+        "starting": "Starting…"
+      },
+      "stepper": {
+        "label": "Certification stages",
+        "progress": "{done} of {total} stages completed",
+        "allDone": "Every stage is complete.",
+        "jump": "Go to stage",
+        "done": "Completed",
+        "current": "In progress",
+        "upcoming": "Pending",
+        "upcomingNote": "This stage comes later. You can read it, but complete the earlier ones first."
+      },
+      "stages": {
+        "requirements": {
+          "title": "Before you start",
+          "summary": "Your digital certificate and your Oficina Virtual (OFV) must be ready."
+        },
+        "application": {
+          "title": "Application",
+          "summary": "Submit the application in DGII's portal, signed with your certificate."
+        },
+        "data_tests": {
+          "title": "Data tests",
+          "summary": "Generate and send the documents DGII lists in its data set."
+        },
+        "approval_tests": {
+          "title": "Commercial approvals",
+          "summary": "Generate and send the commercial approvals from DGII's data set."
+        },
+        "simulation": {
+          "title": "Simulation",
+          "summary": "Issue documents with data from your real operation, in the certification environment."
+        },
+        "printed": {
+          "title": "Printed representation",
+          "summary": "Send the PDF of one document of each type for DGII to validate."
+        },
+        "communication": {
+          "title": "Communication tests",
+          "summary": "DGII sends you test documents and approvals, and BillingSoft receives them."
+        },
+        "production": {
+          "title": "Production and sworn declaration",
+          "summary": "Register your production URLs, sign the sworn declaration and finish."
+        }
+      },
+      "kinds": {
+        "31": "Tax credit invoice (31)",
+        "32_large": "Consumer invoice of RD$250,000 or more (32)",
+        "33": "Debit note (33)",
+        "34": "Credit note (34)",
+        "41": "Purchases (41)",
+        "43": "Minor expenses (43)",
+        "44": "Special regimes (44)",
+        "45": "Government (45)",
+        "46": "Exports (46)",
+        "47": "Payments abroad (47)",
+        "32_summary": "Consumer invoice under RD$250,000 (32)"
+      },
+      "sign": {
+        "sign": "Sign file",
+        "signing": "Signing…",
+        "signed": "Signed file: {fileName}. It was downloaded.",
+        "downloadAgain": "Download again",
+        "unreadable": "The file could not be read.",
+        "application": {
+          "file": "Application file (XML)",
+          "hint": "The one you downloaded with “Generar archivo” in DGII's portal."
+        },
+        "declaration": {
+          "file": "Sworn declaration file (XML)",
+          "hint": "The one you downloaded with “Generar archivo” in the sworn declaration step."
+        }
+      },
+      "set": {
+        "file": "DGII's Excel file",
+        "replaceFile": "Use another Excel file",
+        "hint": {
+          "data": "The one you downloaded with “Descargar comprobantes” in the portal.",
+          "approvals": "The one you downloaded with “Descargar aprobaciones comerciales” in the portal."
+        },
+        "prepare": "Prepare documents",
+        "preparing": "Preparing and signing…",
+        "unreadable": "The file could not be read.",
+        "phase": {
+          "ready": "The {total} documents are ready to send.",
+          "sending": "Sending to DGII: {accepted} of {total} accepted.",
+          "blocked": "DGII rejected a document.",
+          "complete": "DGII accepted all {total} documents."
+        },
+        "progress": "{accepted} of {total} documents accepted",
+        "blocked": "Under DGII's rules you must start over with a new set. Download another data set in the portal, upload it here and send again. Read the reasons below to fix whatever is needed.",
+        "send": "Send to DGII",
+        "resume": "Continue sending",
+        "pause": "Pause",
+        "sending": "Sending… you can pause whenever you want.",
+        "status": {
+          "ready": "To send",
+          "in_process": "In process",
+          "accepted": "Accepted",
+          "conditionally_accepted": "Conditionally accepted",
+          "rejected": "Rejected"
+        },
+        "document": {
+          "ecf": "e-CF type {type} · {key}",
+          "rfce": "Consumer invoice summary · {key}",
+          "consumer": "Consumer invoice type {type} · {key}",
+          "acecf": "Commercial approval · {key}"
+        },
+        "download": "Download",
+        "noInvoices": "When you prepare the set, the consumer invoices to download will appear here."
+      },
+      "panels": {
+        "requirements": {
+          "certificate": {
+            "title": "Digital certificate",
+            "ready": "Your certificate is valid and can sign.",
+            "missing": "You do not have a valid certificate to sign with yet.",
+            "action": "Upload the certificate"
+          },
+          "ofv": {
+            "title": "Get your Oficina Virtual (OFV) ready",
+            "intro": "These things can only be seen and fixed in DGII's Oficina Virtual. Confirm that everything is in order:",
+            "items": {
+              "rnc": "Your RNC is active and up to date with its tax obligations.",
+              "access": "You have the Oficina Virtual access key.",
+              "ncf": "You are authorized to issue tax receipts (Alta NCF).",
+              "representative": "You have a representative registered and linked to your RNC, with a digital certificate for Tax Procedures.",
+              "delegation": "The certificate holder is delegated as a signer for your RNC."
+            },
+            "confirm": "Everything is in order in my OFV"
+          }
+        },
+        "application": {
+          "values": {
+            "registration": "Registration type",
+            "registrationValue": "Electronic issuer",
+            "softwareType": "Software type",
+            "softwareTypeValue": "Acquired from an external provider",
+            "softwareName": "Software name",
+            "softwareVersion": "Software version",
+            "receptionUrl": "Reception URL",
+            "approvalUrl": "Commercial approval URL",
+            "providerRnc": "Provider's RNC (BillingSoft)"
+          },
+          "form": {
+            "title": "Fill in the application form",
+            "body": "In DGII's certification portal, go to “Emisor Electrónico” → “Crear Postulación” and enter these values. In the URLs enter only the domain: the portal adds https:// and the rest.",
+            "authenticationNote": "Leave the authentication URL blank: it is optional and BillingSoft does not offer it."
+          },
+          "generate": {
+            "title": "Generate the file",
+            "body": "Press “Generar archivo” and save the XML it downloads. Do not edit it."
+          },
+          "sign": {
+            "title": "Sign it with BillingSoft",
+            "body": "Upload the file you downloaded here. We sign it with your certificate and give you the signed file back."
+          },
+          "upload": {
+            "title": "Send the signed file to DGII",
+            "body": "In the portal, under “Envío de archivo de postulación firmado”, choose the signed file and press “Enviar archivo”."
+          },
+          "accepted": {
+            "title": "Wait for DGII's answer",
+            "body": "If the validation succeeds, DGII enables the tests and tells you through your Oficina Virtual mailbox.",
+            "confirm": "DGII enabled my tests"
+          }
+        },
+        "dataTests": {
+          "download": {
+            "title": "Download the data set",
+            "body": "In the portal, under “Pruebas de Datos e-CF”, press “Descargar comprobantes”. It is an Excel file."
+          },
+          "send": {
+            "title": "Prepare and send the documents",
+            "body": "Upload the Excel. BillingSoft generates and signs each document exactly as the set says and sends them to DGII in the order it requires. If DGII rejects one, you will have to start over with a new set."
+          },
+          "invoices": {
+            "title": "Upload the consumer invoices under RD$250,000",
+            "body": "Once DGII has accepted the summaries, the portal asks for the full consumer invoices under “Facturas de consumo < 250Mil”, one by one. Download them here:",
+            "confirm": "I uploaded the consumer invoices"
+          }
+        },
+        "approvalTests": {
+          "download": {
+            "title": "Download the approvals set",
+            "body": "In the portal, under “Pruebas de Datos Aprobaciones Comerciales”, press “Descargar aprobaciones comerciales”."
+          },
+          "send": {
+            "title": "Prepare and send the approvals",
+            "body": "Upload the Excel. BillingSoft generates and signs each commercial approval and sends it to DGII."
+          }
+        },
+        "simulation": {
+          "issue": {
+            "title": "Issue documents from your operation",
+            "body": "DGII wants to see documents generated with real data from your business, of every type. Issue them as usual: from now on they are sent to the certification environment.",
+            "action": "Issue a document",
+            "note": "If DGII rejects a document, that number cannot be used again; BillingSoft moves on to the next one automatically."
+          },
+          "progress": {
+            "title": "What DGII has already accepted"
+          },
+          "count": "{accepted} of {required}",
+          "countLabel": "{kind}: {accepted} of {required}"
+        },
+        "printed": {
+          "download": {
+            "title": "Download the printed representation",
+            "body": "A PDF of an accepted document of each type. They carry the QR code DGII will read."
+          },
+          "open": "Open PDF",
+          "missing": "There is no accepted document of this type yet.",
+          "upload": {
+            "title": "Upload them to DGII's portal",
+            "body": "Under “Pruebas de Simulación Representación Impresa”, choose the PDF of each type and press “Enviar archivos”. Together they cannot exceed 10 MB.",
+            "confirm": "I sent the PDFs"
+          },
+          "approved": {
+            "title": "Wait for the validation",
+            "body": "DGII reviews the printed representations. If it rejects one, fix it and send it again.",
+            "confirm": "DGII approved the printed representations"
+          }
+        },
+        "communication": {
+          "urls": {
+            "title": "Confirm the test URLs",
+            "body": "In the portal, under “URL Servicio de Prueba”, confirm these addresses: they are the ones BillingSoft already has ready to receive documents and approvals.",
+            "reception": "Reception",
+            "approval": "Commercial approval",
+            "confirm": "I confirmed the URLs"
+          },
+          "reception": {
+            "title": "Test the reception of documents",
+            "body": "In the portal press “Enviar prueba de comprobantes”. DGII sends you documents and BillingSoft receives and answers them on its own. You can see them in Received.",
+            "action": "See received documents",
+            "confirm": "DGII validated the reception of documents"
+          },
+          "approvals": {
+            "title": "Test the reception of commercial approvals",
+            "body": "Press “Enviar prueba de Aprobaciones Comerciales”. BillingSoft receives them and answers on its own.",
+            "confirm": "DGII validated the reception of approvals"
+          }
+        },
+        "production": {
+          "urls": {
+            "title": "Register the production URLs",
+            "body": "Under “URL Servicios Producción”, enter these domains: DGII publishes them in the directory of issuers.",
+            "reception": "Reception",
+            "approval": "Commercial approval",
+            "confirm": "I registered the production URLs"
+          },
+          "declaration": {
+            "title": "Sign the sworn declaration",
+            "body": "Press “Generar archivo” in the sworn declaration step, upload the XML here to sign it and send the signed file in the portal.",
+            "confirm": "I sent the sworn declaration"
+          },
+          "finish": {
+            "title": "Final check",
+            "body": "DGII checks your RNC's status and, if everything is in order, the process ends. Afterwards, BillingSoft will move your organization to the production environment.",
+            "confirm": "DGII completed my process"
+          }
+        }
+      },
+      "markDone": {
+        "title": "Did you already complete this stage?",
+        "body": "If you already did it in DGII's portal (for example, before using this assistant), mark it as completed to move on to the next one.",
+        "markedBody": "You marked this stage as completed. If that was a mistake, you can undo it.",
+        "action": "Mark stage as completed",
+        "undo": "Undo"
+      }
     }
   },
   "permissions": {
@@ -558,6 +859,9 @@
       },
       "api": {
         "manage": "Manage API keys and the webhook"
+      },
+      "certification": {
+        "manage": "Manage the e-CF issuer certification"
       }
     }
   },
