@@ -79,11 +79,14 @@ export function elementBuilder(document: Document) {
     element.appendChild(document.createTextNode(String(value)));
     return element;
   };
+  /** A section the format demands even when it has nothing to say: written empty, not left out. */
+  const always = (name: string, ...children: (Element | undefined)[]): Element =>
+    node(name, ...children) ?? document.createElement(name);
   const required = (element: Element | undefined, name: string): Element => {
     if (!element) throw new Error(`${name} is mandatory and cannot be empty`);
     return element;
   };
-  return { node, leaf, required };
+  return { node, leaf, always, required };
 }
 
 /**
@@ -120,7 +123,7 @@ export function generateEcfXml(input: unknown): GeneratedEcf {
   }
 
   const document = new DOMImplementation().createDocument(null, 'ECF', null);
-  const { node, leaf, required } = elementBuilder(document);
+  const { node, leaf, always, required } = elementBuilder(document);
   const hasTaxedLines = totals.itbisRates.length > 0;
   const rate = (indicator: 1 | 2 | 3) => totals.itbisRates.find((r) => r.indicator === indicator);
   const creditsOldDocument =
@@ -153,7 +156,7 @@ export function generateEcfXml(input: unknown): GeneratedEcf {
         leaf('CorreoEmisor', issuer.email),
         leaf('FechaEmision', dgiiDate(invoice.issuedOn)),
       ),
-      node(
+      (rules.buyer.sectionAlways ? always : node)(
         'Comprador',
         leaf('RNCComprador', buyer?.rnc),
         leaf('IdentificadorExtranjero', buyer?.foreignId),

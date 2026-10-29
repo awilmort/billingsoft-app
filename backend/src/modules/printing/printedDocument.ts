@@ -130,11 +130,13 @@ export function printedDocument(
     rnc: text(emisor, 'RNCEmisor'),
     address: text(emisor, 'DireccionEmisor'),
   };
-  const buyer = comprador && {
+  const named = comprador && {
     razonSocial: optionalText(comprador, 'RazonSocialComprador'),
     rnc: optionalText(comprador, 'RNCComprador'),
     foreignId: optionalText(comprador, 'IdentificadorExtranjero'),
   };
+  // An anonymous final consumer's `Comprador` is empty: there is no customer to print.
+  const buyer = named && Object.values(named).some(Boolean) ? named : undefined;
   const issuedOn = text(emisor, 'FechaEmision');
   const total = text(totales, 'MontoTotal');
   const signedAt = text(root, 'FechaHoraFirma');

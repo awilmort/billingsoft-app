@@ -131,6 +131,51 @@ describe('POST /api/invoices', () => {
     });
   });
 
+  it('issues an anonymous consumer invoice under DOP 250,000, with an empty buyer section', async () => {
+    const res = await issue({ type: '32', customerId: undefined });
+
+    expect(res.status, JSON.stringify(res.body)).toBe(201);
+    const { document } = issueDocumentResponseSchema.parse(res.body);
+    expect(document).toMatchObject({ type: '32', status: 'accepted' });
+    expect([document.buyerName, document.buyerRnc, document.buyerForeignId]).toEqual([
+      undefined,
+      undefined,
+      undefined,
+    ]);
+    const [kept] = await stored();
+    expect(kept!.customerId).toBeUndefined();
+    expect(kept!.xml).toContain('<Comprador></Comprador>');
+    expect(await dgiiXsdErrors('32', kept!.xml, { signed: true })).toEqual([]);
+    const [summary] = dgii.callsTo('recepcionfc');
+    expect(summary!.xml).toContain('<Comprador></Comprador>');
+    expect(await dgiiXsdErrors('RFCE', summary!.xml!, { signed: true })).toEqual([]);
+  });
+
+  it('requires a consumer invoice from DOP 250,000 to name an identified customer', async () => {
+    const lines = [{ ...subscription().lines[0]!, unitPrice: '250000' }];
+
+    const anonymous = await issue({ type: '32', customerId: undefined, lines });
+    expect(anonymous.status).toBe(400);
+    expect(apiErrorBodySchema.parse(anonymous.body).error.fields?.customerId).toContain(
+      'debe identificar al cliente',
+    );
+
+    const unidentified = await newCustomer({ name: 'Ana Pérez' });
+    const res = await issue({ type: '32', customerId: unidentified, lines });
+    expect(res.status).toBe(400);
+    expect(apiErrorBodySchema.parse(res.body).error.fields?.customerId).toContain(
+      'debe identificar al cliente',
+    );
+
+    expect((await issue({ type: '32', lines })).status).toBe(201);
+  });
+
+  it('still requires a credit-fiscal invoice to name a customer', async () => {
+    const res = await issue({ customerId: undefined });
+
+    expect(res.status).toBe(400);
+  });
+
   // DGII's samples of each type (test/ecfInvoices.ts), issued as the dashboard's form sends them.
   it.each(INVOICE_TYPES.filter((type) => type !== '32'))(
     'issues a type %s with the fields its rules require, and sends it to DGII in full',

@@ -343,6 +343,7 @@
       "customer": "Cliente",
       "chooseCustomer": "Elija un cliente",
       "noCustomer": "Sin cliente",
+      "finalConsumer": "Consumidor final",
       "identifications": {
         "rnc": "RNC o cédula",
         "foreignId": "identificación extranjera",
@@ -350,6 +351,7 @@
       },
       "customerHints": {
         "optional": "Opcional. Si lo indica, debe tener {ids}.",
+        "optionalFrom": "Opcional. Desde DOP {amount}, el cliente es obligatorio y debe tener {ids}.",
         "required": "El cliente debe tener {ids}.",
         "from": "Desde DOP {amount}, el cliente debe tener {ids}."
       },

@@ -70,12 +70,22 @@ export function InvoiceForm() {
   /** What the customer of this type must be, when it is not just anyone. */
   function customerHint({ buyer }: EcfTypeRules): string | undefined {
     const ids = t(`identifications.${buyer.ids.length > 1 ? 'either' : buyer.ids[0]!}`);
-    if (buyer.presence === 'optional') return t('customerHints.optional', { ids });
+    if (buyer.presence === 'optional') {
+      if (buyer.identifiedFrom === undefined) return t('customerHints.optional', { ids });
+      const amount = formatAmount(String(buyer.identifiedFrom));
+      return t('customerHints.optionalFrom', { amount, ids });
+    }
     if (buyer.idRequired) return t('customerHints.required', { ids });
     if (buyer.identifiedFrom !== undefined) {
       return t('customerHints.from', { amount: formatAmount(String(buyer.identifiedFrom)), ids });
     }
     return undefined;
+  }
+
+  /** The choice of no customer: a final consumer where the type allows one to stay anonymous. */
+  function noCustomerLabel({ buyer }: EcfTypeRules): string {
+    if (buyer.presence !== 'optional') return t('chooseCustomer');
+    return buyer.identifiedFrom === undefined ? t('noCustomer') : t('finalConsumer');
   }
 
   return (
@@ -97,9 +107,7 @@ export function InvoiceForm() {
                 render={({ field, fieldState }) => (
                   <CustomerPicker
                     label={t('customer')}
-                    noneLabel={
-                      rules.buyer.presence === 'optional' ? t('noCustomer') : t('chooseCustomer')
-                    }
+                    noneLabel={noCustomerLabel(rules)}
                     status="active"
                     value={field.value}
                     onChange={field.onChange}

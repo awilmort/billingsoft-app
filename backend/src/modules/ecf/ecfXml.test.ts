@@ -126,6 +126,27 @@ describe('generateEcfXml', () => {
     expect(await dgiiXsdErrors('32', xml)).toEqual([]);
   });
 
+  it('writes an anonymous type 32 with an empty buyer section, which the schema requires', async () => {
+    const { xml } = generateEcfXml(invoice('32', SINGLE_LINE, { buyer: undefined }));
+
+    expect(xml).toContain('<Comprador></Comprador>');
+    expect(await dgiiXsdErrors('32', xml)).toEqual([]);
+  });
+
+  it('leaves out the buyer section of a note with no buyer, which the schema allows', () => {
+    const { xml } = generateEcfXml(invoice('33', SINGLE_LINE, { buyer: undefined }));
+
+    expect(xml).not.toContain('Comprador');
+  });
+
+  it('refuses an anonymous type 32 from DOP 250,000', () => {
+    const lines = [{ ...SINGLE_LINE[0]!, unitPrice: '211864.41' }];
+
+    expect(refusal(invoice('32', lines, { buyer: undefined })).map((i) => i.path)).toEqual([
+      'buyer.rnc',
+    ]);
+  });
+
   it.each([
     [
       'a type 31 without the buyer’s RNC',

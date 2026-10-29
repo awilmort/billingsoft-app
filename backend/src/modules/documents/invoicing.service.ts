@@ -108,6 +108,23 @@ function submissionError(err: unknown): string | undefined {
   return 'No se pudo conectar con la DGII. El comprobante quedó firmado: envíelo de nuevo más tarde.';
 }
 
+/** 400 on `customerId`: the document must identify its customer, and this one cannot. */
+const unidentifiedBuyer = (ids: readonly (keyof typeof IDENTIFICATIONS)[]) =>
+  invalid(
+    'customerId',
+    `Este comprobante debe identificar al cliente: elija uno con ${identifications(ids)}.`,
+  );
+
+/** Whether a document of `type` totalling `total` must name its buyer's identification. */
+function mustIdentify(
+  rules: (typeof ECF_TYPE_RULES)[EcfType]['buyer'],
+  total: ReturnType<typeof computeTotals>['total'],
+) {
+  return (
+    rules.idRequired || (rules.identifiedFrom !== undefined && total.gte(rules.identifiedFrom))
+  );
+}
+
 /**
  * The buyer a document of `type` totalling `total` names, from `customer`: only what the type admits
  * of it. Throws 400 on `customerId` when the customer cannot be this type's buyer.
@@ -133,13 +150,8 @@ function buyerOf(
       `Este comprobante no admite clientes extranjeros: identifica al cliente con ${identifications(rules.ids)}.`,
     );
   }
-  const mustIdentify =
-    rules.idRequired || (rules.identifiedFrom !== undefined && total.gte(rules.identifiedFrom));
-  if (mustIdentify && !customer.rnc && !customer.foreignId) {
-    throw invalid(
-      'customerId',
-      `Este comprobante debe identificar al cliente: elija uno con ${identifications(rules.ids)}.`,
-    );
+  if (mustIdentify(rules, total) && !customer.rnc && !customer.foreignId) {
+    throw unidentifiedBuyer(rules.ids);
   }
   return {
     rnc: customer.rnc ?? undefined,
@@ -225,9 +237,10 @@ export function createInvoicing({
     // Tenant-scoped: another Organization's customer is not found, exactly like an unknown one.
     const customer = request.customerId ? await Customer.findById(request.customerId) : null;
     if (request.customerId && !customer) throw invalid('customerId', 'Seleccione un cliente.');
-    const buyer = customer
-      ? buyerOf(customer, request.type, computeTotals(request.lines).total)
-      : undefined;
+    const { total } = computeTotals(request.lines);
+    const rules = ECF_TYPE_RULES[request.type].buyer;
+    if (!customer && mustIdentify(rules, total)) throw unidentifiedBuyer(rules.ids);
+    const buyer = customer ? buyerOf(customer, request.type, total) : undefined;
 
     return issueAndSend({
       draft: {

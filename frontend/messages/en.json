@@ -343,6 +343,7 @@
       "customer": "Customer",
       "chooseCustomer": "Choose a customer",
       "noCustomer": "No customer",
+      "finalConsumer": "Final consumer",
       "identifications": {
         "rnc": "an RNC or cédula",
         "foreignId": "a foreign ID",
@@ -350,6 +351,7 @@
       },
       "customerHints": {
         "optional": "Optional. If given, it must have {ids}.",
+        "optionalFrom": "Optional. From DOP {amount}, the customer is required and must have {ids}.",
         "required": "The customer must have {ids}.",
         "from": "From DOP {amount}, the customer must have {ids}."
       },

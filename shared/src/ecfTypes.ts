@@ -56,6 +56,8 @@ export interface EcfTypeRules {
     idRequired: boolean;
     /** From this total (DOP) up, the buyer must be identified. */
     identifiedFrom?: number;
+    /** The format demands `Comprador` even with no buyer: it is then written empty. */
+    sectionAlways?: true;
     /** It admits the buyer's e-mail and address (`CorreoComprador`, `DireccionComprador`). */
     contact: boolean;
   };
@@ -134,19 +136,20 @@ export const ECF_TYPE_RULES: Record<EcfType, EcfTypeRules> = {
     reference: { ...REPLACEMENT_ONLY, modifications: ['replacesContingency', 'consumerInvoice'] },
   },
   /**
-   * Factura de Consumo: a sale to a final consumer. Its buyer may be anonymous below DOP 250,000,
-   * but its `Comprador` section is mandatory, so generation requires a name for now (architecture
-   * §3.2, open question).
+   * Factura de Consumo: a sale to a final consumer. Its buyer may be anonymous below DOP 250,000
+   * (and is named only if it wishes), but its `Comprador` section is mandatory, empty if need be.
    */
   '32': {
     ...SALE,
     name: 'Factura de Consumo Electrónica',
     sequenceExpires: false,
     buyer: {
-      ...TAXPAYER_BUYER,
+      presence: 'optional',
       ids: ['rnc', 'foreignId'],
       idRequired: false,
       identifiedFrom: CONSUMER_INVOICE_THRESHOLD,
+      sectionAlways: true,
+      contact: true,
     },
   },
   /** Nota de Débito: charges more on a document already issued (interest, freight…). */

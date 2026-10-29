@@ -74,6 +74,16 @@ describe('buildRfce', () => {
     expect(xml).toContain('Ana Pérez &amp; Hijos');
   });
 
+  it('summarizes an anonymous consumer invoice with an empty buyer section', async () => {
+    const invoice = unsignedInvoice('32', SINGLE_LINE, { buyer: undefined });
+    const { xml } = generateEcfXml({ ...invoice, signedAt: new Date('2026-10-22T14:05:09Z') });
+
+    const rfce = buildRfce(await signXml(xml, signDigest));
+
+    expect(children(rfce.xml, 'Comprador')).toEqual([]);
+    expect(await dgiiXsdErrors('RFCE', rfce.xml)).toEqual([]);
+  });
+
   it.each([
     ['a type 31', () => signedEcf('31', SINGLE_LINE, '101000002')],
     ['a type 32 of DOP 250,000', () => signedEcf('32', lineTotalling('250000'), '101000002')],

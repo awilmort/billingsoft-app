@@ -108,10 +108,10 @@ export function buildRfce(signedEcfXml: string): GeneratedEcf {
   }
 
   const document = new DOMImplementation().createDocument(null, 'RFCE', null);
-  const { node, leaf, required } = elementBuilder(document);
-  const copy = (section: keyof typeof RFCE_FIELDS) => {
+  const { node, leaf, always, required } = elementBuilder(document);
+  const copy = (section: keyof typeof RFCE_FIELDS, build = node) => {
     const source = find(encabezado, section);
-    return node(
+    return build(
       section,
       ...RFCE_FIELDS[section].map((name) => {
         const element = source && find(source, name);
@@ -128,7 +128,8 @@ export function buildRfce(signedEcfXml: string): GeneratedEcf {
         leaf('Version', '1.0'),
         required(copy('IdDoc'), 'IdDoc'),
         required(copy('Emisor'), 'Emisor'),
-        required(copy('Comprador'), 'Comprador'),
+        // An anonymous final consumer leaves the e-CF's `Comprador` empty, and so the summary's.
+        copy('Comprador', always),
         required(copy('Totales'), 'Totales'),
         leaf('CodigoSeguridadeCF', securityCode(signedEcfXml)),
       ),

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createTestP12 } from '../../../test/certificates';
-import { MIXED_RATES, unsignedInvoice } from '../../../test/ecfInvoices';
+import { MIXED_RATES, SINGLE_LINE, unsignedInvoice } from '../../../test/ecfInvoices';
 import { signerFor } from '../../../test/xmlSignature';
 import { signXml } from '../dgii/xmlSignature';
 import { generateEcfXml } from '../ecf/ecfXml';
@@ -80,6 +80,15 @@ describe('printedDocument', () => {
     const printed = printedDocument(await signed('32'), { environment: 'ecf', summarized: true });
 
     expect(printed.timbreUrl).toMatch(/^https:\/\/fc\.dgii\.gov\.do\/ecf\/ConsultaTimbreFC\?/);
+  });
+
+  it('prints no customer for an anonymous consumer invoice', async () => {
+    const printed = printedDocument(await signed('32', SINGLE_LINE, { buyer: undefined }), {
+      environment: 'ecf',
+      summarized: true,
+    });
+
+    expect(printed.buyer).toBeUndefined();
   });
 
   it('shows withheld taxes and a foreign payee', async () => {

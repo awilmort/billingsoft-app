@@ -210,6 +210,25 @@ describe('InvoiceForm', () => {
     });
   });
 
+  it('issues a consumer invoice to a final consumer, with no customer', async () => {
+    const fetchMock = stubApi({
+      [ACTIVE_CUSTOMERS]: customerList([HOTEL]),
+      'POST /api/invoices': { status: 201, body: { document: { ...DOCUMENT, type: '32' } } },
+    });
+    renderAsTenantPage(<InvoiceForm />);
+
+    type('Tipo de comprobante', '32');
+
+    expect(optionsOf('Cliente')[0]).toBe('Consumidor final');
+    type('Descripción', 'Camisa');
+    type('Precio unitario (sin ITBIS)', '100');
+    submit();
+
+    await vi.waitFor(() => expect(router.push).toHaveBeenCalled());
+    const index = requestsMade(fetchMock).indexOf('POST /api/invoices');
+    expect(sentBody(fetchMock, index)).not.toHaveProperty('customerId');
+  });
+
   it('asks a payment abroad for the income tax withheld, and a customer only if any', async () => {
     const fetchMock = stubApi({
       [ACTIVE_CUSTOMERS]: customerList([HOTEL]),
@@ -293,7 +312,10 @@ describe('InvoiceForm', () => {
   it.each([
     ['31', 'El cliente debe tener RNC o cédula.'],
     ['44', 'El cliente debe tener RNC, cédula o identificación extranjera.'],
-    ['32', 'Desde DOP 250,000.00, el cliente debe tener RNC, cédula o identificación extranjera.'],
+    [
+      '32',
+      'Opcional. Desde DOP 250,000.00, el cliente es obligatorio y debe tener RNC, cédula o identificación extranjera.',
+    ],
   ])('says what the customer of a type %s must have', (invoiceType, hint) => {
     stubApi({ [ACTIVE_CUSTOMERS]: customerList([HOTEL]) });
     renderAsTenantPage(<InvoiceForm />);
