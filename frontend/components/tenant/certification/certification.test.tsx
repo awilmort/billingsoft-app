@@ -38,7 +38,7 @@ function stateFor(overrides: Partial<CertificationState> = {}): CertificationSta
     simulation: SIMULATION_REQUIREMENTS.map(({ id, required }) => ({ id, required, accepted: 0 })),
     forms: {
       softwareName: 'BillingSoft',
-      softwareVersion: 'v1',
+      softwareVersion: '1',
       receptionUrl: 'https://api.billingsoft.net/fe/recepcion/api/ecf',
       approvalUrl: 'https://api.billingsoft.net/fe/aprobacioncomercial/api/ecf',
       providerRnc: '131918794',
@@ -173,7 +173,7 @@ describe('the stages', () => {
 
     await screen.findByText('Complete el formulario de postulación');
 
-    for (const value of ['BillingSoft', 'v1', 'api.billingsoft.net', '131918794']) {
+    for (const value of ['BillingSoft', '1', 'api.billingsoft.net', '131918794']) {
       expect(screen.getAllByText(value).length).toBeGreaterThan(0);
     }
     expect(screen.queryByText('https://api.billingsoft.net/fe/recepcion/api/ecf')).toBeNull();

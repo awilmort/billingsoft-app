@@ -160,7 +160,12 @@ function DocumentRow({ document }: { document: SetDocument }) {
     <li className="flex flex-col gap-1 py-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span>{t(`document.${document.kind}`, { type: document.type, key: document.key })}</span>
-        <Badge variant={STATUS_BADGES[document.status]}>{t(`status.${document.status}`)}</Badge>
+        <Badge variant={STATUS_BADGES[document.status]}>
+          {document.status === 'in_process' && (
+            <Loader2 className="size-3 animate-spin" aria-hidden />
+          )}
+          {t(`status.${document.status}`)}
+        </Badge>
       </div>
       {document.messages.length > 0 && (
         <ul className="text-xs text-muted-foreground">

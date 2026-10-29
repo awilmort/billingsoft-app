@@ -57,7 +57,7 @@ export const confirmationKeySchema = z.enum(
 );
 
 /** The software as DGII's application form asks for it. */
-export const CERTIFICATION_SOFTWARE = { name: 'BillingSoft', version: 'v1' } as const;
+export const CERTIFICATION_SOFTWARE = { name: 'BillingSoft', version: '1' } as const;
 
 /** DGII's two test data sets, each an Excel file the Organization downloads from the portal. */
 export const CERTIFICATION_SETS = ['data', 'approvals'] as const;

@@ -52,10 +52,11 @@ import { readWorkbook } from './workbook';
 /**
  * Where the numbers BillingSoft authorizes itself for the simulation start: DGII's data set uses
  * the lowest e-NCFs of each type (up to 34), and DGII does not let a rejected one's number be
- * reused, so the simulation starts well past them. DGII's ranges end at 10,000,000, and expire
- * 31-12-2028 like its pre-certification ones.
+ * reused, so the simulation starts well past them. DGII's ranges end at 10,000,000, and the ones
+ * that expire do so on a 31 December, which for these is `SIMULATION_EXPIRY_YEARS` years ahead.
  */
-const SIMULATION_RANGE = { start: 1_000, end: 10_000_000, expiresOn: '2028-12-31' } as const;
+const SIMULATION_RANGE = { start: 1_000, end: 10_000_000 } as const;
+const SIMULATION_EXPIRY_YEARS = 2;
 
 export interface CertificationDependencies {
   ecfSigning: Pick<EcfSigning, 'signGenerated' | 'signRfce'>;
@@ -156,14 +157,13 @@ export function createCertification({
     const usable = new Set(
       (await sequences.list()).filter((range) => range.usable).map((r) => r.sequence.documentType),
     );
+    const expiresOn = `${now().getUTCFullYear() + SIMULATION_EXPIRY_YEARS}-12-31`;
     for (const documentType of ECF_TYPES.filter((type) => !usable.has(type))) {
       await sequences.record({
         documentType,
         rangeStart: SIMULATION_RANGE.start,
         rangeEnd: SIMULATION_RANGE.end,
-        expiresOn: ECF_TYPE_RULES[documentType].sequenceExpires
-          ? SIMULATION_RANGE.expiresOn
-          : undefined,
+        expiresOn: ECF_TYPE_RULES[documentType].sequenceExpires ? expiresOn : undefined,
       });
     }
   }

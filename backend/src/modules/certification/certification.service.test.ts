@@ -113,7 +113,7 @@ describe('state, before the Organization starts', () => {
       approvalSet: undefined,
       forms: {
         softwareName: 'BillingSoft',
-        softwareVersion: 'v1',
+        softwareVersion: '1',
         receptionUrl: 'https://api.billingsoft.net/fe/recepcion/api/ecf',
         approvalUrl: 'https://api.billingsoft.net/fe/aprobacioncomercial/api/ecf',
         providerRnc: '131918794',
@@ -144,6 +144,19 @@ describe('start', () => {
       [...ECF_TYPES].toSorted(),
     );
     expect(ranges[0]!.sequence.rangeStart).toBe(1_000);
+  });
+
+  it('sets the expiry of the numbers it authorizes from the current date, never a fixed one', async () => {
+    clock.advance(850 * 24 * 60 * 60 * 1000); // 2029-03-07
+
+    await start();
+
+    const ranges = (await inTenant(() => sequences.list())) as { sequence: SequenceDocument }[];
+    const expiries = new Map(
+      ranges.map(({ sequence }) => [sequence.documentType, sequence.expiresOn]),
+    );
+    expect(expiries.get('31')).toBe('2031-12-31');
+    expect(expiries.get('32')).toBeUndefined();
   });
 
   it('does nothing the second time', async () => {
