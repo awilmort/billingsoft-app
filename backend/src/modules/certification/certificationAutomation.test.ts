@@ -59,6 +59,8 @@ let sets: { [K in keyof CertificationSets]: Mock<CertificationSets[K]> };
 let automation: CertificationAutomation;
 /** The activity stored when each portal call was made: what the dashboard showed meanwhile. */
 let shownDuring: Record<string, string | undefined>;
+/** How long the run waited, each time, while DGII validated a document. */
+let waits: number[];
 
 const inTenant = <T>(work: () => Promise<T>) => runWithTenant(organizationId, work);
 const stored = () =>
@@ -84,6 +86,7 @@ beforeEach(async () => {
   );
 
   shownDuring = {};
+  waits = [];
   const showing = (call: string) => async () => {
     shownDuring[call] = await storedActivity();
   };
@@ -112,7 +115,7 @@ beforeEach(async () => {
       await showing('importSet')();
       return progressOf('ready');
     }),
-    advance: vi.fn<CertificationSets['advance']>(() => Promise.resolve(progressOf('sending'))),
+    advance: vi.fn<CertificationSets['advance']>(() => Promise.resolve(validating)),
   };
   portal = {
     sessionFor: vi.fn<PortalClient['sessionFor']>(async () => {
@@ -128,6 +131,11 @@ beforeEach(async () => {
     custody,
     logger,
     now: clock.now,
+    wait: (ms) => {
+      waits.push(ms);
+      clock.advance(ms);
+      return Promise.resolve();
+    },
   });
 });
 
@@ -135,6 +143,11 @@ const progressOf = (
   phase: SetProgress['phase'],
   documents: SetProgress['documents'] = [],
 ): SetProgress => ({ phase, documents });
+
+/** A set DGII is still validating a document of. */
+const validating = progressOf('sending', [
+  { key: 'E310000000001', kind: 'ecf', type: '31', status: 'in_process', messages: [] },
+]);
 
 const savePassword = (password = 'Portal-Clave-1') =>
   inTenant(() => automation.savePortalPassword(password));
@@ -695,14 +708,52 @@ describe('runDue, at the tests (steps 2 and 3)', () => {
       await started();
     });
 
-    it('sends the set one step at a time, saying so', async () => {
-      await runDue();
+    it('sends the set step after step in one run, waiting only while DGII validates', async () => {
+      const sending = progressOf('sending', [
+        { key: 'E310000000001', kind: 'ecf', type: '31', status: 'accepted', messages: [] },
+        { key: 'E310000000002', kind: 'ecf', type: '31', status: 'ready', messages: [] },
+      ]);
+      sets.advance
+        .mockResolvedValueOnce(validating)
+        .mockResolvedValueOnce(validating)
+        .mockResolvedValueOnce(sending)
+        .mockResolvedValueOnce(progressOf('complete'));
+
       await runDue();
 
       expect(sets.importSet).not.toHaveBeenCalled();
-      expect(sets.advance).toHaveBeenCalledTimes(2);
+      expect(sets.advance).toHaveBeenCalledTimes(4);
       expect(sets.advance).toHaveBeenCalledWith('data');
-      expect(await progress()).toMatchObject({ phase: 'running', activity: 'sending_test_set' });
+      expect(waits).toEqual([2_000, 2_000]);
+      expect(session.status).toHaveBeenCalledTimes(1);
+      expect(await progress()).toMatchObject({ phase: 'waiting', activity: 'awaiting_review' });
+    });
+
+    it('hands a set it could not finish to the next run, which goes on at once', async () => {
+      await runDue();
+
+      expect(sets.advance.mock.calls.length).toBeGreaterThan(10);
+      expect(
+        clock.now().getTime() - new Date('2026-10-30T12:00:00Z').getTime(),
+      ).toBeGreaterThanOrEqual(2 * MINUTE);
+      expect(await progress()).toMatchObject({
+        phase: 'running',
+        activity: 'sending_test_set',
+        portalStep: 2,
+      });
+      expect(await stored().then(({ automation }) => automation.nextRunAt)).toEqual(clock.now());
+    });
+
+    it('stops sending when the automation is paused meanwhile', async () => {
+      sets.advance.mockImplementation(async () => {
+        await inTenant(() => automation.pause());
+        return validating;
+      });
+
+      await runDue();
+
+      expect(sets.advance).toHaveBeenCalledTimes(1);
+      expect((await progress()).phase).toBe('idle');
     });
 
     it('stops on a document DGII rejected, with its reasons, and downloads a new set when started again', async () => {

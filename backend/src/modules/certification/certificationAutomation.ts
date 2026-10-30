@@ -49,6 +49,10 @@ const RUN_LOCK_MS = 5 * 60_000;
 const REVIEW_CHECK_INTERVAL_MS = 60_000;
 /** The same, once the tests were sent: DGII answers them in moments. */
 const TESTS_REVIEW_CHECK_INTERVAL_MS = 15_000;
+/** Between asking DGII for its verdict on a document it is still validating (as the wizard's page does). */
+const VERDICT_POLL_INTERVAL_MS = 2_000;
+/** How long a run keeps sending a set before the next run takes over: well under the run's lock. */
+const SENDING_RUN_MS = 2 * 60_000;
 /** The wait after the first failure to reach the portal, doubled after each further one. */
 const UNAVAILABLE_RETRY_MS = 30_000;
 /** Failures to reach the portal in a row after which the Organization is told instead. */
@@ -108,6 +112,8 @@ export interface CertificationAutomationDependencies {
   custody: Pick<CertificateCustody, 'sign'>;
   logger: Logger;
   now: () => Date;
+  /** Waits that long; what the run does while DGII validates a document. */
+  wait?: (ms: number) => Promise<void>;
 }
 
 /** What one run ends with: the automation's next phase and what it says. */
@@ -136,6 +142,7 @@ export function createCertificationAutomation({
   custody,
   logger,
   now,
+  wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
 }: CertificationAutomationDependencies) {
   const signPortalFile = createPortalFileSigning({ custody });
 
@@ -341,6 +348,32 @@ export function createCertificationAutomation({
   }
 
   /**
+   * Sends `set` the way the wizard's page does: one step after another (each sends a document or
+   * asks for DGII's verdict on one), pausing a moment only while DGII is validating, until the set
+   * is done or stopped, the run has had its time, or the automation was paused.
+   */
+  async function send(set: CertificationSet): Promise<SetProgress> {
+    const until = now().getTime() + SENDING_RUN_MS;
+    for (;;) {
+      const progress = await sets.advance(set);
+      if (
+        progress.phase === 'complete' ||
+        progress.phase === 'blocked' ||
+        now().getTime() >= until ||
+        !(await Certification.exists({
+          mode: 'automated',
+          'automation.phase': { $in: ACTIVE_PHASES },
+        }))
+      ) {
+        return progress;
+      }
+      if (progress.documents.some(({ status }) => status === 'in_process')) {
+        await wait(VERDICT_POLL_INTERVAL_MS);
+      }
+    }
+  }
+
+  /**
    * Steps 2 and 3: the tests. BillingSoft builds and signs the documents from the set DGII made
    * out for the Organization (downloaded from the portal), sends them to DGII's services one at a time (the wizard's engine) and, for the
    * consumer invoices, uploads them to the portal. A document DGII rejects stops it: DGII's rules
@@ -355,7 +388,7 @@ export function createCertificationAutomation({
   ): Promise<Outcome> {
     if (!(await SetDocument.exists({ set }))) return importTestSet(set, session, automation);
 
-    const progress = await sets.advance(set);
+    const progress = await send(set);
     if (progress.phase === 'blocked') {
       if (restarted) return importTestSet(set, session, automation);
       const rejected = progress.documents.find(({ status }) => status === 'rejected')!;

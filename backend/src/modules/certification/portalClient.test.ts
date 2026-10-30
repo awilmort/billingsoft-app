@@ -59,6 +59,12 @@ const uploadForm = `
 /** The first bytes of any .xlsx: it is a zip. */
 const XLSX_BYTES = new Uint8Array([0x50, 0x4b, 0x03, 0x04, 1, 2, 3]);
 
+/** A body that fails while it is read, as undici does with a response HTTP does not allow. */
+const brokenBody = () =>
+  new ReadableStream({
+    start: (controller) => controller.error(new TypeError('terminated')),
+  });
+
 interface Sent {
   method: string;
   path: string;
@@ -72,6 +78,7 @@ function fakePortal({
   postulacion = flow(1) + exportForm + uploadForm,
   exportResponse = new Response(exportedXml()),
   postulacionStatus = 200,
+  postulacionBroken = false,
   consumerUploadStatus = 200,
   testSet = new Response(XLSX_BYTES),
 }: {
@@ -79,6 +86,8 @@ function fakePortal({
   postulacion?: string;
   exportResponse?: Response;
   postulacionStatus?: number;
+  /** The page's body fails half way, as when DGII's connection drops. */
+  postulacionBroken?: boolean;
   consumerUploadStatus?: number;
   testSet?: Response;
 } = {}) {
@@ -119,7 +128,9 @@ function fakePortal({
       case `${ROOT}/Postulacion`:
         return Promise.resolve(
           holdsSession(cookie)
-            ? new Response(postulacion, { status: postulacionStatus })
+            ? new Response(postulacionBroken ? brokenBody() : postulacion, {
+                status: postulacionStatus,
+              })
             : redirect(`${ROOT}/Login`),
         );
       case `${ROOT}/Postulacion/Exportar`:
@@ -222,6 +233,12 @@ describe('createPortalClient', () => {
       const portal = fakePortal({ postulacion: flow(0) });
       const session = await clientOf(portal).sessionFor('131000001', 'right');
       await expect(session.status()).rejects.toBeInstanceOf(PortalError);
+    });
+
+    it('says the portal is unavailable when its answer is cut off half way', async () => {
+      const portal = fakePortal({ postulacionBroken: true });
+      const session = await clientOf(portal).sessionFor('131000001', 'right');
+      await expect(session.status()).rejects.toBeInstanceOf(PortalUnavailableError);
     });
 
     it('says the portal is unavailable when it fails on its side', async () => {
@@ -425,6 +442,13 @@ describe('createPortalClient', () => {
       await expect(session.downloadTestSet('data')).rejects.toThrow(
         'El portal no entregó el set de pruebas (200): El set no está disponible.',
       );
+    });
+
+    it('says the portal is unavailable when the file is cut off half way', async () => {
+      const portal = fakePortal({ testSet: new Response(brokenBody()) });
+      const session = await clientOf(portal).sessionFor('131000001', 'right');
+
+      await expect(session.downloadTestSet('data')).rejects.toBeInstanceOf(PortalUnavailableError);
     });
 
     it('fails with the status when the portal refuses', async () => {

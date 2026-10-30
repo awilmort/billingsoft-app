@@ -76,6 +76,18 @@ export interface PortalClient {
   sessionFor(rnc: string, password: string): Promise<PortalSession>;
 }
 
+/**
+ * A response body, read. The connection can drop (or DGII answer something HTTP does not allow)
+ * after the headers came, which is the portal being unavailable like any failed request.
+ */
+async function bodyOf<T>(read: () => Promise<T>): Promise<T> {
+  try {
+    return await read();
+  } catch {
+    throw new PortalUnavailableError('La respuesta del portal de la DGII se interrumpió.');
+  }
+}
+
 /** The form fields a browser would send: disabled ones are not, a select sends its selected option. */
 function formFields($: cheerio.CheerioAPI, formSelector: string) {
   const fields: [string, string][] = [];
@@ -199,7 +211,8 @@ export function createPortalClient({ fetch: fetcher = fetch }: { fetch?: typeof 
 
     async function authenticate() {
       jar.clear();
-      const login = cheerio.load(await (await request(`${PORTAL_ROOT}/Login`)).response.text());
+      const loginPage = (await request(`${PORTAL_ROOT}/Login`)).response;
+      const login = cheerio.load(await bodyOf(() => loginPage.text()));
       await request(`${PORTAL_ROOT}/Login/SignIn`, {
         method: 'POST',
         headers: { 'content-type': 'application/x-www-form-urlencoded' },
@@ -238,7 +251,7 @@ export function createPortalClient({ fetch: fetcher = fetch }: { fetch?: typeof 
     async function page(path: string) {
       const { response } = await signedIn(path);
       if (!response.ok) throw new PortalError(`El portal de la DGII respondió ${response.status}.`);
-      return cheerio.load(await response.text());
+      return cheerio.load(await bodyOf(() => response.text()));
     }
 
     await authenticate();
@@ -287,7 +300,7 @@ export function createPortalClient({ fetch: fetcher = fetch }: { fetch?: typeof 
           method: 'POST',
           body,
         });
-        const text = (await response.text()).replace(/^\uFEFF/, '').trimStart();
+        const text = (await bodyOf(() => response.text())).replace(/^\uFEFF/, '').trimStart();
         if (!response.ok || !text.startsWith('<?xml')) {
           const reason = visibleErrors(cheerio.load(text));
           throw new PortalError(
@@ -329,7 +342,7 @@ export function createPortalClient({ fetch: fetcher = fetch }: { fetch?: typeof 
 
       async downloadTestSet(set) {
         const { response } = await signedIn(TEST_SET_DOWNLOAD[set]);
-        const bytes = new Uint8Array(await response.arrayBuffer());
+        const bytes = new Uint8Array(await bodyOf(() => response.arrayBuffer()));
         // An .xlsx is a zip; anything else is a page of the portal saying why it gave none.
         const isZip = bytes[0] === 0x50 && bytes[1] === 0x4b;
         if (!response.ok || !isZip) {
