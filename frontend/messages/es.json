@@ -950,7 +950,7 @@
             "uploading_application": "Enviando la postulación firmada a la DGII…",
             "awaiting_review": "Enviado. Esperando a que la DGII lo revise; BillingSoft consulta el portal cada pocos instantes.",
             "application_rejected": "La DGII no aceptó la postulación.",
-            "downloading_test_set": "Descargando del portal los datos de las pruebas…",
+            "preparing_test_set": "Preparando y firmando los comprobantes de prueba con los datos de su empresa…",
             "sending_test_set": "Enviando los comprobantes de prueba a la DGII ({done} de {total} aceptados)…",
             "uploading_consumer_invoices": "Subiendo al portal las facturas de consumo firmadas…",
             "test_set_rejected": "La DGII no aceptó lo enviado en las pruebas.",

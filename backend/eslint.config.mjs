@@ -35,6 +35,9 @@ export default [
           paths: [
             { name: 'node-forge', message: CUSTODY_ONLY },
             { name: '@aws-sdk/client-kms', message: CUSTODY_ONLY },
+            // cheerio's main entry imports `undici`, which installs itself as the HTTP client of
+            // every `fetch` in the process, DGII's calls included. `slim` does not.
+            { name: 'cheerio', message: "Import from 'cheerio/slim', which leaves `fetch` alone." },
           ],
           patterns: [
             {

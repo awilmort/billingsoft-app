@@ -22,9 +22,6 @@ const exportedXml = (software = SOFTWARE) =>
   `<UrlRecepcion>https://${software.receptionHost}/fe/recepcion/api/ecf</UrlRecepcion>` +
   `<UrlAprobacionComercial>https://${software.approvalHost}/fe/aprobacioncomercial/api/ecf</UrlAprobacionComercial></SolicitudRegistroEmisor>`;
 
-const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
-const EXCEL = new Uint8Array([0x50, 0x4b, 3, 4]);
-
 const token = '<input name="__RequestVerificationToken" type="hidden" value="tok-1" />';
 const loginPage = `<form action="${ROOT}/Login/SignIn" method="post">${token}</form>`;
 
@@ -72,14 +69,12 @@ function fakePortal({
   postulacion = flow(1) + exportForm + uploadForm,
   exportResponse = new Response(exportedXml()),
   postulacionStatus = 200,
-  testSetResponse = () => new Response(EXCEL, { headers: { 'content-type': XLSX } }),
   consumerUploadStatus = 200,
 }: {
   password?: string;
   postulacion?: string;
   exportResponse?: Response;
   postulacionStatus?: number;
-  testSetResponse?: () => Response;
   consumerUploadStatus?: number;
 } = {}) {
   const sent: Sent[] = [];
@@ -122,13 +117,12 @@ function fakePortal({
         return Promise.resolve(exportResponse);
       case `${ROOT}/Postulacion/Guardar`:
         return Promise.resolve(html('<h1>Recibido</h1>'));
-      case `${ROOT}/Postulacion/DescargarSetDatos`:
-      case `${ROOT}/Postulacion/DescargarSetDatosACECF`:
-        return Promise.resolve(
-          cookie.includes('session=ok') && !expired ? testSetResponse() : redirect(`${ROOT}/Login`),
-        );
       case `${ROOT}/Postulacion/GuardarFacturaConsumo`:
-        return Promise.resolve(new Response('{}', { status: consumerUploadStatus }));
+        return Promise.resolve(
+          cookie.includes('session=ok') && !expired
+            ? new Response('{}', { status: consumerUploadStatus })
+            : redirect(`${ROOT}/Login`),
+        );
       default:
         return Promise.resolve(new Response('no', { status: 404 }));
     }
@@ -324,52 +318,6 @@ describe('createPortalClient', () => {
     });
   });
 
-  describe('downloadTestSet', () => {
-    it.each([
-      ['data', 'DescargarSetDatos'],
-      ['approvals', 'DescargarSetDatosACECF'],
-    ] as const)('downloads the %s set as the file the portal gives', async (set, action) => {
-      const portal = fakePortal();
-      const session = await clientOf(portal).signIn('131000001', 'right');
-
-      const file = await session.downloadTestSet(set);
-
-      expect([...file]).toEqual([...EXCEL]);
-      expect(portal.sent.at(-1)).toMatchObject({
-        method: 'GET',
-        path: `${ROOT}/Postulacion/${action}`,
-      });
-    });
-
-    it('says why the portal gave a page instead of the file', async () => {
-      const portal = fakePortal({
-        testSetResponse: () =>
-          new Response('<div class="alert alert-danger">Debe completar el paso anterior.</div>', {
-            headers: { 'content-type': 'text/html' },
-          }),
-      });
-      const session = await clientOf(portal).signIn('131000001', 'right');
-
-      const error = await session.downloadTestSet('data').catch((err: unknown) => err);
-
-      expect(error).toBeInstanceOf(PortalError);
-      expect((error as Error).message).toContain('Debe completar el paso anterior.');
-    });
-
-    it('fails when the portal answers an error status', async () => {
-      const portal = fakePortal({ testSetResponse: () => new Response('no', { status: 400 }) });
-      const session = await clientOf(portal).signIn('131000001', 'right');
-      await expect(session.downloadTestSet('data')).rejects.toBeInstanceOf(PortalError);
-    });
-
-    it('treats the portal ending the session as unavailable', async () => {
-      const portal = fakePortal();
-      const session = await clientOf(portal).signIn('131000001', 'right');
-      portal.expireSession();
-      await expect(session.downloadTestSet('data')).rejects.toBeInstanceOf(PortalUnavailableError);
-    });
-  });
-
   describe('uploadConsumerInvoice', () => {
     it('uploads the signed XML as the `uploadArchivoFactura` file the portal’s page sends', async () => {
       const portal = fakePortal();
@@ -385,6 +333,15 @@ describe('createPortalClient', () => {
       const file = (post.body as FormData).get('uploadArchivoFactura') as File;
       expect(file.name).toBe('131000001E320000000001.xml');
       expect(await file.text()).toBe('<signed/>');
+    });
+
+    it('treats the portal ending the session as unavailable', async () => {
+      const portal = fakePortal();
+      const session = await clientOf(portal).signIn('131000001', 'right');
+      portal.expireSession();
+      await expect(session.uploadConsumerInvoice('a.xml', '<signed/>')).rejects.toBeInstanceOf(
+        PortalUnavailableError,
+      );
     });
 
     it('fails when the portal does not accept the invoice', async () => {

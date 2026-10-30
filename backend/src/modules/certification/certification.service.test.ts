@@ -518,6 +518,65 @@ describe('importSet, the data set', () => {
   });
 });
 
+describe('importTemplate, the sets BillingSoft keeps', () => {
+  beforeEach(() => start('automated'));
+  const importTemplate = (set: 'data' | 'approvals') =>
+    inTenant(() => certification.importTemplate(set, ACTOR));
+
+  it('builds, signs and keeps DGII’s data set for the Organization’s RNC', async () => {
+    const progress = await importTemplate('data');
+
+    const count = (kind: string) => progress.documents.filter((d) => d.kind === kind).length;
+    expect([count('ecf'), count('consumer'), count('rfce')]).toEqual([21, 4, 4]);
+    expect(progress.phase).toBe('ready');
+    const stored = await inTenant(() => SetDocument.find().lean());
+    for (const document of stored) {
+      expect(verifiesXmlSignature(document.xml, certificate.certificateDer)).toBe(true);
+      expect(document.xml).toContain(`<RNCEmisor>${RNC}</RNCEmisor>`);
+      expect(document.fileName.startsWith(RNC)).toBe(true);
+    }
+  });
+
+  it('builds, signs and keeps DGII’s approvals set for the Organization’s RNC, dated now', async () => {
+    const progress = await importTemplate('approvals');
+
+    expect(progress.documents).toHaveLength(11);
+    expect(progress.documents.every(({ kind }) => kind === 'acecf')).toBe(true);
+    const stored = await inTenant(() => SetDocument.find().lean());
+    for (const document of stored) {
+      expect(verifiesXmlSignature(document.xml, certificate.certificateDer)).toBe(true);
+      expect(document.xml).toContain(`<RNCComprador>${RNC}</RNCComprador>`);
+      expect(document.xml).toContain('<FechaHoraAprobacionComercial>28-10-2026 16:00:00<');
+    }
+  });
+
+  it('sends what it built to DGII’s services like any other set', async () => {
+    await importTemplate('approvals');
+
+    expect(await sendAll('approvals')).toMatchObject({ phase: 'complete' });
+    expect(dgii.callsTo('aprobacioncomercial')).toHaveLength(11);
+  });
+
+  it('replaces a set DGII rejected with a new one, and refuses one being sent', async () => {
+    await importTemplate('data');
+    await inTenant(() =>
+      SetDocument.updateOne({ set: 'data', kind: 'ecf' }, { status: 'rejected' }),
+    );
+    expect((await importTemplate('data')).phase).toBe('ready');
+
+    await inTenant(() =>
+      SetDocument.updateOne({ set: 'data', kind: 'ecf' }, { status: 'in_process' }),
+    );
+    expect((await rejection(importTemplate('data'))).status).toBe(409);
+  });
+
+  it('needs the certification started', async () => {
+    await inTenant(() => CertificationRecord.deleteMany({}));
+
+    expect((await rejection(importTemplate('data'))).status).toBe(409);
+  });
+});
+
 describe('advance, sending the data set', () => {
   beforeEach(async () => {
     await start();

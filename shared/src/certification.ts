@@ -133,7 +133,7 @@ export const AUTOMATION_ACTIVITIES = [
   'awaiting_review',
   'retrying_application',
   'application_rejected',
-  'downloading_test_set',
+  'preparing_test_set',
   'sending_test_set',
   'uploading_consumer_invoices',
   'test_set_rejected',

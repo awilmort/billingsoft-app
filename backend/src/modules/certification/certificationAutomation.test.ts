@@ -97,16 +97,15 @@ beforeEach(async () => {
     submitApplication: vi.fn<PortalSession['submitApplication']>(async () => {
       await showing('submitApplication')();
     }),
-    downloadTestSet: vi.fn<PortalSession['downloadTestSet']>(async () => {
-      await showing('downloadTestSet')();
-      return Buffer.from('excel');
-    }),
     uploadConsumerInvoice: vi.fn<PortalSession['uploadConsumerInvoice']>(async () => {
       await showing('uploadConsumerInvoice')();
     }),
   };
   sets = {
-    importSet: vi.fn<CertificationSets['importSet']>(() => Promise.resolve(progressOf('ready'))),
+    importTemplate: vi.fn<CertificationSets['importTemplate']>(async () => {
+      await showing('importTemplate')();
+      return progressOf('ready');
+    }),
     advance: vi.fn<CertificationSets['advance']>(() => Promise.resolve(progressOf('sending'))),
   };
   portal = {
@@ -623,31 +622,26 @@ describe('runDue, at the tests (steps 2 and 3)', () => {
       [2, 'data'],
       [3, 'approvals'],
     ] as const)(
-      'downloads the set of step %i, as the Organization’s, and prepares it',
+      'prepares the set of step %i for the Organization, without asking the portal for it',
       async (step, set) => {
         atStep(step);
         await started();
 
         await runDue();
 
-        expect(session.downloadTestSet).toHaveBeenCalledWith(set);
-        expect(sets.importSet).toHaveBeenCalledWith(
-          set,
-          Buffer.from('excel').toString('base64'),
-          ACTOR,
-        );
+        expect(sets.importTemplate).toHaveBeenCalledWith(set, ACTOR);
         expect(await progress()).toMatchObject({
           phase: 'running',
           activity: 'sending_test_set',
           portalStep: step,
         });
-        expect(shownDuring.downloadTestSet).toBe('downloading_test_set');
+        expect(shownDuring.importTemplate).toBe('preparing_test_set');
       },
     );
 
     it('reports a set it cannot use, with the reason, for support', async () => {
       atStep(2);
-      sets.importSet.mockRejectedValue(
+      sets.importTemplate.mockRejectedValue(
         new AppError(
           400,
           'VALIDATION_ERROR',
@@ -664,22 +658,6 @@ describe('runDue, at the tests (steps 2 and 3)', () => {
         hint: 'support',
       });
     });
-
-    it('says why the portal would not give the set', async () => {
-      atStep(2);
-      session.downloadTestSet.mockRejectedValue(
-        new PortalError('El portal no entregó el set de pruebas: Debe completar el paso anterior.'),
-      );
-      await started();
-
-      await runDue();
-
-      expect(await progress()).toMatchObject({
-        phase: 'blocked',
-        activity: 'portal_error',
-      });
-      expect((await progress()).message).toContain('Debe completar el paso anterior.');
-    });
   });
 
   describe('with the set', () => {
@@ -693,7 +671,7 @@ describe('runDue, at the tests (steps 2 and 3)', () => {
       await runDue();
       await runDue();
 
-      expect(session.downloadTestSet).not.toHaveBeenCalled();
+      expect(sets.importTemplate).not.toHaveBeenCalled();
       expect(sets.advance).toHaveBeenCalledTimes(2);
       expect(sets.advance).toHaveBeenCalledWith('data');
       expect(await progress()).toMatchObject({ phase: 'running', activity: 'sending_test_set' });
@@ -719,13 +697,13 @@ describe('runDue, at the tests (steps 2 and 3)', () => {
         message: 'E310000000001: El RNC no existe',
         hint: 'support',
       });
-      expect(session.downloadTestSet).not.toHaveBeenCalled();
+      expect(sets.importTemplate).not.toHaveBeenCalled();
 
       await start();
       await runDue();
 
-      expect(session.downloadTestSet).toHaveBeenCalledWith('data');
-      expect(sets.importSet).toHaveBeenCalledTimes(1);
+      expect(sets.importTemplate).toHaveBeenCalledWith('data', ACTOR);
+      expect(sets.importTemplate).toHaveBeenCalledTimes(1);
       expect(await progress()).toMatchObject({ phase: 'running', activity: 'sending_test_set' });
     });
 

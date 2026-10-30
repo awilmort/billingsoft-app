@@ -1,5 +1,5 @@
-import { PORTAL_STEP_COUNT, type CertificationSet } from '@billingsoft/shared';
-import * as cheerio from 'cheerio';
+import { PORTAL_STEP_COUNT } from '@billingsoft/shared';
+import * as cheerio from 'cheerio/slim';
 import { REQUEST_TIMEOUT_MS } from '../dgii/http';
 
 /**
@@ -59,8 +59,6 @@ export interface PortalSession {
   exportApplication(software: PortalSoftware): Promise<string>;
   /** Step 1: uploads the application, signed. */
   submitApplication(signedXml: string): Promise<void>;
-  /** Steps 2 and 3: DGII's Excel with the data of the tests `set` asks the Organization to send. */
-  downloadTestSet(set: CertificationSet): Promise<Buffer>;
   /** Step 2: uploads the full e-CF of a consumer invoice under DOP 250,000, signed. */
   uploadConsumerInvoice(fileName: string, signedXml: string): Promise<void>;
 }
@@ -89,11 +87,7 @@ function formFields($: cheerio.CheerioAPI, formSelector: string) {
   return fields;
 }
 
-/** What the portal's buttons call for steps 2 and 3, next to the Postulación page they are on. */
-const TEST_SET_DOWNLOADS = {
-  data: `${PORTAL_ROOT}/Postulacion/DescargarSetDatos`,
-  approvals: `${PORTAL_ROOT}/Postulacion/DescargarSetDatosACECF`,
-} as const satisfies Record<CertificationSet, string>;
+/** What the portal's button for the consumer invoices of step 2 calls. */
 const CONSUMER_INVOICE_UPLOAD = `${PORTAL_ROOT}/Postulacion/GuardarFacturaConsumo`;
 
 const FORMS = {
@@ -296,18 +290,6 @@ export function createPortalClient({ fetch: fetcher = fetch }: { fetch?: typeof 
         if (!response.ok) {
           throw new PortalError(`El portal rechazó la postulación (${response.status}).`);
         }
-      },
-
-      async downloadTestSet(set) {
-        const { response } = await signedIn(TEST_SET_DOWNLOADS[set]);
-        // An error or the login page comes back as HTML where the Excel should be.
-        if (!response.ok || response.headers.get('content-type')?.includes('text/html')) {
-          const reason = visibleErrors(cheerio.load(await response.text()));
-          throw new PortalError(
-            `El portal no entregó el set de pruebas${reason ? `: ${reason}` : ` (${response.status}).`}`,
-          );
-        }
-        return Buffer.from(await response.arrayBuffer());
       },
 
       async uploadConsumerInvoice(fileName, signedXml) {

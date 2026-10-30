@@ -96,7 +96,7 @@ export function automationProgressOf(
 
 /** The wizard's engine for DGII's test sets (certification.service.ts), which the automation drives. */
 export interface CertificationSets {
-  importSet(set: CertificationSet, xlsx: string, actor: string): Promise<SetProgress>;
+  importTemplate(set: CertificationSet, actor: string): Promise<SetProgress>;
   advance(set: CertificationSet): Promise<SetProgress>;
 }
 
@@ -284,15 +284,13 @@ export function createCertificationAutomation({
     };
   }
 
-  /** Downloads DGII's data for the tests of `set` and prepares them, signed, ready to send. */
+  /** Prepares the tests of `set` for the Organization's RNC, signed, ready to send. */
   async function importTestSet(
     set: CertificationSet,
-    session: PortalSession,
     automation: StoredAutomation,
   ): Promise<Outcome> {
-    await doing('downloading_test_set');
-    const file = await session.downloadTestSet(set);
-    await sets.importSet(set, file.toString('base64'), requestedBy(automation));
+    await doing('preparing_test_set');
+    await sets.importTemplate(set, requestedBy(automation));
     return { phase: 'running', activity: 'sending_test_set', runAgainInMs: 0 };
   }
 
@@ -338,10 +336,10 @@ export function createCertificationAutomation({
   }
 
   /**
-   * Steps 2 and 3: the tests. BillingSoft downloads the data DGII gives for them, builds and signs
-   * the documents, sends them to DGII's services one at a time (the wizard's engine) and, for the
+   * Steps 2 and 3: the tests. BillingSoft builds and signs the documents from its copy of DGII's
+   * data (testSets.ts), sends them to DGII's services one at a time (the wizard's engine) and, for the
    * consumer invoices, uploads them to the portal. A document DGII rejects stops it: DGII's rules
-   * ask for a new set, which is downloaded when the Organization starts again.
+   * ask for a new set, which is made when the Organization starts again.
    */
   async function tests(
     set: CertificationSet,
@@ -350,11 +348,11 @@ export function createCertificationAutomation({
     automation: StoredAutomation,
     restarted: boolean,
   ): Promise<Outcome> {
-    if (!(await SetDocument.exists({ set }))) return importTestSet(set, session, automation);
+    if (!(await SetDocument.exists({ set }))) return importTestSet(set, automation);
 
     const progress = await sets.advance(set);
     if (progress.phase === 'blocked') {
-      if (restarted) return importTestSet(set, session, automation);
+      if (restarted) return importTestSet(set, automation);
       const rejected = progress.documents.find(({ status }) => status === 'rejected')!;
       const message = [`${rejected.key}:`, ...rejected.messages].join(' ');
       return {

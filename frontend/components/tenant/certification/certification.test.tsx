@@ -895,7 +895,10 @@ describe('the automated certification', () => {
   });
 
   it.each([
-    ['downloading_test_set', 'Descargando del portal los datos de las pruebas…'],
+    [
+      'preparing_test_set',
+      'Preparando y firmando los comprobantes de prueba con los datos de su empresa…',
+    ],
     ['uploading_consumer_invoices', 'Subiendo al portal las facturas de consumo firmadas…'],
   ] as const)('says what it does when it is %s', async (activity, text) => {
     stubApi({

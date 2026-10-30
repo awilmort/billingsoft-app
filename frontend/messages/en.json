@@ -950,7 +950,7 @@
             "uploading_application": "Sending the signed application to DGII…",
             "awaiting_review": "Sent. Waiting for DGII to review it; BillingSoft checks the portal every few moments.",
             "application_rejected": "DGII did not accept the application.",
-            "downloading_test_set": "Downloading the test data from the portal…",
+            "preparing_test_set": "Preparing and signing the test documents with your company's data…",
             "sending_test_set": "Sending the test documents to DGII ({done} of {total} accepted)…",
             "uploading_consumer_invoices": "Uploading the signed consumer invoices to the portal…",
             "test_set_rejected": "DGII did not accept what was sent for the tests.",

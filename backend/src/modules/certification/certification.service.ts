@@ -41,7 +41,8 @@ import { nextAction, perform, phaseOf, type SetClient, type SetItem } from './se
 import type { Simulation } from './simulation';
 import { automationProgressOf } from './certificationAutomation';
 import { createPortalFileSigning, type PortalFileKind } from './portalFiles';
-import { readWorkbook } from './workbook';
+import { templateSheets } from './testSets';
+import { readWorkbook, type SheetRow } from './workbook';
 
 /**
  * The e-CF issuer certification wizard's backend (BILLINGSOFT_ARCHITECTURE.md §3.5): starts an
@@ -339,9 +340,8 @@ export function createCertification({
   }
 
   /** The documents of the data set, signed: its e-CFs, and the summary of each small consumer invoice. */
-  async function signedDataSet(xlsx: string, actor: string) {
+  async function signedDataSet(sheets: Record<string, SheetRow[]>, actor: string) {
     const found = await organization();
-    const sheets = sheetsOf(xlsx);
     const ecfs = unsignedEcfs(sheets, found.rnc, now());
     const summaries = summaryRows(sheets);
     const summarized = new Set(summaries.map((row) => row.ENCF));
@@ -385,9 +385,9 @@ export function createCertification({
   }
 
   /** The approvals of the approvals set, signed. */
-  async function signedApprovals(xlsx: string, actor: string) {
+  async function signedApprovals(sheets: Record<string, SheetRow[]>, actor: string) {
     const found = await organization();
-    const approvals = unsignedApprovals(sheetsOf(xlsx));
+    const approvals = unsignedApprovals(sheets);
     const repeated = approvals.find(
       (approval, index) => approvals.findIndex((other) => other.encf === approval.encf) !== index,
     );
@@ -416,13 +416,14 @@ export function createCertification({
   }
 
   /**
-   * Replaces the Organization's `set` with the one in `xlsx` (DGII's Excel, as base64): builds every
+   * Replaces the Organization's `set` with the one in `sheets` (DGII's Excel, read): builds every
    * document, signs it and keeps it, ready to send. Refused while the set in place is being sent;
-   * one nothing was sent from, or that DGII rejected, is replaced.
+   * one nothing was sent from, or that DGII rejected, is replaced. `sheets` is read by `build`, so
+   * a file that is not DGII's Excel is refused the way any set it cannot use is.
    */
-  async function importSet(
+  async function replaceSet(
     set: CertificationSet,
-    xlsx: string,
+    sheets: () => Record<string, SheetRow[]>,
     actor: string,
   ): Promise<SetProgress> {
     await requireStarted();
@@ -435,13 +436,28 @@ export function createCertification({
     let documents;
     try {
       documents =
-        set === 'data' ? await signedDataSet(xlsx, actor) : await signedApprovals(xlsx, actor);
+        set === 'data'
+          ? await signedDataSet(sheets(), actor)
+          : await signedApprovals(sheets(), actor);
     } catch (err) {
       throw toAppError(err);
     }
     await SetDocument.deleteMany({ set });
     await SetDocument.insertMany(documents.map((document) => ({ ...document, set })));
     return progressOf(await setItems(set));
+  }
+
+  /** Replaces `set` with the one in `xlsx`, DGII's Excel as base64 (the guided wizard's upload). */
+  const importSet = (set: CertificationSet, xlsx: string, actor: string) =>
+    replaceSet(set, () => sheetsOf(xlsx), actor);
+
+  /**
+   * Replaces `set` with BillingSoft's own copy of DGII's, made out for the Organization's RNC (the
+   * automated certification): the Organization has no Excel to give.
+   */
+  async function importTemplate(set: CertificationSet, actor: string) {
+    const { rnc } = await organization();
+    return replaceSet(set, () => templateSheets(set, rnc, now()), actor);
   }
 
   /**
@@ -515,6 +531,7 @@ export function createCertification({
     markStage,
     signFile,
     importSet,
+    importTemplate,
     advance,
     advanceSimulation,
     documentFile,

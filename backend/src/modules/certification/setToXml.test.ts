@@ -7,7 +7,7 @@ const schema = readSchemaTree(dgiiSchemaText('31'));
 
 /** A type 31 case as DGII's set writes it: only some columns hold a value, the rest say `#e`. */
 const CASE: Record<string, string> = {
-  CasoPrueba: '131918794E310000000001',
+  CasoPrueba: '131000001E310000000001',
   Version: '1.0',
   TipoeCF: '31',
   ENCF: 'E310000000001',
@@ -19,7 +19,7 @@ const CASE: Record<string, string> = {
   'MontoPago[1]': '7080.00',
   'FormaPago[2]': '#e',
   'MontoPago[2]': '#e',
-  RNCEmisor: '131918794',
+  RNCEmisor: '131000001',
   RazonSocialEmisor: 'WILMORT SRL',
   DireccionEmisor: 'Calle 1',
   FechaEmision: '01-04-2020',
@@ -59,7 +59,7 @@ describe('rowToXml', () => {
       'ECF/Encabezado/IdDoc/TipoPago=1',
       'ECF/Encabezado/IdDoc/TablaFormasPago/FormaDePago/FormaPago=1',
       'ECF/Encabezado/IdDoc/TablaFormasPago/FormaDePago/MontoPago=7080.00',
-      'ECF/Encabezado/Emisor/RNCEmisor=131918794',
+      'ECF/Encabezado/Emisor/RNCEmisor=131000001',
       'ECF/Encabezado/Emisor/RazonSocialEmisor=WILMORT SRL',
       'ECF/Encabezado/Emisor/DireccionEmisor=Calle 1',
       'ECF/Encabezado/Emisor/FechaEmision=01-04-2020',
