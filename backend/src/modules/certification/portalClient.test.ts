@@ -122,12 +122,12 @@ function fakePortal({
         return Promise.resolve(exportResponse);
       case `${ROOT}/Postulacion/Guardar`:
         return Promise.resolve(html('<h1>Recibido</h1>'));
-      case `${ROOT}/DescargarSetDatos`:
-      case `${ROOT}/DescargarSetDatosACECF`:
+      case `${ROOT}/Postulacion/DescargarSetDatos`:
+      case `${ROOT}/Postulacion/DescargarSetDatosACECF`:
         return Promise.resolve(
           cookie.includes('session=ok') && !expired ? testSetResponse() : redirect(`${ROOT}/Login`),
         );
-      case `${ROOT}/GuardarFacturaConsumo`:
+      case `${ROOT}/Postulacion/GuardarFacturaConsumo`:
         return Promise.resolve(new Response('{}', { status: consumerUploadStatus }));
       default:
         return Promise.resolve(new Response('no', { status: 404 }));
@@ -335,7 +335,10 @@ describe('createPortalClient', () => {
       const file = await session.downloadTestSet(set);
 
       expect([...file]).toEqual([...EXCEL]);
-      expect(portal.sent.at(-1)).toMatchObject({ method: 'GET', path: `${ROOT}/${action}` });
+      expect(portal.sent.at(-1)).toMatchObject({
+        method: 'GET',
+        path: `${ROOT}/Postulacion/${action}`,
+      });
     });
 
     it('says why the portal gave a page instead of the file', async () => {
@@ -375,7 +378,10 @@ describe('createPortalClient', () => {
       await session.uploadConsumerInvoice('131000001E320000000001.xml', '<signed/>');
 
       const post = portal.sent.at(-1)!;
-      expect(post).toMatchObject({ method: 'POST', path: `${ROOT}/GuardarFacturaConsumo` });
+      expect(post).toMatchObject({
+        method: 'POST',
+        path: `${ROOT}/Postulacion/GuardarFacturaConsumo`,
+      });
       const file = (post.body as FormData).get('uploadArchivoFactura') as File;
       expect(file.name).toBe('131000001E320000000001.xml');
       expect(await file.text()).toBe('<signed/>');

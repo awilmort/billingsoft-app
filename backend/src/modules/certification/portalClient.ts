@@ -89,15 +89,12 @@ function formFields($: cheerio.CheerioAPI, formSelector: string) {
   return fields;
 }
 
-/**
- * What the portal's buttons call for steps 2 and 3. They are not under `/Postulacion`: the portal's
- * script takes its page's address and swaps the last segment for the action.
- */
+/** What the portal's buttons call for steps 2 and 3, next to the Postulación page they are on. */
 const TEST_SET_DOWNLOADS = {
-  data: `${PORTAL_ROOT}/DescargarSetDatos`,
-  approvals: `${PORTAL_ROOT}/DescargarSetDatosACECF`,
+  data: `${PORTAL_ROOT}/Postulacion/DescargarSetDatos`,
+  approvals: `${PORTAL_ROOT}/Postulacion/DescargarSetDatosACECF`,
 } as const satisfies Record<CertificationSet, string>;
-const CONSUMER_INVOICE_UPLOAD = `${PORTAL_ROOT}/GuardarFacturaConsumo`;
+const CONSUMER_INVOICE_UPLOAD = `${PORTAL_ROOT}/Postulacion/GuardarFacturaConsumo`;
 
 const FORMS = {
   export: 'form[action$="/Postulacion/Exportar"]',
