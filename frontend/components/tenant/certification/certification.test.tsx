@@ -4,6 +4,7 @@ import {
   SIMULATION_REQUIREMENTS,
   type CertificationState,
   type SetProgress,
+  type SimulationProgress,
 } from '@billingsoft/shared';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -11,6 +12,7 @@ import { requestsMade, sentBody, stubApi } from '@/test/api-stub';
 import { renderAsTenantPage, renderWithProviders } from '@/test/render';
 import { CertificationView } from './certification-view';
 import { SetPanel } from './set-panel';
+import { SimulationGenerator } from './simulation-generator';
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -23,11 +25,33 @@ function chooseFile(label: RegExp, file: File) {
   fireEvent.change(screen.getByLabelText(label), { target: { files: [file] } });
 }
 
+type Requirement = SimulationProgress['requirements'][number];
+
+/** The simulation in `phase`, every kind as `requirement` says (nothing accepted by default). */
+function simulationAt(
+  phase: SimulationProgress['phase'],
+  requirement: (id: Requirement['id'], required: number) => Partial<Requirement> = () => ({}),
+): SimulationProgress {
+  return {
+    phase,
+    requirements: SIMULATION_REQUIREMENTS.map(({ id, required }) => ({
+      id,
+      required,
+      accepted: 0,
+      status: 'pending',
+      messages: [],
+      ...requirement(id, required),
+    })),
+  };
+}
+
 /** The state of an Organization that started: its first stage current, nothing done. */
 function stateFor(overrides: Partial<CertificationState> = {}): CertificationState {
   return {
     started: true,
     environment: 'certecf',
+    mode: 'guided',
+    hasPortalPassword: false,
     certificateReady: true,
     stages: CERTIFICATION_STAGES.map((stage, index) => ({
       stage,
@@ -35,7 +59,7 @@ function stateFor(overrides: Partial<CertificationState> = {}): CertificationSta
       markedComplete: false,
       confirmations: [],
     })),
-    simulation: SIMULATION_REQUIREMENTS.map(({ id, required }) => ({ id, required, accepted: 0 })),
+    simulation: simulationAt('ready'),
     forms: {
       softwareName: 'BillingSoft',
       softwareVersion: '1',
@@ -101,12 +125,51 @@ describe('before the Organization starts', () => {
         /ambiente de certificación de la DGII, donde no tienen efecto fiscal/,
       ),
     ).toBeDefined();
-    click(screen.getByRole('button', { name: 'Empezar la certificación' }));
+    click(screen.getByRole('button', { name: 'Usar el asistente paso a paso' }));
 
     expect(
       await screen.findByRole('navigation', { name: 'Etapas de la certificación' }),
     ).toBeDefined();
     expect(requestsMade(fetchMock)).toContain('POST /api/certification/start');
+    expect(sentBody(fetchMock, 1)).toEqual({ mode: 'guided' });
+  });
+
+  it('offers the two ways as cards, and starts the automated one when it is chosen', async () => {
+    const fetchMock = stubApi({
+      '/api/certification': {
+        status: 200,
+        body: stateFor({ started: false, environment: 'testecf' }),
+      },
+      'POST /api/certification/start': {
+        status: 200,
+        body: stateFor({ mode: 'automated' }),
+      },
+    });
+    renderAsTenantPage(<CertificationView />);
+
+    expect(await screen.findByRole('heading', { name: 'Asistente paso a paso' })).toBeDefined();
+    expect(screen.getByRole('heading', { name: 'Certificación automática' })).toBeDefined();
+    click(screen.getByRole('button', { name: 'Usar la certificación automática' }));
+
+    expect(
+      await screen.findByRole('heading', { name: /pida a la DGII ser emisor electrónico/ }),
+    ).toBeDefined();
+    expect(sentBody(fetchMock, 1)).toEqual({ mode: 'automated' });
+  });
+
+  it('does not let either way start without a certificate', async () => {
+    stubApi({
+      '/api/certification': {
+        status: 200,
+        body: stateFor({ started: false, certificateReady: false }),
+      },
+    });
+    renderAsTenantPage(<CertificationView />);
+
+    await screen.findByRole('heading', { name: 'Asistente paso a paso' });
+    for (const name of ['Usar el asistente paso a paso', 'Usar la certificación automática']) {
+      expect(screen.getByRole('button', { name }).hasAttribute('disabled')).toBe(true);
+    }
   });
 
   it('says a valid certificate is needed, and where to upload it', async () => {
@@ -224,27 +287,21 @@ describe('the stages', () => {
     expect((await screen.findByRole('alert')).textContent).toBe('El archivo ya está firmado.');
   });
 
-  it('shows what DGII accepted of the simulation, and where to issue more', async () => {
-    const simulation = SIMULATION_REQUIREMENTS.map(({ id, required }) => ({
-      id,
-      required,
-      accepted: id === '31' ? 3 : 0,
-    }));
+  it('shows what DGII accepted of the simulation, and generates the rest with one button', async () => {
+    const simulation = simulationAt('ready', (id) => (id === '31' ? { accepted: 3 } : {}));
     stubApi({ '/api/certification': { status: 200, body: atStage('simulation', { simulation }) } });
     renderAsTenantPage(<CertificationView />);
 
     const row = (await screen.findByText('Factura de crédito fiscal (31)')).closest('li')!;
     expect(within(row).getByText('3 de 4')).toBeDefined();
-    expect(screen.getByRole('link', { name: 'Emitir un comprobante' }).getAttribute('href')).toBe(
-      '/comprobantes/nuevo',
-    );
+    expect(screen.getByRole('button', { name: 'Continuar' })).toBeDefined();
+    expect(screen.queryByRole('link', { name: /Emitir/ })).toBeNull();
   });
 
   it('offers the printed representation of each kind DGII accepted', async () => {
-    const simulation = SIMULATION_REQUIREMENTS.map(({ id, required }) => ({
-      id,
-      required,
+    const simulation = simulationAt('complete', (id, required) => ({
       accepted: required,
+      status: 'complete',
       documentId: id === '31' ? '66aaaaaaaaaaaaaaaaaaaaaa' : undefined,
     }));
     stubApi({ '/api/certification': { status: 200, body: atStage('printed', { simulation }) } });
@@ -458,5 +515,217 @@ describe('SetPanel', () => {
     expect(calls).toBe(settled);
     // Sending can be started again, from where it stopped.
     expect(screen.getByRole('button', { name: 'Enviar a la DGII' })).toBeDefined();
+  });
+});
+
+describe('SimulationGenerator', () => {
+  const ADVANCE = 'POST /api/certification/simulation/advance';
+
+  it('generates step by step, retrying the rejected kinds on the first call only, until DGII accepted everything', async () => {
+    const steps = [
+      simulationAt('ready', (id) => (id === '31' ? { status: 'in_process' } : {})),
+      simulationAt('waiting', () => ({ status: 'in_process' })),
+      simulationAt('complete', (_, required) => ({ accepted: required, status: 'complete' })),
+    ];
+    let call = 0;
+    const fetchMock = stubApi({ [ADVANCE]: () => ({ status: 200, body: steps[call++] }) });
+    renderWithProviders(
+      <SimulationGenerator progress={simulationAt('ready')} pollIntervalMs={0} />,
+    );
+
+    click(screen.getByRole('button', { name: 'Generar y enviar los comprobantes' }));
+
+    await waitFor(() => expect(requestsMade(fetchMock)).toHaveLength(3));
+    expect([0, 1, 2].map((index) => sentBody(fetchMock, index))).toEqual([
+      { retry: true },
+      { retry: false },
+      { retry: false },
+    ]);
+  });
+
+  it('shows each kind as DGII has it: validating, with a spinner, and rejected, with DGII’s reasons', () => {
+    renderWithProviders(
+      <SimulationGenerator
+        progress={simulationAt('waiting', (id) =>
+          id === '31'
+            ? { status: 'in_process', accepted: 1 }
+            : id === '45'
+              ? { status: 'rejected', messages: ['102 RNC comprador no existe'] }
+              : {},
+        )}
+      />,
+    );
+
+    const validating = screen.getByText('Factura de crédito fiscal (31)').closest('li')!;
+    expect(
+      within(validating).getByText('En proceso').querySelector('.animate-spin'),
+    ).not.toBeNull();
+    expect(within(validating).getByText('1 de 4')).toBeDefined();
+    const rejected = screen.getByText('Gubernamental (45)').closest('li')!;
+    expect(within(rejected).getByText('Rechazado')).toBeDefined();
+    expect(within(rejected).getByText('102 RNC comprador no existe')).toBeDefined();
+    expect(
+      screen.getByRole('progressbar', { name: '1 de 25 comprobantes aceptados' }),
+    ).toBeDefined();
+  });
+
+  it('offers to retry when DGII’s rejections stopped it, and shows why a step failed', async () => {
+    stubApi({
+      [ADVANCE]: {
+        status: 409,
+        body: {
+          error: {
+            code: 'CONFLICT',
+            message: 'La simulación se genera con los datos del set de la DGII.',
+          },
+        },
+      },
+    });
+    renderWithProviders(
+      <SimulationGenerator
+        progress={simulationAt('blocked', (id) =>
+          id === '45' ? { status: 'rejected', messages: ['102 RNC comprador no existe'] } : {},
+        )}
+        pollIntervalMs={0}
+      />,
+    );
+    expect(screen.getByRole('alert').textContent).toContain('motivos de la DGII');
+
+    click(screen.getByRole('button', { name: 'Reintentar los rechazados' }));
+
+    await waitFor(() => expect(screen.getByText(/se genera con los datos del set/)).toBeDefined());
+    expect(screen.getByRole('button', { name: 'Reintentar los rechazados' })).toBeDefined();
+  });
+});
+
+describe('switching the way of completing the certification', () => {
+  it('lets a guided certification move to the automated one', async () => {
+    const fetchMock = stubApi({
+      '/api/certification': { status: 200, body: stateFor() },
+      'PUT /api/certification/mode': { status: 200, body: stateFor({ mode: 'automated' }) },
+    });
+    renderAsTenantPage(<CertificationView />);
+
+    click(await screen.findByRole('button', { name: 'Cambiar a certificación automática' }));
+
+    expect(
+      await screen.findByRole('heading', { name: /pida a la DGII ser emisor electrónico/ }),
+    ).toBeDefined();
+    expect(sentBody(fetchMock, 1)).toEqual({ mode: 'automated' });
+  });
+
+  it('lets an automated certification return to the wizard', async () => {
+    stubApi({
+      '/api/certification': { status: 200, body: stateFor({ mode: 'automated' }) },
+      'PUT /api/certification/mode': { status: 200, body: stateFor({ mode: 'guided' }) },
+    });
+    renderAsTenantPage(<CertificationView />);
+
+    click(await screen.findByRole('button', { name: 'Cambiar al asistente paso a paso' }));
+
+    expect(
+      await screen.findByRole('navigation', { name: 'Etapas de la certificación' }),
+    ).toBeDefined();
+  });
+});
+
+describe('the automated certification', () => {
+  const automated = (overrides: Partial<CertificationState> = {}) =>
+    stateFor({ mode: 'automated', ...overrides });
+
+  it('guides the request in the Oficina Virtual with its screenshots, before the password', async () => {
+    stubApi({ '/api/certification': { status: 200, body: automated() } });
+    renderAsTenantPage(<CertificationView />);
+
+    expect(await screen.findByRole('heading', { name: /pida a la DGII/ })).toBeDefined();
+    expect(screen.getAllByRole('img').map((image) => image.getAttribute('src'))).toEqual([
+      '/certification/ofv/1-menu.png',
+      '/certification/ofv/2-intro.png',
+      '/certification/ofv/3-representative.png',
+      '/certification/ofv/4a-summary.png',
+      '/certification/ofv/4b-submit.png',
+      '/certification/ofv/5a-inbox.png',
+      '/certification/ofv/5b-message.png',
+    ]);
+    expect(screen.getByText(/CREACION DE USUARIO CERTIFICACION/, { selector: 'p' })).toBeDefined();
+    expect(screen.queryByRole('button', { name: 'Iniciar' })).toBeNull();
+  });
+
+  it('keeps the portal password it is given, and then offers to start', async () => {
+    const fetchMock = stubApi({
+      '/api/certification': { status: 200, body: automated() },
+      'PUT /api/certification/automation/password': {
+        status: 200,
+        body: automated({ hasPortalPassword: true }),
+      },
+    });
+    renderAsTenantPage(<CertificationView />);
+
+    fireEvent.change(await screen.findByLabelText(/^Contraseña/), {
+      target: { value: 'Portal-Clave-1' },
+    });
+    click(screen.getByRole('button', { name: 'Guardar y continuar' }));
+
+    expect(await screen.findByRole('button', { name: 'Iniciar' })).toBeDefined();
+    expect(sentBody(fetchMock, 1)).toEqual({ password: 'Portal-Clave-1' });
+  });
+
+  it('says a certificate is needed when there is none', async () => {
+    stubApi({
+      '/api/certification': { status: 200, body: automated({ certificateReady: false }) },
+    });
+    renderAsTenantPage(<CertificationView />);
+
+    const alert = await screen.findByRole('alert');
+    expect(within(alert).getByRole('link', { name: 'Subir el certificado' })).toBeDefined();
+  });
+
+  it('runs until DGII’s turn or an obstacle, showing the step and what was done', async () => {
+    const answers = [
+      {
+        phase: 'working',
+        portalStep: 1,
+        message: 'La postulación fue firmada y enviada a la DGII.',
+      },
+      {
+        phase: 'blocked',
+        portalStep: 2,
+        message: 'BillingSoft todavía no automatiza el paso 2 del portal.',
+      },
+    ];
+    const fetchMock = stubApi({
+      '/api/certification': { status: 200, body: automated({ hasPortalPassword: true }) },
+      'POST /api/certification/automation/advance': () => ({
+        status: 200,
+        body: answers.shift(),
+      }),
+    });
+    renderAsTenantPage(<CertificationView />);
+
+    click(await screen.findByRole('button', { name: 'Iniciar' }));
+
+    expect(await screen.findByText('Se necesita su atención.')).toBeDefined();
+    expect(screen.getByText('Paso del portal de la DGII: 2 de 15')).toBeDefined();
+    expect(screen.getByText(/todavía no automatiza el paso 2/)).toBeDefined();
+    expect(
+      requestsMade(fetchMock).filter((request) => request.endsWith('/automation/advance')),
+    ).toHaveLength(2);
+    expect(await screen.findByRole('button', { name: 'Continuar' })).toBeDefined();
+  });
+
+  it('asks for the password again when the portal refused it', async () => {
+    stubApi({
+      '/api/certification': { status: 200, body: automated({ hasPortalPassword: true }) },
+      'POST /api/certification/automation/advance': {
+        status: 200,
+        body: { phase: 'needs_password', message: 'La DGII no aceptó el RNC o la contraseña.' },
+      },
+    });
+    renderAsTenantPage(<CertificationView />);
+
+    click(await screen.findByRole('button', { name: 'Iniciar' }));
+
+    expect(await screen.findByText('Se necesita la contraseña del portal.')).toBeDefined();
+    expect(screen.getByText('La DGII no aceptó el RNC o la contraseña.')).toBeDefined();
   });
 });

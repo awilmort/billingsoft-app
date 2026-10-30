@@ -71,7 +71,8 @@ export function phaseOf(items: SetItem[]): 'ready' | 'sending' | 'blocked' | 'co
   return sent.every(({ status }) => status === 'ready') ? 'ready' : 'sending';
 }
 
-const messagesOf = (messages: DgiiMessage[]) =>
+/** DGII's messages as the wizard shows them: each code with its message. */
+export const messagesOf = (messages: DgiiMessage[]) =>
   messages.map(({ code, message }) => [code, message].filter(Boolean).join(' '));
 
 /** DGII has not found it (yet) is the same as still validating it. */

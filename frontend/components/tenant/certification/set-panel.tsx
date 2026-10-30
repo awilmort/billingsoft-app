@@ -4,9 +4,10 @@ import type { CertificationSet, CertificationState, SetProgress } from '@billing
 import { useQueryClient } from '@tanstack/react-query';
 import { CheckCircle2, Download, Loader2, Pause, Send } from 'lucide-react';
 import { useTranslations } from 'next-intl';
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { FormError, FormField } from '@/components/auth/form-parts';
 import { CERTIFICATION_QUERY_KEY } from '@/components/tenant/certification/use-certification';
+import { useStepLoop } from '@/components/tenant/certification/use-step-loop';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { api, certificationFileUrl } from '@/lib/api';
@@ -14,7 +15,7 @@ import { fileToBase64 } from '@/lib/files';
 import { useSubmit } from '@/lib/use-submit';
 
 /** How long to wait before asking DGII again about a document it is still validating. */
-const POLL_INTERVAL_MS = 2_000;
+export const POLL_INTERVAL_MS = 2_000;
 
 const STATUS_BADGES = {
   ready: 'neutral',
@@ -44,45 +45,22 @@ export function SetPanel({
 }) {
   const t = useTranslations('tenant.certification.set');
   const queryClient = useQueryClient();
-  const stopped = useRef(false);
-  const [sending, setSending] = useState(false);
-  const [sendError, setSendError] = useState<unknown>(null);
-
-  // Leaving the page stops the loop; what was sent stays sent, and sending continues from there.
-  useEffect(() => {
-    stopped.current = false;
-    return () => {
-      stopped.current = true;
-    };
-  }, []);
-
-  function show(next: SetProgress) {
-    queryClient.setQueryData<CertificationState>(
-      CERTIFICATION_QUERY_KEY,
-      (state) => state && { ...state, [PROGRESS_FIELD[set]]: next },
-    );
-  }
-
-  async function send() {
-    stopped.current = false;
-    setSending(true);
-    setSendError(null);
-    try {
-      for (;;) {
-        const next = await api.advanceCertificationSet(set);
-        show(next);
-        if (stopped.current || next.phase === 'complete' || next.phase === 'blocked') break;
-        if (next.documents.some((document) => document.status === 'in_process')) {
-          await new Promise((resolve) => setTimeout(resolve, pollIntervalMs));
-        }
-        if (stopped.current) break;
-      }
-    } catch (err) {
-      setSendError(err);
-    } finally {
-      setSending(false);
-    }
-  }
+  const {
+    running: sending,
+    error: sendError,
+    run: send,
+    pause,
+  } = useStepLoop({
+    step: () => api.advanceCertificationSet(set),
+    show: (next: SetProgress) =>
+      queryClient.setQueryData<CertificationState>(
+        CERTIFICATION_QUERY_KEY,
+        (state) => state && { ...state, [PROGRESS_FIELD[set]]: next },
+      ),
+    finished: ({ phase }) => phase === 'complete' || phase === 'blocked',
+    waiting: ({ documents }) => documents.some(({ status }) => status === 'in_process'),
+    pollIntervalMs,
+  });
 
   const phase = progress?.phase;
   const documents = progress?.documents ?? [];
@@ -125,12 +103,12 @@ export function SetPanel({
           {phase !== 'complete' && phase !== 'blocked' && (
             <div className="flex flex-wrap items-center gap-3">
               {sending ? (
-                <Button type="button" variant="outline" onClick={() => (stopped.current = true)}>
+                <Button type="button" variant="outline" onClick={pause}>
                   <Pause aria-hidden />
                   {t('pause')}
                 </Button>
               ) : (
-                <Button type="button" onClick={() => void send()}>
+                <Button type="button" onClick={send}>
                   <Send aria-hidden />
                   {phase === 'ready' ? t('send') : t('resume')}
                 </Button>

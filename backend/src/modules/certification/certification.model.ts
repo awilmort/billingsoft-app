@@ -1,4 +1,5 @@
 import {
+  CERTIFICATION_MODES,
   CERTIFICATION_SETS,
   CERTIFICATION_STAGES,
   CONFIRMATION_KEYS,
@@ -18,6 +19,15 @@ import { tenantScopedPlugin, type TenantOwned } from '../../tenancy/tenantScoped
 const certificationSchema = new Schema(
   {
     startedAt: { type: Date, required: true },
+    /** How the Organization completes the process; a certification that predates the choice is guided. */
+    mode: { type: String, enum: CERTIFICATION_MODES, required: true, default: 'guided' },
+    /**
+     * The password of the Organization's account in DGII's certification portal, sealed
+     * (lib/secretBox.ts), for the automated mode. Never read except to sign in to the portal.
+     */
+    portalPassword: { type: String, select: false },
+    /** When the automation last uploaded the signed application, so it is not uploaded again at once. */
+    applicationSubmittedAt: { type: Date },
     confirmations: {
       type: [
         new Schema(
@@ -48,6 +58,11 @@ const certificationSchema = new Schema(
       ],
       default: [],
     },
+    /**
+     * The simulation's rejected documents the Organization asked to retry: a kind whose latest
+     * document DGII rejected is issued again only once that document is among them.
+     */
+    retriedRejections: { type: [Schema.Types.ObjectId], default: [] },
   },
   { timestamps: true },
 );

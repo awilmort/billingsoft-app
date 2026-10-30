@@ -3,6 +3,7 @@ import {
   apiKeyListResponseSchema,
   apiKeyResponseSchema,
   certificateListResponseSchema,
+  automationProgressSchema,
   certificationStateSchema,
   contingencyListResponseSchema,
   contingencyResponseSchema,
@@ -31,6 +32,7 @@ import {
   sequenceListResponseSchema,
   setProgressSchema,
   signedFileResponseSchema,
+  simulationProgressSchema,
   sequenceResponseSchema,
   signingEventListResponseSchema,
   teamMemberResponseSchema,
@@ -42,6 +44,7 @@ import {
   type CreateOrganizationRequest,
   type CreateApiKeyRequest,
   type CustomerRequest,
+  type CertificationMode,
   type CertificationSet,
   type CertificationStage,
   type ConfirmationKey,
@@ -295,7 +298,16 @@ export const api = {
     ),
   onboarding: () => sendForJson('/onboarding', onboardingResponseSchema),
   certification: () => sendForJson('/certification', certificationStateSchema),
-  startCertification: () => sendForJson('/certification/start', certificationStateSchema, 'POST'),
+  startCertification: (mode: CertificationMode) =>
+    sendForJson('/certification/start', certificationStateSchema, 'POST', { mode }),
+  setCertificationMode: (mode: CertificationMode) =>
+    sendForJson('/certification/mode', certificationStateSchema, 'PUT', { mode }),
+  saveCertificationPortalPassword: (password: string) =>
+    sendForJson('/certification/automation/password', certificationStateSchema, 'PUT', {
+      password,
+    }),
+  advanceCertificationAutomation: () =>
+    sendForJson('/certification/automation/advance', automationProgressSchema, 'POST'),
   confirmCertificationStep: (key: ConfirmationKey, done: boolean) =>
     sendForJson(`/certification/confirmations/${key}`, certificationStateSchema, 'PUT', { done }),
   markCertificationStage: (stage: CertificationStage, done: boolean) =>
@@ -306,6 +318,8 @@ export const api = {
     sendForJson(`/certification/sets/${set}`, setProgressSchema, 'POST', { xlsx }),
   advanceCertificationSet: (set: CertificationSet) =>
     sendForJson(`/certification/sets/${set}/advance`, setProgressSchema, 'POST'),
+  advanceCertificationSimulation: (retry: boolean) =>
+    sendForJson('/certification/simulation/advance', simulationProgressSchema, 'POST', { retry }),
   apiKeys: () => sendForJson('/api-keys', apiKeyListResponseSchema),
   createApiKey: (request: CreateApiKeyRequest) =>
     sendForJson('/api-keys', createdApiKeyResponseSchema, 'POST', request),

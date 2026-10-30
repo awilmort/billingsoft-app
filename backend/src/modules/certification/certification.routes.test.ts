@@ -1,14 +1,21 @@
 import {
+  automationProgressSchema,
   certificationStateSchema,
   setProgressSchema,
   signedFileResponseSchema,
+  simulationProgressSchema,
 } from '@billingsoft/shared';
 import { randomBytes } from 'node:crypto';
 import request from 'supertest';
 import { describe, expect, it } from 'vitest';
 import { browserHeaders } from '../../../test/app';
 import { billingOrganization, billingTestApp } from '../../../test/billing';
-import { CONSUMER_ENCF, dataSetSheets, summaryRow } from '../../../test/certificationSets';
+import {
+  CONSUMER_ENCF,
+  dataSetSheets,
+  keepSimulationDataSet,
+  summaryRow,
+} from '../../../test/certificationSets';
 import { dashboardUser } from '../../../test/dashboard';
 import { useTestDatabase } from '../../../test/database';
 import { createOrganization } from '../../../test/fixtures';
@@ -65,7 +72,7 @@ describe('the wizard’s actions', () => {
   it('starts the certification, and confirms and takes back a step', async () => {
     const { admin } = await setup();
 
-    const started = await admin.post('/certification/start');
+    const started = await admin.post('/certification/start', { mode: 'guided' });
     expect(certificationStateSchema.parse(started.body)).toMatchObject({
       started: true,
       environment: 'certecf',
@@ -75,6 +82,35 @@ describe('the wizard’s actions', () => {
     expect(certificationStateSchema.parse(confirmed.body).stages[0]!.confirmations).toEqual([
       { key: 'ofv_ready', done: true },
     ]);
+  });
+
+  it('starts in the way chosen, rejects one that does not exist, and switches it', async () => {
+    const { admin } = await setup();
+
+    expect((await admin.post('/certification/start', { mode: 'inventado' })).status).toBe(400);
+    expect((await admin.post('/certification/start')).status).toBe(400);
+    const started = await admin.post('/certification/start', { mode: 'automated' });
+    expect(certificationStateSchema.parse(started.body).mode).toBe('automated');
+
+    const switched = await admin.put('/certification/mode', { mode: 'guided' });
+    expect(certificationStateSchema.parse(switched.body).mode).toBe('guided');
+  });
+
+  it('keeps the portal password without ever answering it, and asks for it before automating', async () => {
+    const { admin } = await setup();
+    await admin.post('/certification/start', { mode: 'automated' });
+
+    const progress = await admin.post('/certification/automation/advance');
+    expect(automationProgressSchema.parse(progress.body).phase).toBe('needs_password');
+
+    const kept = await admin.put('/certification/automation/password', {
+      password: 'Portal-Clave-1',
+    });
+    expect(certificationStateSchema.parse(kept.body).hasPortalPassword).toBe(true);
+    expect(JSON.stringify(kept.body)).not.toContain('Portal-Clave-1');
+    expect((await admin.put('/certification/automation/password', { password: '' })).status).toBe(
+      400,
+    );
   });
 
   it('answers 409 to a confirmation before the start, and 404 to a step that does not exist', async () => {
@@ -93,7 +129,7 @@ describe('the wizard’s actions', () => {
 
   it('marks a stage the Organization already completed, and answers 404 to one that does not exist', async () => {
     const { admin } = await setup();
-    await admin.post('/certification/start');
+    await admin.post('/certification/start', { mode: 'guided' });
 
     const marked = await admin.put('/certification/stages/data_tests', { done: true });
 
@@ -124,7 +160,7 @@ describe('the wizard’s actions', () => {
 describe('a data set’s journey', () => {
   it('is uploaded, sent step by step, and its consumer invoice downloaded', async () => {
     const { admin, certificate } = await setup();
-    await admin.post('/certification/start');
+    await admin.post('/certification/start', { mode: 'guided' });
 
     const imported = await admin.post('/certification/sets/data', upload(dataSetSheets(RNC)));
     expect(imported.status).toBe(201);
@@ -151,7 +187,7 @@ describe('a data set’s journey', () => {
 
   it('accepts an upload bigger than the API’s ordinary body limit, and only there', async () => {
     const { admin } = await setup();
-    await admin.post('/certification/start');
+    await admin.post('/certification/start', { mode: 'guided' });
     const sheets = dataSetSheets(RNC);
     // CasoPrueba is DGII's own label, which the converter ignores: random text makes the file big.
     sheets.ECF = sheets.ECF.map((row) => ({
@@ -169,7 +205,7 @@ describe('a data set’s journey', () => {
 
   it('answers 400 with the reason when the set is not usable, and 404 for a set that does not exist', async () => {
     const { admin } = await setup();
-    await admin.post('/certification/start');
+    await admin.post('/certification/start', { mode: 'guided' });
     const sheets = dataSetSheets(RNC);
     sheets.RFCE = [{ ...summaryRow(RNC), MontoTotal: '1.00' }];
 
@@ -183,7 +219,7 @@ describe('a data set’s journey', () => {
 
   it('keeps each Organization’s sets to itself', async () => {
     const { admin, app } = await setup();
-    await admin.post('/certification/start');
+    await admin.post('/certification/start', { mode: 'guided' });
     await admin.post('/certification/sets/data', upload(dataSetSheets(RNC)));
     const otherOrganization = await createOrganization('131000002');
     const other = await dashboardUser(app, otherOrganization, ['billing.access']);
@@ -194,5 +230,24 @@ describe('a data set’s journey', () => {
     expect(
       (await other.get(`/certification/sets/data/documents/consumer/${CONSUMER_ENCF}/xml`)).status,
     ).toBe(404);
+  });
+});
+
+describe('POST /api/certification/simulation/advance', () => {
+  it('issues the simulation step by step from DGII’s data set, in the shared contract', async () => {
+    const { admin, organizationId } = await setup();
+    await admin.post('/certification/start', { mode: 'guided' });
+
+    const noSet = await admin.post('/certification/simulation/advance', { retry: false });
+    expect(noSet.status).toBe(409);
+    expect((await admin.post('/certification/simulation/advance', {})).status).toBe(400);
+
+    await keepSimulationDataSet(organizationId);
+    const res = await admin.post('/certification/simulation/advance', { retry: true });
+
+    expect(res.status).toBe(200);
+    const progress = simulationProgressSchema.parse(res.body);
+    expect(progress.phase).toBe('ready');
+    expect(progress.requirements.find(({ id }) => id === '31')?.status).toBe('in_process');
   });
 });

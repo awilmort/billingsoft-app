@@ -1,4 +1,10 @@
-import { INCOME_TYPES, type IncomeType, type IssuedLine, type LineTax } from '@billingsoft/shared';
+import {
+  INCOME_TYPES,
+  type ApiDocumentRequest,
+  type IncomeType,
+  type IssuedLine,
+  type LineTax,
+} from '@billingsoft/shared';
 import { DOMParser, type Element } from '@xmldom/xmldom';
 import { z } from 'zod';
 import { EXEMPT_INDICATOR, ITBIS_RATES } from '../ecf/totals';
@@ -50,14 +56,34 @@ function lineOf(item: Element): IssuedLine {
   };
 }
 
+const rootOf = (signedXml: string) =>
+  new DOMParser().parseFromString(signedXml, 'text/xml').documentElement;
+
 /** The income type and lines `signedXml` states. */
 export function issuedContent(signedXml: string): IssuedContent {
-  const root = new DOMParser().parseFromString(signedXml, 'text/xml').documentElement;
+  const root = rootOf(signedXml);
   const items = root?.getElementsByTagName('DetallesItems')[0];
   if (!root || !items) throw new Error('The signed document has no DetallesItems');
   const incomeType = childText(root, 'TipoIngresos');
   return {
     incomeType: incomeType === undefined ? undefined : z.enum(INCOME_TYPES).parse(incomeType),
     lines: Array.from(items.getElementsByTagName('Item')).map(lineOf),
+  };
+}
+
+/**
+ * The buyer `signedXml` names (`Comprador`), in the terms of the API's contracts; none when it
+ * names no one, as an anonymous consumer invoice does.
+ */
+export function issuedBuyer(signedXml: string): ApiDocumentRequest['buyer'] {
+  const comprador = rootOf(signedXml)?.getElementsByTagName('Comprador')[0];
+  const name = comprador && childText(comprador, 'RazonSocialComprador');
+  if (!comprador || name === undefined) return undefined;
+  return {
+    name,
+    rnc: childText(comprador, 'RNCComprador'),
+    foreignId: childText(comprador, 'IdentificadorExtranjero'),
+    email: childText(comprador, 'CorreoComprador'),
+    address: childText(comprador, 'DireccionComprador'),
   };
 }

@@ -142,8 +142,9 @@ The e-CF issuer certification wizard (dashboard → Certificación, permission
 `billing.certification.manage`) walks an Organization through DGII's process for authorizing it to
 issue e-CF (implementation plan 10.4): it signs the files DGII's portal generates (the application,
 the sworn declaration) with the Organization's certificate, builds, signs and sends DGII's two test
-data sets (Excel files) to `certecf` one step at a time, tracks the simulation from the
-Organization's own documents, and tells it what only it can do in DGII's portal. Starting it moves
+data sets (Excel files) to `certecf` one step at a time, generates and sends the simulation's
+documents (each type issued with the buyer and lines of DGII's data set, counted from the
+Organization's own documents), and tells it what only it can do in DGII's portal. Starting it moves
 the Organization to `certecf` (`Organization.ambiente`): its documents go to the DGII environment
 they were issued for.
 

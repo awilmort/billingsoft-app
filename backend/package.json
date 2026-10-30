@@ -13,6 +13,7 @@
     "dgii:check-signature": "tsx --env-file-if-exists=.env scripts/dgii-check-signature.ts",
     "schemas:generate": "tsx scripts/generate-dgii-schema-trees.ts",
     "ecf:check-signing": "tsx --env-file-if-exists=.env scripts/ecf-check-signing.ts",
+    "dgii:portal-probe": "tsx scripts/dgii-portal-probe.ts",
     "dgii:testecf": "tsx --env-file-if-exists=.env scripts/dgii-testecf.ts"
   },
   "dependencies": {
@@ -22,6 +23,7 @@
     "@xmldom/xmldom": "^0.9.12",
     "argon2": "^0.45.1",
     "big.js": "^7.0.1",
+    "cheerio": "^1.2.0",
     "cookie-parser": "^1.4.7",
     "express": "^5.2.1",
     "express-rate-limit": "^8.7.1",

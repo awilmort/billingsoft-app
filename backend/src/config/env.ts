@@ -56,9 +56,10 @@ const envSchema = z
      */
     EDGE_SECRET: z.string().min(32, 'must be at least 32 characters (openssl rand -base64 48)'),
     /**
-     * Encrypts the TOTP secrets of accounts with two-step verification on (AES-256-GCM,
-     * lib/secretBox.ts), so a database copy alone cannot generate their codes. Changing it
-     * invalidates every enrolled secret.
+     * Encrypts the TOTP secrets of accounts with two-step verification on, and the passwords of
+     * Organizations' DGII certification portal accounts (AES-256-GCM, lib/secretBox.ts), so a
+     * database copy alone cannot generate their codes or sign in to the portal. Changing it
+     * invalidates every enrolled secret and stored portal password.
      */
     TOTP_ENCRYPTION_KEY: keySchema,
     /** The AWS region of the KMS key below: the same as the database's (us-east-1). */

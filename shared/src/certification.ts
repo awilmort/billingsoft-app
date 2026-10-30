@@ -13,7 +13,7 @@ import { dgiiEnvironmentSchema } from './dgii';
  * - `application`: 1, the Postulación.
  * - `data_tests`: 2, the test e-CFs from DGII's data set.
  * - `approval_tests`: 3, the commercial approvals from DGII's data set.
- * - `simulation`: 4, documents issued from real operations.
+ * - `simulation`: 4, documents issued like real operations (generated from DGII's data set).
  * - `printed`: 5 and 6, their printed representations.
  * - `communication`: 7 to 11, DGII calling the Organization's reception and approval URLs.
  * - `production`: 12 to 15, production URLs, sworn declaration, final check.
@@ -55,6 +55,54 @@ export type ConfirmationKey = keyof typeof CERTIFICATION_CONFIRMATIONS;
 export const confirmationKeySchema = z.enum(
   CONFIRMATION_KEYS as [ConfirmationKey, ...ConfirmationKey[]],
 );
+
+/**
+ * The two ways of completing the certification: `guided` (the wizard: BillingSoft does what it can,
+ * the Organization does the rest in DGII's portal) and `automated` (BillingSoft signs in to DGII's
+ * certification portal with the Organization's credentials and does the whole process).
+ */
+export const CERTIFICATION_MODES = ['guided', 'automated'] as const;
+export const certificationModeSchema = z.enum(CERTIFICATION_MODES);
+export type CertificationMode = z.infer<typeof certificationModeSchema>;
+
+/** `POST /api/certification/start` (with the way chosen) and `PUT /api/certification/mode`. */
+export const certificationModeRequestSchema = z.object({ mode: certificationModeSchema });
+export type CertificationModeRequest = z.infer<typeof certificationModeRequestSchema>;
+
+/** `PUT /api/certification/automation/password`: the password the Organization created for DGII's portal. */
+export const portalPasswordRequestSchema = z.object({
+  password: z
+    .string()
+    .min(1, 'Escriba la contraseña del portal de certificación de la DGII.')
+    .max(200, 'La contraseña es demasiado larga.'),
+});
+export type PortalPasswordRequest = z.infer<typeof portalPasswordRequestSchema>;
+
+/** The number of steps in DGII's certification portal, which shows the one the Organization is at. */
+export const PORTAL_STEP_COUNT = 15;
+
+/**
+ * Where the automated certification stands: `needs_password` (BillingSoft has no valid portal
+ * password), `working` (a step was taken, call again), `waiting` (DGII has to answer before the
+ * next one), `blocked` (the Organization has to act, or the portal refused: `message` says what),
+ * or `complete`.
+ */
+export const AUTOMATION_PHASES = [
+  'needs_password',
+  'working',
+  'waiting',
+  'blocked',
+  'complete',
+] as const;
+
+export const automationProgressSchema = z.object({
+  phase: z.enum(AUTOMATION_PHASES),
+  /** The step DGII's portal shows (1 to 15), once BillingSoft has signed in. */
+  portalStep: z.number().int().min(1).max(PORTAL_STEP_COUNT).optional(),
+  /** What happened or what is needed, in words the Organization can act on. */
+  message: z.string().optional(),
+});
+export type AutomationProgress = z.infer<typeof automationProgressSchema>;
 
 /** The software as DGII's application form asks for it. */
 export const CERTIFICATION_SOFTWARE = { name: 'BillingSoft', version: '1' } as const;
@@ -130,11 +178,58 @@ export const simulationRequirementIdSchema = z.enum(
 );
 export type SimulationRequirementId = z.infer<typeof simulationRequirementIdSchema>;
 
+/**
+ * Where one kind of stage 4 stands: `complete` (DGII accepted enough), `in_process` (DGII is
+ * validating one), `rejected` (DGII rejected the latest one, and it is not retried until the
+ * Organization asks), or `pending` (more to issue).
+ */
+export const SIMULATION_REQUIREMENT_STATUSES = [
+  'pending',
+  'in_process',
+  'rejected',
+  'complete',
+] as const;
+
+/**
+ * Where generating stage 4 stands: `ready` (a document to issue next), `waiting` (only DGII's
+ * verdicts are missing), `blocked` (nothing more can be issued until the Organization retries a
+ * rejected kind), or `complete`.
+ */
+export const SIMULATION_PHASES = ['ready', 'waiting', 'blocked', 'complete'] as const;
+
+export const simulationProgressSchema = z.object({
+  phase: z.enum(SIMULATION_PHASES),
+  requirements: z.array(
+    z.object({
+      id: simulationRequirementIdSchema,
+      required: z.number().int(),
+      accepted: z.number().int(),
+      status: z.enum(SIMULATION_REQUIREMENT_STATUSES),
+      /** DGII's reasons for the latest rejection, when the kind is `rejected`. */
+      messages: z.array(z.string()),
+      /** The latest accepted document of the kind: its printed representation is what DGII asks for. */
+      documentId: z.string().optional(),
+    }),
+  ),
+});
+export type SimulationProgress = z.infer<typeof simulationProgressSchema>;
+
+/**
+ * `POST /api/certification/simulation/advance`. `retry`: the kinds DGII rejected are tried again
+ * (once each, until DGII rejects one again).
+ */
+export const advanceSimulationRequestSchema = z.object({ retry: z.boolean() });
+export type AdvanceSimulationRequest = z.infer<typeof advanceSimulationRequestSchema>;
+
 export const certificationStateSchema = z.object({
   /** Whether the Organization started the process: until then, only what starting does is offered. */
   started: z.boolean(),
   /** The DGII environment the Organization's documents go to: `certecf` once started. */
   environment: dgiiEnvironmentSchema,
+  /** The way the Organization chose; `guided` until it chooses. */
+  mode: certificationModeSchema,
+  /** Whether BillingSoft holds the password of the Organization's DGII certification portal account. */
+  hasPortalPassword: z.boolean(),
   /** Whether it has a certificate that can sign now. */
   certificateReady: z.boolean(),
   stages: z.array(
@@ -149,15 +244,7 @@ export const certificationStateSchema = z.object({
   /** Absent until the Organization imports DGII's data set. */
   dataSet: setProgressSchema.optional(),
   approvalSet: setProgressSchema.optional(),
-  simulation: z.array(
-    z.object({
-      id: simulationRequirementIdSchema,
-      required: z.number().int(),
-      accepted: z.number().int(),
-      /** The latest accepted document of the kind: its printed representation is what DGII asks for. */
-      documentId: z.string().optional(),
-    }),
-  ),
+  simulation: simulationProgressSchema,
   /** What the Organization enters in DGII's forms. */
   forms: z.object({
     softwareName: z.string(),

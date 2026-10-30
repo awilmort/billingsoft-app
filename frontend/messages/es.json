@@ -748,14 +748,29 @@
           }
         },
         "simulation": {
-          "issue": {
-            "title": "Emita comprobantes de su operación",
-            "body": "La DGII quiere ver comprobantes generados con datos reales de su negocio, de cada tipo. Emítalos como siempre: desde ahora se envían al ambiente de certificación.",
-            "action": "Emitir un comprobante",
-            "note": "Si la DGII rechaza un comprobante, ese número no se puede volver a usar; BillingSoft sigue con el siguiente automáticamente."
+          "generate": {
+            "title": "Genere los comprobantes de la simulación",
+            "body": "BillingSoft emite y envía a la DGII los comprobantes de cada tipo que pide la simulación, con los compradores y productos del set de datos que envió en las pruebas de datos. Los que emita usted desde Comprobantes también cuentan.",
+            "note": "Si la DGII rechaza un comprobante, ese tipo se detiene para que pueda leer los motivos. Al reintentar, BillingSoft emite uno nuevo con el siguiente número, porque el rechazado no se puede volver a usar."
           },
-          "progress": {
-            "title": "Lo que la DGII ya aceptó"
+          "phase": {
+            "ready": "La DGII ha aceptado {accepted} de {total} comprobantes.",
+            "waiting": "Esperando la respuesta de la DGII: {accepted} de {total} aceptados.",
+            "blocked": "La DGII rechazó comprobantes: {accepted} de {total} aceptados.",
+            "complete": "La DGII aceptó los {total} comprobantes."
+          },
+          "progress": "{accepted} de {total} comprobantes aceptados",
+          "blocked": "Lea abajo los motivos de la DGII. Al reintentar, se emite un comprobante nuevo de cada tipo rechazado.",
+          "start": "Generar y enviar los comprobantes",
+          "resume": "Continuar",
+          "retry": "Reintentar los rechazados",
+          "pause": "Pausar",
+          "running": "Generando y enviando… puede pausar cuando quiera.",
+          "status": {
+            "pending": "Pendiente",
+            "in_process": "En proceso",
+            "rejected": "Rechazado",
+            "complete": "Completo"
           },
           "count": "{accepted} de {required}",
           "countLabel": "{kind}: {accepted} de {required}"
@@ -824,6 +839,103 @@
         "markedBody": "Usted marcó esta etapa como completada. Si fue un error, puede deshacerlo.",
         "action": "Marcar etapa como completada",
         "undo": "Deshacer"
+      },
+      "modes": {
+        "heading": "Elija cómo completar la certificación",
+        "guided": {
+          "title": "Asistente paso a paso",
+          "summary": "Usted avanza por las etapas; BillingSoft hace lo que puede y le indica qué hacer en el portal de la DGII.",
+          "points": {
+            "signs": "Firma sus archivos y envía los documentos de prueba.",
+            "portal": "Usted hace en el portal de la DGII lo que solo usted puede hacer.",
+            "control": "Más control: ve y confirma cada etapa."
+          },
+          "choose": "Usar el asistente paso a paso"
+        },
+        "automated": {
+          "title": "Certificación automática",
+          "summary": "BillingSoft entra al portal de certificación de la DGII por usted y hace el proceso completo.",
+          "points": {
+            "password": "Solo necesita su certificado digital y la contraseña de su cuenta en el portal de certificación.",
+            "everything": "Detecta en qué paso del portal está y continúa desde allí, manejando los errores.",
+            "resumes": "Puede cerrar la página y continuar después."
+          },
+          "choose": "Usar la certificación automática"
+        },
+        "switch": {
+          "automated": {
+            "description": "¿Prefiere que BillingSoft haga el resto? Cambie a la certificación automática: continuará desde el paso en que esté en el portal. Necesitará la contraseña de su cuenta en el portal de certificación.",
+            "action": "Cambiar a certificación automática"
+          },
+          "guided": {
+            "description": "¿Prefiere avanzar usted paso a paso? Puede volver al asistente; lo ya hecho se conserva.",
+            "action": "Cambiar al asistente paso a paso"
+          }
+        }
+      },
+      "automated": {
+        "description": "BillingSoft inicia sesión en el portal de certificación de la DGII con el RNC de su organización y la contraseña que usted creó, y completa el proceso.",
+        "noCertificate": "Necesita un certificado digital vigente para firmar.",
+        "uploadCertificate": "Subir el certificado",
+        "guide": {
+          "heading": "Primero: pida a la DGII ser emisor electrónico",
+          "intro": "Se hace una sola vez en la Oficina Virtual (OFV). Antes, el Usuario Administrador de e-CF de su empresa debe estar registrado (Solicitudes → Actualización al RNC). Cuando tenga la contraseña del portal, escríbala más abajo.",
+          "steps": {
+            "menu": {
+              "title": "Abra la solicitud",
+              "body": "En la OFV, menú Solicitudes, elija «Solicitud para ser Emisor Electrónico».",
+              "alt": "Menú Solicitudes de la Oficina Virtual con la opción «Solicitud para ser Emisor Electrónico» resaltada"
+            },
+            "start": {
+              "title": "Acceda al formulario",
+              "body": "Lea la descripción y pulse «Acceder».",
+              "alt": "Pantalla inicial de la solicitud para ser emisor electrónico"
+            },
+            "representative": {
+              "title": "Elija el representante",
+              "body": "Seleccione el representante que llevará el proceso: debe tener el certificado digital para procedimientos tributarios. Pulse «Siguiente».",
+              "alt": "Pantalla para elegir el representante de la solicitud"
+            },
+            "submit": {
+              "title": "Revise y envíe",
+              "body": "Verifique el resumen de la solicitud (tipos de comprobantes, datos del contribuyente y del representante) y pulse «Enviar».",
+              "alt": "Resumen de la solicitud con el botón «Enviar»"
+            },
+            "inbox": {
+              "title": "Espere el mensaje de la DGII",
+              "body": "La DGII responde en la Bandeja de entrada de la OFV (botón «Buzón»), en Mensajes. Busque «CREACION DE USUARIO CERTIFICACION».",
+              "alt": "Bandeja de entrada de la OFV con el mensaje «CREACION DE USUARIO CERTIFICACION» resaltado"
+            },
+            "message": {
+              "title": "Cree su contraseña",
+              "body": "Abra el mensaje y entre al enlace del portal para crear su contraseña. Si no le llegó, el portal tiene la opción «¿No recibiste cómo crear tus accesos?». Luego escriba esa contraseña abajo.",
+              "alt": "Mensaje de la DGII con el enlace para crear la contraseña del portal de certificación"
+            }
+          }
+        },
+        "password": {
+          "heading": "Contraseña del portal de certificación",
+          "replaceHeading": "Cambiar la contraseña del portal",
+          "hint": "La que creó con el enlace del mensaje de la DGII. Es distinta de la de la Oficina Virtual.",
+          "label": "Contraseña",
+          "consent": "BillingSoft la guarda cifrada y la usa solo para iniciar sesión en el portal en su nombre y completar su certificación (política de privacidad). Se elimina al terminar.",
+          "save": "Guardar y continuar",
+          "replace": "Cambiar contraseña"
+        },
+        "run": {
+          "heading": "Avance de la certificación",
+          "start": "Iniciar",
+          "continue": "Continuar",
+          "pause": "Pausar",
+          "portalStep": "Paso del portal de la DGII: {step} de 15",
+          "phase": {
+            "needs_password": "Se necesita la contraseña del portal.",
+            "working": "BillingSoft está trabajando en su certificación.",
+            "waiting": "Esperando a la DGII.",
+            "blocked": "Se necesita su atención.",
+            "complete": "El portal de la DGII muestra la certificación finalizada."
+          }
+        }
       }
     }
   },

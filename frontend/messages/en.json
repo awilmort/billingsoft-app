@@ -748,14 +748,29 @@
           }
         },
         "simulation": {
-          "issue": {
-            "title": "Issue documents from your operation",
-            "body": "DGII wants to see documents generated with real data from your business, of every type. Issue them as usual: from now on they are sent to the certification environment.",
-            "action": "Issue a document",
-            "note": "If DGII rejects a document, that number cannot be used again; BillingSoft moves on to the next one automatically."
+          "generate": {
+            "title": "Generate the simulation documents",
+            "body": "BillingSoft issues and sends to DGII the documents of each type the simulation asks for, with the buyers and products of the data set you sent in the data tests. Those you issue yourself from Documents count too.",
+            "note": "If DGII rejects a document, that type stops so you can read the reasons. When you retry, BillingSoft issues a new one with the next number, because the rejected one cannot be used again."
           },
-          "progress": {
-            "title": "What DGII has already accepted"
+          "phase": {
+            "ready": "DGII has accepted {accepted} of {total} documents.",
+            "waiting": "Waiting for DGII's answer: {accepted} of {total} accepted.",
+            "blocked": "DGII rejected documents: {accepted} of {total} accepted.",
+            "complete": "DGII accepted all {total} documents."
+          },
+          "progress": "{accepted} of {total} documents accepted",
+          "blocked": "Read DGII's reasons below. When you retry, a new document of each rejected type is issued.",
+          "start": "Generate and send the documents",
+          "resume": "Continue",
+          "retry": "Retry the rejected ones",
+          "pause": "Pause",
+          "running": "Generating and sending… you can pause whenever you want.",
+          "status": {
+            "pending": "Pending",
+            "in_process": "In process",
+            "rejected": "Rejected",
+            "complete": "Complete"
           },
           "count": "{accepted} of {required}",
           "countLabel": "{kind}: {accepted} of {required}"
@@ -824,6 +839,103 @@
         "markedBody": "You marked this stage as completed. If that was a mistake, you can undo it.",
         "action": "Mark stage as completed",
         "undo": "Undo"
+      },
+      "modes": {
+        "heading": "Choose how to complete the certification",
+        "guided": {
+          "title": "Step-by-step wizard",
+          "summary": "You move through the stages; BillingSoft does what it can and tells you what to do in DGII's portal.",
+          "points": {
+            "signs": "Signs your files and sends the test documents.",
+            "portal": "You do in DGII's portal what only you can do.",
+            "control": "More control: you see and confirm each stage."
+          },
+          "choose": "Use the step-by-step wizard"
+        },
+        "automated": {
+          "title": "Automated certification",
+          "summary": "BillingSoft signs in to DGII's certification portal for you and does the whole process.",
+          "points": {
+            "password": "You only need your digital certificate and your certification portal account password.",
+            "everything": "It detects which portal step you are at and continues from there, handling errors.",
+            "resumes": "You can close the page and continue later."
+          },
+          "choose": "Use automated certification"
+        },
+        "switch": {
+          "automated": {
+            "description": "Prefer BillingSoft to do the rest? Switch to automated certification: it continues from the step you are at in the portal. You will need your certification portal account password.",
+            "action": "Switch to automated certification"
+          },
+          "guided": {
+            "description": "Prefer to go step by step yourself? You can return to the wizard; what is done is kept.",
+            "action": "Switch to the step-by-step wizard"
+          }
+        }
+      },
+      "automated": {
+        "description": "BillingSoft signs in to DGII's certification portal with your organization's RNC and the password you created, and completes the process.",
+        "noCertificate": "You need a valid digital certificate to sign.",
+        "uploadCertificate": "Upload the certificate",
+        "guide": {
+          "heading": "First: ask DGII to become an electronic issuer",
+          "intro": "This is done once in the Oficina Virtual (OFV). Before it, your company's e-CF Administrator User must be registered (Solicitudes → Actualización al RNC). Once you have the portal password, enter it below.",
+          "steps": {
+            "menu": {
+              "title": "Open the request",
+              "body": "In the OFV, Solicitudes menu, choose «Solicitud para ser Emisor Electrónico».",
+              "alt": "OFV Solicitudes menu with «Solicitud para ser Emisor Electrónico» highlighted"
+            },
+            "start": {
+              "title": "Enter the form",
+              "body": "Read the description and press «Acceder».",
+              "alt": "First screen of the request to become an electronic issuer"
+            },
+            "representative": {
+              "title": "Choose the representative",
+              "body": "Select the representative who will lead the process: they must hold the digital certificate for tax procedures. Press «Siguiente».",
+              "alt": "Screen to choose the request's representative"
+            },
+            "submit": {
+              "title": "Review and send",
+              "body": "Check the request summary (document types, taxpayer and representative data) and press «Enviar».",
+              "alt": "Request summary with the «Enviar» button"
+            },
+            "inbox": {
+              "title": "Wait for DGII's message",
+              "body": "DGII answers in the OFV inbox (the «Buzón» button), under Mensajes. Look for «CREACION DE USUARIO CERTIFICACION».",
+              "alt": "OFV inbox with the message «CREACION DE USUARIO CERTIFICACION» highlighted"
+            },
+            "message": {
+              "title": "Create your password",
+              "body": "Open the message and follow the portal link to create your password. If it did not arrive, the portal has «¿No recibiste cómo crear tus accesos?». Then enter that password below.",
+              "alt": "DGII message with the link to create the certification portal password"
+            }
+          }
+        },
+        "password": {
+          "heading": "Certification portal password",
+          "replaceHeading": "Change the portal password",
+          "hint": "The one you created with the link in DGII's message. It is different from your Oficina Virtual password.",
+          "label": "Password",
+          "consent": "BillingSoft stores it encrypted and uses it only to sign in to the portal on your behalf and complete your certification (privacy policy). It is deleted when finished.",
+          "save": "Save and continue",
+          "replace": "Change password"
+        },
+        "run": {
+          "heading": "Certification progress",
+          "start": "Start",
+          "continue": "Continue",
+          "pause": "Pause",
+          "portalStep": "DGII portal step: {step} of 15",
+          "phase": {
+            "needs_password": "The portal password is needed.",
+            "working": "BillingSoft is working on your certification.",
+            "waiting": "Waiting for DGII.",
+            "blocked": "Your attention is needed.",
+            "complete": "DGII's portal shows the certification as finished."
+          }
+        }
       }
     }
   },

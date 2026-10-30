@@ -1,16 +1,24 @@
 import {
+  advanceSimulationRequestSchema,
+  certificationModeRequestSchema,
   certificationSetSchema,
   certificationStageSchema,
   confirmationKeySchema,
   confirmRequestSchema,
   importSetRequestSchema,
+  portalPasswordRequestSchema,
   signFileRequestSchema,
+  type AdvanceSimulationRequest,
+  type AutomationProgress,
+  type CertificationModeRequest,
   type CertificationState,
   type ConfirmRequest,
   type ImportSetRequest,
+  type PortalPasswordRequest,
   type SetProgress,
   type SignedFileResponse,
   type SignFileRequest,
+  type SimulationProgress,
 } from '@billingsoft/shared';
 import express, { Router, type Request } from 'express';
 import { z } from 'zod';
@@ -50,9 +58,30 @@ export function certificationRouter(certification: Certification): Router {
     res.set('Cache-Control', 'no-store').json(body);
   });
 
-  router.post('/start', async (_req, res) => {
-    await certification.start();
+  router.post('/start', validateBody(certificationModeRequestSchema), async (req, res) => {
+    await certification.start((req.body as CertificationModeRequest).mode);
     const body: CertificationState = await certification.state();
+    res.json(body);
+  });
+
+  router.put('/mode', validateBody(certificationModeRequestSchema), async (req, res) => {
+    await certification.setMode((req.body as CertificationModeRequest).mode);
+    const body: CertificationState = await certification.state();
+    res.json(body);
+  });
+
+  router.put(
+    '/automation/password',
+    validateBody(portalPasswordRequestSchema),
+    async (req, res) => {
+      await certification.savePortalPassword((req.body as PortalPasswordRequest).password);
+      const body: CertificationState = await certification.state();
+      res.json(body);
+    },
+  );
+
+  router.post('/automation/advance', async (req, res) => {
+    const body: AutomationProgress = await certification.advanceAutomation(actorOf(req));
     res.json(body);
   });
 
@@ -101,6 +130,18 @@ export function certificationRouter(certification: Certification): Router {
     );
     res.json(body);
   });
+
+  router.post(
+    '/simulation/advance',
+    validateBody(advanceSimulationRequestSchema),
+    async (req, res) => {
+      const body: SimulationProgress = await certification.advanceSimulation(
+        (req.body as AdvanceSimulationRequest).retry,
+        actorOf(req),
+      );
+      res.json(body);
+    },
+  );
 
   router.get('/sets/:set/documents/:kind/:key/xml', async (req, res) => {
     const file = await certification.documentFile(

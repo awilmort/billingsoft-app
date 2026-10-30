@@ -1,7 +1,7 @@
 'use client';
 
 import type { CertificationStage, CertificationState, ConfirmationKey } from '@billingsoft/shared';
-import { Check, ExternalLink } from 'lucide-react';
+import { ExternalLink } from 'lucide-react';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import {
@@ -13,9 +13,10 @@ import {
 } from '@/components/tenant/certification/wizard-parts';
 import { ConsumerDownloads, SetPanel } from '@/components/tenant/certification/set-panel';
 import { SignFileCard } from '@/components/tenant/certification/sign-file-card';
+import { SimulationGenerator } from '@/components/tenant/certification/simulation-generator';
 import { Button } from '@/components/ui/button';
 import { documentFileUrl } from '@/lib/api';
-import { CERTIFICATE_PATH, DOCUMENTS_PATH, RECEIVED_PATH } from '@/lib/tenant-routes';
+import { CERTIFICATE_PATH, RECEIVED_PATH } from '@/lib/tenant-routes';
 
 /** The host of a URL, which is what DGII's forms ask for (they add the protocol and the path). */
 const hostOf = (url: string) => new URL(url).host;
@@ -162,41 +163,17 @@ function ApprovalTestsPanel({ state }: Props) {
 
 function SimulationPanel({ state }: Props) {
   const t = useTranslations('tenant.certification.panels.simulation');
-  const kinds = useTranslations('tenant.certification.kinds');
   return (
     <Steps>
-      <Step number={1} where="here" title={t('issue.title')}>
-        <p>{t('issue.body')}</p>
-        <Button asChild className="self-start">
-          <Link href={`${DOCUMENTS_PATH}/nuevo`}>{t('issue.action')}</Link>
-        </Button>
-        <Note>{t('issue.note')}</Note>
-      </Step>
       <Step
-        number={2}
+        number={1}
         where="here"
-        title={t('progress.title')}
-        done={state.simulation.every(({ accepted, required }) => accepted >= required)}
+        title={t('generate.title')}
+        done={state.simulation.phase === 'complete'}
       >
-        <ul className="flex flex-col gap-2">
-          {state.simulation.map(({ id, accepted, required }) => (
-            <li key={id} className="flex flex-col gap-1 rounded-lg border bg-card p-3">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-foreground">{kinds(id)}</span>
-                <span className="inline-flex items-center gap-1">
-                  {accepted >= required && <Check className="size-4 text-success" aria-hidden />}
-                  {t('count', { accepted, required })}
-                </span>
-              </div>
-              <progress
-                className="h-1.5 w-full"
-                max={required}
-                value={Math.min(accepted, required)}
-                aria-label={t('countLabel', { kind: kinds(id), accepted, required })}
-              />
-            </li>
-          ))}
-        </ul>
+        <p>{t('generate.body')}</p>
+        <SimulationGenerator progress={state.simulation} />
+        <Note>{t('generate.note')}</Note>
       </Step>
     </Steps>
   );
@@ -210,7 +187,7 @@ function PrintedPanel({ state }: Props) {
       <Step number={1} where="here" title={t('download.title')}>
         <p>{t('download.body')}</p>
         <ul className="flex flex-col gap-2">
-          {state.simulation.map(({ id, documentId }) => (
+          {state.simulation.requirements.map(({ id, documentId }) => (
             <li
               key={id}
               className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-card p-3"

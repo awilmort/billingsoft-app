@@ -1,23 +1,19 @@
 'use client';
 
 import type { CertificationStage, CertificationState } from '@billingsoft/shared';
-import { Check, Loader2 } from 'lucide-react';
+import { Check } from 'lucide-react';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
-import { FormError } from '@/components/auth/form-parts';
 import { PageHeader } from '@/components/shell/page-header';
 import { QueryStatus } from '@/components/tenant/billing/loading';
+import { AutomatedView } from '@/components/tenant/certification/automated-view';
+import { ModeCards } from '@/components/tenant/certification/mode-cards';
 import { StagePanel } from '@/components/tenant/certification/stage-panels';
+import { SwitchMode } from '@/components/tenant/certification/switch-mode';
 import { MarkStageDone } from '@/components/tenant/certification/wizard-parts';
-import {
-  useCertification,
-  useSetCertification,
-} from '@/components/tenant/certification/use-certification';
-import { Button } from '@/components/ui/button';
-import { api } from '@/lib/api';
+import { useCertification } from '@/components/tenant/certification/use-certification';
 import { CERTIFICATE_PATH } from '@/lib/tenant-routes';
-import { useSubmit } from '@/lib/use-submit';
 
 /**
  * The e-CF issuer certification wizard: DGII's process for authorizing the Organization to issue
@@ -37,7 +33,11 @@ export function CertificationView() {
       )}
       {certification.data &&
         (certification.data.started ? (
-          <Wizard state={certification.data} />
+          certification.data.mode === 'automated' ? (
+            <AutomatedView state={certification.data} />
+          ) : (
+            <Wizard state={certification.data} />
+          )
         ) : (
           <Introduction state={certification.data} />
         ))}
@@ -48,10 +48,6 @@ export function CertificationView() {
 /** Before the Organization starts: what the process is, and what starting changes. */
 function Introduction({ state }: { state: CertificationState }) {
   const t = useTranslations('tenant.certification.intro');
-  const setCertification = useSetCertification();
-  const { submit, pending, error } = useSubmit(async () => {
-    setCertification(await api.startCertification());
-  });
 
   return (
     <section
@@ -81,16 +77,7 @@ function Introduction({ state }: { state: CertificationState }) {
           </Link>
         </p>
       )}
-      <Button
-        type="button"
-        className="h-11 self-start"
-        disabled={pending}
-        onClick={() => void submit()}
-      >
-        {pending && <Loader2 className="animate-spin" aria-hidden />}
-        {pending ? t('starting') : t('start')}
-      </Button>
-      <FormError error={error} />
+      <ModeCards canStart={state.certificateReady} />
     </section>
   );
 }
@@ -180,6 +167,7 @@ function Wizard({ state }: { state: CertificationState }) {
         {(shownStage.status !== 'done' || shownStage.markedComplete) && (
           <MarkStageDone stage={shown} marked={shownStage.markedComplete} />
         )}
+        {doneCount < state.stages.length && <SwitchMode current="guided" />}
       </section>
     </div>
   );

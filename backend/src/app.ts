@@ -35,6 +35,8 @@ import { v1Router } from './modules/api/v1.routes';
 import { createAnnulments } from './modules/sequences/annulment.service';
 import { certificationRouter, isSetUpload } from './modules/certification/certification.routes';
 import { createCertification } from './modules/certification/certification.service';
+import { createPortalClient } from './modules/certification/portalClient';
+import { createSimulation } from './modules/certification/simulation';
 import { createOnboarding } from './modules/onboarding/onboarding.service';
 import { onboardingRouter } from './modules/onboarding/onboarding.routes';
 import { createContingencies } from './modules/contingency/contingency.service';
@@ -189,17 +191,20 @@ export function createApp(
     logger,
     now,
   });
+  const contingencies = createContingencies({ transmission, logger, now, events: webhooks });
+  const invoicing = createInvoicing({ issuing, contingencies, transmission, logger, now });
   const certification = createCertification({
     ecfSigning,
     custody: certificateCustody,
     clients: dgiiClients,
     sequences,
+    simulation: createSimulation({ invoicing, transmission }),
+    portal: createPortalClient({ fetch: dependencies.fetch }),
+    secrets: totpSecrets,
     providerRnc: config.DGII_DIRECTORY_RNC,
     logger,
     now,
   });
-  const contingencies = createContingencies({ transmission, logger, now, events: webhooks });
-  const invoicing = createInvoicing({ issuing, contingencies, transmission, logger, now });
   // Commercial approval of received documents (implementation plan 7.2).
   const approvals = createApprovals({
     custody: certificateCustody,

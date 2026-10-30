@@ -6,7 +6,7 @@ import type { LegalDocument } from '@/content/legal/types';
  * languages in step.
  */
 export const PRIVACY_POLICY: LegalDocument = {
-  updated: '2026-10-06',
+  updated: '2026-10-30',
   es: [
     {
       heading: 'Quiénes somos',
@@ -20,6 +20,7 @@ export const PRIVACY_POLICY: LegalDocument = {
         'Datos de cuenta: nombre, correo electrónico y la organización a la que pertenece cada usuario, además de registros de acceso (fecha, hora y dirección IP de los inicios de sesión) necesarios para la seguridad del servicio.',
         'Datos de los comprobantes: los que nuestros clientes incluyen en sus e-CF, como el nombre o razón social y el RNC o cédula de sus compradores. En este caso tratamos los datos por cuenta del cliente, que decide qué incluir en sus comprobantes.',
         'Datos de contacto: lo que usted nos envía por el formulario de contacto (nombre, correo, empresa, teléfono y mensaje).',
+        'Credenciales del portal de certificación de la DGII: si usted elige la certificación automática, nos entrega la contraseña de su cuenta en ese portal. La guardamos cifrada, la usamos únicamente para iniciar sesión en su nombre y completar su certificación, y puede reemplazarla o pedir que la eliminemos en cualquier momento. Al entregarla, usted nos autoriza a actuar en el portal en su nombre.',
       ],
     },
     {
@@ -85,6 +86,7 @@ export const PRIVACY_POLICY: LegalDocument = {
         'Account data: the name, email and organization of each user, plus access records (date, time and IP address of sign-ins) needed to keep the service secure.',
         "Document data: whatever our customers include in their e-CF, such as their buyers' name or legal name and RNC or ID number. Here we process the data on the customer's behalf; the customer decides what its documents contain.",
         'Contact data: what you send us through the contact form (name, email, company, phone and message).',
+        'DGII certification portal credentials: if you choose automated certification, you give us the password of your account in that portal. We store it encrypted, use it only to sign in on your behalf and complete your certification, and you can replace it or ask us to delete it at any time. By providing it, you authorize us to act in the portal on your behalf.',
       ],
     },
     {

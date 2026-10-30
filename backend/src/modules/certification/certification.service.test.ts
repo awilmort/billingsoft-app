@@ -1,7 +1,7 @@
-import { ECF_TYPES } from '@billingsoft/shared';
+import { ECF_TYPES, SIMULATION_REQUIREMENTS } from '@billingsoft/shared';
 import type { Types } from 'mongoose';
 import { pino } from 'pino';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import { TestClock } from '../../../test/app';
 import type { TestP12 } from '../../../test/certificates';
 import {
@@ -9,6 +9,7 @@ import {
   CONSUMER_ENCF,
   dataSetSheets,
   INVOICE_ENCF,
+  keepSimulationDataSet,
   summaryRow,
 } from '../../../test/certificationSets';
 import { useTestDatabase } from '../../../test/database';
@@ -20,17 +21,28 @@ import { verifiesXmlSignature } from '../../../test/xmlSignature';
 import { xlsxOf } from '../../../test/xlsx';
 import { runWithTenant } from '../../tenancy/tenantContext';
 import { AppError } from '../../lib/errors';
+import { createSecretBox } from '../../lib/secretBox';
 import {
   createCertificateCustody,
   type CertificateCustody,
 } from '../certificates/certificateCustody';
+import { createContingencies } from '../contingency/contingency.service';
 import { createDgiiClients } from '../dgii/clients';
 import { EcfDocument } from '../documents/ecfDocument.model';
+import { createInvoicing } from '../documents/invoicing.service';
 import { createEcfSigning } from '../ecf/ecfSigning';
 import { Organization } from '../organizations/organization.model';
 import type { SequenceDocument } from '../sequences/sequences.service';
+import { createTransmission } from '../transmission/transmission.service';
 import { createCertification, type Certification } from './certification.service';
-import { SetDocument } from './certification.model';
+import { Certification as CertificationRecord, SetDocument } from './certification.model';
+import {
+  PortalAuthError,
+  PortalError,
+  type PortalClient,
+  type PortalSession,
+} from './portalClient';
+import { createSimulation } from './simulation';
 
 useTestDatabase();
 
@@ -48,6 +60,10 @@ let sequences: ReturnType<typeof issuingServices>['sequences'];
 let organizationId: Types.ObjectId;
 let certificate: TestP12;
 let userId: Types.ObjectId;
+let secrets: ReturnType<typeof createSecretBox>;
+/** What DGII's certification portal does next: the session `signIn` yields, or the error it throws. */
+let portal: { signIn: Mock<PortalClient['signIn']> };
+let portalSession: { [K in keyof PortalSession]: Mock<PortalSession[K]> };
 
 beforeEach(async () => {
   clock = new TestClock(new Date('2026-10-28T20:00:00Z'));
@@ -61,11 +77,34 @@ beforeEach(async () => {
   ({ organizationId, certificate } = await createIssuer(custody, dgii, RNC));
   userId = await createUser('admin@example.com');
   ({ issuing, sequences } = issuingServices(custody, logger, clock.now));
+  const clients = createDgiiClients({ custody, now: clock.now, fetch: dgii.fetch });
+  const transmission = createTransmission({ clients, logger, now: clock.now });
+  const invoicing = createInvoicing({
+    issuing,
+    contingencies: createContingencies({ transmission, logger, now: clock.now }),
+    transmission,
+    logger,
+    now: clock.now,
+  });
+  secrets = createSecretBox(Buffer.alloc(32, 7).toString('base64'));
+  portalSession = {
+    currentStep: vi.fn<PortalSession['currentStep']>().mockResolvedValue(1),
+    exportApplication: vi
+      .fn<PortalSession['exportApplication']>()
+      .mockResolvedValue(
+        `<?xml version="1.0"?><Postulacion><RNCContribuyente>${RNC}</RNCContribuyente></Postulacion>`,
+      ),
+    submitApplication: vi.fn<PortalSession['submitApplication']>().mockResolvedValue(undefined),
+  };
+  portal = { signIn: vi.fn<PortalClient['signIn']>().mockResolvedValue(portalSession) };
   certification = createCertification({
     ecfSigning: createEcfSigning({ custody, now: clock.now }),
     custody,
-    clients: createDgiiClients({ custody, now: clock.now, fetch: dgii.fetch }),
+    clients,
     sequences,
+    simulation: createSimulation({ invoicing, transmission }),
+    portal,
+    secrets,
     providerRnc: '131918794',
     logger,
     now: clock.now,
@@ -74,7 +113,8 @@ beforeEach(async () => {
 
 const inTenant = <T>(work: () => Promise<T>) => runWithTenant(organizationId, work);
 const state = () => inTenant(() => certification.state());
-const start = () => inTenant(() => certification.start());
+const start = (mode: 'guided' | 'automated' = 'guided') =>
+  inTenant(() => certification.start(mode));
 const importSet = (set: 'data' | 'approvals', sheets: Record<string, never[] | object[]>) =>
   inTenant(() =>
     certification.importSet(set, base64(xlsxOf(sheets as Parameters<typeof xlsxOf>[0])), ACTOR),
@@ -121,7 +161,8 @@ describe('state, before the Organization starts', () => {
     });
     expect(current.stages[0]).toMatchObject({ stage: 'requirements', status: 'current' });
     expect(current.stages.slice(1).every((stage) => stage.status === 'upcoming')).toBe(true);
-    expect(current.simulation.every(({ accepted }) => accepted === 0)).toBe(true);
+    expect(current.simulation.phase).toBe('ready');
+    expect(current.simulation.requirements.every(({ accepted }) => accepted === 0)).toBe(true);
   });
 
   it('says when the Organization cannot sign', async () => {
@@ -199,6 +240,217 @@ describe('start', () => {
     expect(ranges.find(({ sequence }) => sequence.documentType === '31')!.sequence.rangeStart).toBe(
       1_000,
     );
+  });
+});
+
+describe('the way of completing the certification', () => {
+  it('is guided before the Organization chooses', async () => {
+    expect(await state()).toMatchObject({ mode: 'guided', hasPortalPassword: false });
+  });
+
+  it.each(['guided', 'automated'] as const)(
+    'starts in the %s way when it chooses it',
+    async (mode) => {
+      await start(mode);
+
+      expect((await state()).mode).toBe(mode);
+    },
+  );
+
+  it('keeps the way chosen when started again', async () => {
+    await start('automated');
+    await start('guided');
+
+    expect((await state()).mode).toBe('automated');
+  });
+
+  it('switches the way, keeping what was already done', async () => {
+    await start('guided');
+    await inTenant(() => certification.confirm('ofv_ready', true, userId));
+
+    await inTenant(() => certification.setMode('automated'));
+
+    const current = await state();
+    expect(current.mode).toBe('automated');
+    expect(
+      current.stages
+        .find(({ stage }) => stage === 'requirements')!
+        .confirmations.find(({ key }) => key === 'ofv_ready')!.done,
+    ).toBe(true);
+  });
+
+  it('cannot be switched before starting', async () => {
+    const error = await rejection(inTenant(() => certification.setMode('automated')));
+
+    expect(error.status).toBe(409);
+  });
+});
+
+describe('savePortalPassword', () => {
+  const stored = () => CertificationRecord.findOne().select('+portalPassword');
+
+  it('keeps the password sealed, and says so without revealing it', async () => {
+    await start('automated');
+
+    await inTenant(() => certification.savePortalPassword('Portal-Clave-1'));
+
+    expect((await state()).hasPortalPassword).toBe(true);
+    const sealed = (await inTenant(stored))!.portalPassword!;
+    expect(sealed).not.toContain('Portal-Clave-1');
+    expect(secrets.decrypt(sealed)).toBe('Portal-Clave-1');
+    expect(JSON.stringify(await state())).not.toContain('Portal-Clave-1');
+  });
+
+  it('replaces the password kept', async () => {
+    await start('automated');
+    await inTenant(() => certification.savePortalPassword('first-1A-pass'));
+
+    await inTenant(() => certification.savePortalPassword('second-2B-pass'));
+
+    expect(secrets.decrypt((await inTenant(stored))!.portalPassword!)).toBe('second-2B-pass');
+  });
+
+  it('cannot be kept before starting', async () => {
+    const error = await rejection(inTenant(() => certification.savePortalPassword('x')));
+
+    expect(error.status).toBe(409);
+  });
+});
+
+describe('advanceAutomation', () => {
+  const automate = () => inTenant(() => certification.advanceAutomation(ACTOR));
+  const startAutomated = async () => {
+    await start('automated');
+    await inTenant(() => certification.savePortalPassword('Portal-Clave-1'));
+  };
+
+  it('refuses until the Organization started, and chose the automated way', async () => {
+    expect((await rejection(automate())).status).toBe(409);
+    await start('guided');
+    expect((await rejection(automate())).status).toBe(409);
+  });
+
+  it('asks for the portal password when it has none', async () => {
+    await start('automated');
+
+    expect(await automate()).toEqual({ phase: 'needs_password' });
+    expect(portal.signIn).not.toHaveBeenCalled();
+  });
+
+  it('signs in to the portal as the Organization, with the password it kept', async () => {
+    await startAutomated();
+
+    await automate();
+
+    expect(portal.signIn).toHaveBeenCalledWith(RNC, 'Portal-Clave-1');
+  });
+
+  it('at step 1, generates the application, signs it with the certificate and uploads it', async () => {
+    await startAutomated();
+
+    const progress = await automate();
+
+    expect(progress).toMatchObject({ phase: 'working', portalStep: 1 });
+    expect(portalSession.exportApplication).toHaveBeenCalledWith({
+      name: 'BillingSoft',
+      version: '1',
+      receptionUrl: 'https://api.billingsoft.net/fe/recepcion/api/ecf',
+      approvalUrl: 'https://api.billingsoft.net/fe/aprobacioncomercial/api/ecf',
+      provider: { rnc: '131918794' },
+    });
+    const uploaded = portalSession.submitApplication.mock.calls[0]![0];
+    expect(verifiesXmlSignature(uploaded, certificate.certificateDer)).toBe(true);
+  });
+
+  it('does not upload the application again while DGII processes it', async () => {
+    await startAutomated();
+    await automate();
+
+    const progress = await automate();
+
+    expect(progress).toMatchObject({ phase: 'waiting', portalStep: 1 });
+    expect(portalSession.submitApplication).toHaveBeenCalledTimes(1);
+  });
+
+  it('uploads the application again when the portal stays at step 1 for too long', async () => {
+    await startAutomated();
+    await automate();
+    clock.advance(6 * 60_000);
+
+    const progress = await automate();
+
+    expect(progress.phase).toBe('working');
+    expect(portalSession.submitApplication).toHaveBeenCalledTimes(2);
+  });
+
+  it('says what it cannot do yet at a later step, and leaves the portal alone', async () => {
+    await startAutomated();
+    portalSession.currentStep.mockResolvedValue(2);
+
+    const progress = await automate();
+
+    expect(progress).toMatchObject({ phase: 'blocked', portalStep: 2 });
+    expect(progress.message).toContain('paso 2');
+    expect(portalSession.exportApplication).not.toHaveBeenCalled();
+  });
+
+  it('is complete when the portal is at its last step', async () => {
+    await startAutomated();
+    portalSession.currentStep.mockResolvedValue(15);
+
+    expect(await automate()).toEqual({ phase: 'complete', portalStep: 15 });
+    // The password is no longer needed, so it is not kept.
+    expect((await state()).hasPortalPassword).toBe(false);
+  });
+
+  it('forgets a password the portal refuses, and asks for the right one', async () => {
+    await startAutomated();
+    portal.signIn.mockRejectedValue(new PortalAuthError('La DGII no aceptó la contraseña.'));
+
+    const progress = await automate();
+
+    expect(progress).toEqual({
+      phase: 'needs_password',
+      message: 'La DGII no aceptó la contraseña.',
+    });
+    expect((await state()).hasPortalPassword).toBe(false);
+  });
+
+  it('keeps the password when the portal fails for another reason, and says why', async () => {
+    await startAutomated();
+    portalSession.exportApplication.mockRejectedValue(
+      new PortalError('El portal no generó el archivo: Representante desactualizado'),
+    );
+
+    const progress = await automate();
+
+    expect(progress).toEqual({
+      phase: 'blocked',
+      message: 'El portal no generó el archivo: Representante desactualizado',
+    });
+    expect((await state()).hasPortalPassword).toBe(true);
+    expect(portalSession.submitApplication).not.toHaveBeenCalled();
+  });
+
+  it('answers a portal that cannot be reached as a DGII error', async () => {
+    await startAutomated();
+    portal.signIn.mockRejectedValue(new TypeError('fetch failed'));
+
+    const error = await rejection(automate());
+
+    expect(error.status).toBe(502);
+  });
+
+  it('does not upload a file that is not the Organization’s', async () => {
+    await startAutomated();
+    portalSession.exportApplication.mockResolvedValue(
+      '<?xml version="1.0"?><Postulacion><RNCContribuyente>101000002</RNCContribuyente></Postulacion>',
+    );
+
+    const error = await rejection(automate());
+
+    expect(error.status).toBe(400);
+    expect(portalSession.submitApplication).not.toHaveBeenCalled();
   });
 });
 
@@ -348,7 +600,7 @@ describe('signFile', () => {
 });
 
 describe('importSet, the data set', () => {
-  beforeEach(start);
+  beforeEach(() => start());
 
   it('builds, signs and keeps each document: the e-CFs, and the summary of the consumer invoice', async () => {
     const progress = await importData();
@@ -546,7 +798,7 @@ describe('advance, sending the data set', () => {
 });
 
 describe('the approvals set', () => {
-  beforeEach(start);
+  beforeEach(() => start());
 
   it('is imported, signed and sent to DGII’s commercial approval service', async () => {
     const progress = await importSet('approvals', { ACECF: [approvalRow(RNC)] });
@@ -584,8 +836,126 @@ describe('the approvals set', () => {
   });
 });
 
+describe('advanceSimulation', () => {
+  beforeEach(async () => {
+    await start();
+    await keepSimulationDataSet(organizationId);
+  });
+
+  const advanceSimulation = (retry = false) =>
+    inTenant(() => certification.advanceSimulation(retry, ACTOR));
+
+  /** Generates the simulation until it stops, as the wizard does, and the phases it went through. */
+  async function generateAll(retry = false) {
+    let progress = await advanceSimulation(retry);
+    const phases = [progress.phase];
+    for (let calls = 0; progress.phase === 'ready' || progress.phase === 'waiting'; calls++) {
+      if (calls > 100) throw new Error('The simulation never finished');
+      progress = await advanceSimulation();
+      phases.push(progress.phase);
+    }
+    return { progress, phases };
+  }
+
+  const rejectSummaries = () => {
+    dgii.rfceAnswer = {
+      codigo: 2,
+      estado: 'Rechazado',
+      mensajes: [{ codigo: 102, valor: 'RNC comprador no existe' }],
+      secuenciaUtilizada: true,
+    };
+  };
+
+  it('issues every kind DGII asks for from the data set, until DGII accepted them all', async () => {
+    const { progress, phases } = await generateAll();
+
+    expect(progress.phase).toBe('complete');
+    expect(progress.requirements.every(({ status }) => status === 'complete')).toBe(true);
+    expect(phases).toContain('waiting');
+    const documents = await inTenant(() => EcfDocument.find().sort({ createdAt: 1, _id: 1 }));
+    // Exactly what DGII asks for: nothing issued again while DGII was validating it.
+    expect(documents).toHaveLength(
+      SIMULATION_REQUIREMENTS.reduce((sum, { required }) => sum + required, 0),
+    );
+    expect(
+      documents.every(
+        ({ environment, issuedOn, issuedBy }) =>
+          environment === 'certecf' && issuedOn === '2026-10-28' && issuedBy === ACTOR,
+      ),
+    ).toBe(true);
+    // With the buyer of the data set's document of its type: here, its government entity.
+    expect(documents.filter((d) => d.documentType === '45').map((d) => d.buyerRnc)).toEqual([
+      '401000004',
+      '401000004',
+    ]);
+    // The notes modify the invoices DGII accepted.
+    const invoices = documents.filter((d) => d.documentType === '31').map((d) => d.encf);
+    const notes = documents.filter((d) => d.documentType === '33' || d.documentType === '34');
+    expect(notes).toHaveLength(3);
+    expect(notes.every(({ referencedNcf }) => invoices.includes(referencedNcf!))).toBe(true);
+    expect((await state()).stages.find(({ stage }) => stage === 'simulation')?.status).toBe('done');
+  });
+
+  it('stops a kind DGII rejects, with DGII’s reasons, and tries it again only when asked', async () => {
+    rejectSummaries();
+
+    const { progress } = await generateAll();
+
+    expect(progress.phase).toBe('blocked');
+    expect(progress.requirements.find(({ id }) => id === '32_summary')).toMatchObject({
+      status: 'rejected',
+      accepted: 0,
+      messages: ['102 RNC comprador no existe'],
+    });
+    expect(
+      progress.requirements
+        .filter(({ id }) => id !== '32_summary')
+        .every(({ status }) => status === 'complete'),
+    ).toBe(true);
+    expect((await advanceSimulation()).phase).toBe('blocked');
+    expect(dgii.callsTo('recepcionfc')).toHaveLength(1);
+
+    dgii.rfceAnswer = { codigo: 1, estado: 'Aceptado', mensajes: [], secuenciaUtilizada: true };
+    const retried = await generateAll(true);
+
+    expect(retried.progress.phase).toBe('complete');
+    expect(dgii.callsTo('recepcionfc')).toHaveLength(5);
+  });
+
+  it('tries a rejected kind once per retry', async () => {
+    rejectSummaries();
+    await generateAll();
+
+    const { progress } = await generateAll(true);
+
+    expect(progress.phase).toBe('blocked');
+    expect(dgii.callsTo('recepcionfc')).toHaveLength(2);
+  });
+
+  it('says why DGII did not take a document', async () => {
+    dgii.refuseNext = { service: 'recepcion', status: 400, body: 'Token inválido' };
+
+    const error = await rejection(advanceSimulation());
+
+    expect(error.status).toBe(502);
+    expect(error.code).toBe('DGII_ERROR');
+  });
+
+  it('refuses without DGII’s data set, or outside DGII’s certification environment', async () => {
+    await inTenant(() => SetDocument.deleteMany({}));
+    const noSet = await rejection(advanceSimulation());
+    expect(noSet.status).toBe(409);
+    expect(noSet.message).toContain('set de la DGII');
+
+    await inTenant(() => Organization.updateOne({ _id: organizationId }, { ambiente: 'testecf' }));
+    const elsewhere = await rejection(advanceSimulation());
+    expect(elsewhere.message).toContain('certificación');
+    expect(await inTenant(() => EcfDocument.countDocuments())).toBe(0);
+  });
+});
+
 describe('state, as the stages go', () => {
-  beforeEach(start);
+  beforeEach(() => start());
 
   /** Issues a document of `type` at certecf, with DGII having accepted it. */
   async function issueAccepted(type: (typeof ECF_TYPES)[number]) {
@@ -601,17 +971,19 @@ describe('state, as the stages go', () => {
     const latest = await issueAccepted('31');
     await issueAccepted('32');
 
-    const { simulation } = await state();
+    const { requirements } = (await state()).simulation;
 
-    expect(simulation.find(({ id }) => id === '31')).toEqual({
+    expect(requirements.find(({ id }) => id === '31')).toEqual({
       id: '31',
       required: 4,
       accepted: 2,
+      status: 'pending',
+      messages: [],
       documentId: String(latest._id),
     });
     expect(first._id).not.toEqual(latest._id);
     // The sample consumer invoice is above DOP 250,000 or below it; one of the two counted it.
-    const consumer = simulation.filter(({ id }) => id.startsWith('32'));
+    const consumer = requirements.filter(({ id }) => id.startsWith('32'));
     expect(consumer.reduce((sum, { accepted }) => sum + accepted, 0)).toBe(1);
   });
 
@@ -624,7 +996,9 @@ describe('state, as the stages go', () => {
     );
     await inTenant(() => issuing.issue({ draft: draftFor(RNC, '31'), actor: ACTOR }));
 
-    expect((await state()).simulation.every(({ accepted }) => accepted === 0)).toBe(true);
+    expect((await state()).simulation.requirements.every(({ accepted }) => accepted === 0)).toBe(
+      true,
+    );
   });
 
   it('marks the data tests done only when DGII accepted every document and the Organization uploaded the invoices', async () => {
