@@ -726,7 +726,7 @@ describe('the automated certification', () => {
 
   it('shows the work as it goes, asking again while BillingSoft works', async () => {
     const answers = [
-      automated({ phase: 'running', activity: 'signing_in' }),
+      automated({ phase: 'running', activity: 'generating_application', portalStep: 1 }),
       automated({ phase: 'running', activity: 'uploading_application', portalStep: 1 }),
     ];
     vi.useFakeTimers({ shouldAdvanceTime: true });
@@ -735,7 +735,9 @@ describe('the automated certification', () => {
       renderAsTenantPage(<CertificationView />);
 
       expect(
-        await screen.findAllByText('Iniciando sesión en el portal de certificación de la DGII…'),
+        await screen.findAllByText(
+          'Generando el formulario de postulación con los datos de su empresa…',
+        ),
       ).not.toHaveLength(0);
       await vi.advanceTimersByTimeAsync(2_500);
       expect(
@@ -750,7 +752,7 @@ describe('the automated certification', () => {
     stubApi({
       '/api/certification': {
         status: 200,
-        body: automated({ phase: 'running', activity: 'reading_step', portalStep: 4 }),
+        body: automated({ phase: 'running', activity: 'uploading_application', portalStep: 4 }),
       },
     });
     renderAsTenantPage(<CertificationView />);
@@ -759,7 +761,7 @@ describe('the automated certification', () => {
     const items = stageStatuses();
     expect(items.slice(0, 4).every((item) => item.includes('Completada'))).toBe(true);
     expect(items[4]).toContain('Simulación');
-    expect(items[4]).toContain('Consultando en qué paso está su postulación…');
+    expect(items[4]).toContain('Enviando la postulación firmada a la DGII…');
     expect(items[4]).toContain('En curso');
     expect(items.slice(5).every((item) => item.includes('Pendiente'))).toBe(true);
     expect(screen.getByText('4 de 8 etapas completadas')).toBeDefined();
@@ -897,7 +899,7 @@ describe('the automated certification', () => {
   it.each([
     [
       'preparing_test_set',
-      'Preparando y firmando los comprobantes de prueba con los datos de su empresa…',
+      'Descargando el set de pruebas de la DGII y firmando los comprobantes con su certificado…',
     ],
     ['uploading_consumer_invoices', 'Subiendo al portal las facturas de consumo firmadas…'],
   ] as const)('says what it does when it is %s', async (activity, text) => {

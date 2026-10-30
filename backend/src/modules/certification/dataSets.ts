@@ -104,9 +104,13 @@ export interface UnsignedApproval {
 
 /**
  * The approvals of the approvals set: its only sheet (or the one named ACECF), each row an ACECF
- * exactly as the row says.
+ * as the row says. DGII leaves the time of the approval to the one who approves, so a row that
+ * does not say it is approved at `approvedAt`.
  */
-export function unsignedApprovals(sheets: Record<string, SheetRow[]>): UnsignedApproval[] {
+export function unsignedApprovals(
+  sheets: Record<string, SheetRow[]>,
+  approvedAt: Date,
+): UnsignedApproval[] {
   const names = Object.keys(sheets);
   const name = names.includes('ACECF') ? 'ACECF' : names.length === 1 ? names[0]! : undefined;
   if (!name) {
@@ -114,7 +118,12 @@ export function unsignedApprovals(sheets: Record<string, SheetRow[]>): UnsignedA
   }
   return sheetOf(sheets, name).map((row, index) => {
     const label = `Fila ${index + 2}`;
-    const xml = converted(label, () => rowToXml(dgiiSchemaTree('ACECF'), row));
+    const xml = converted(label, () =>
+      rowToXml(dgiiSchemaTree('ACECF'), {
+        ...row,
+        FechaHoraAprobacionComercial: row.FechaHoraAprobacionComercial || dgiiDateTime(approvedAt),
+      }),
+    );
     const { encf, type } = converted(label, () => ecfFactsOfApproval(xml));
     return { encf, type, xml };
   });

@@ -1,4 +1,4 @@
-import { PORTAL_STEP_COUNT } from '@billingsoft/shared';
+import { PORTAL_STEP_COUNT, type CertificationSet } from '@billingsoft/shared';
 import * as cheerio from 'cheerio/slim';
 import { REQUEST_TIMEOUT_MS } from '../dgii/http';
 
@@ -59,12 +59,21 @@ export interface PortalSession {
   exportApplication(software: PortalSoftware): Promise<string>;
   /** Step 1: uploads the application, signed. */
   submitApplication(signedXml: string): Promise<void>;
+  /**
+   * Steps 2 and 3: the Excel with the tests DGII made out for the Organization ("Descargar set de
+   * pruebas"). Every account's set is its own: the e-NCFs DGII accepts are the ones in it.
+   */
+  downloadTestSet(set: CertificationSet): Promise<Uint8Array>;
   /** Step 2: uploads the full e-CF of a consumer invoice under DOP 250,000, signed. */
   uploadConsumerInvoice(fileName: string, signedXml: string): Promise<void>;
 }
 
 export interface PortalClient {
-  signIn(rnc: string, password: string): Promise<PortalSession>;
+  /**
+   * The Organization's session in the portal: the one kept from before, or a new sign-in. Like a
+   * browser tab left open, it stays signed in, and signs in again by itself if the portal ends it.
+   */
+  sessionFor(rnc: string, password: string): Promise<PortalSession>;
 }
 
 /** The form fields a browser would send: disabled ones are not, a select sends its selected option. */
@@ -86,6 +95,12 @@ function formFields($: cheerio.CheerioAPI, formSelector: string) {
     });
   return fields;
 }
+
+/** What the portal's buttons to download the tests of steps 2 (data) and 3 (approvals) call. */
+const TEST_SET_DOWNLOAD: Record<CertificationSet, string> = {
+  data: `${PORTAL_ROOT}/Postulacion/DescargarSetDatos`,
+  approvals: `${PORTAL_ROOT}/Postulacion/DescargarSetDatosACECF`,
+};
 
 /** What the portal's button for the consumer invoices of step 2 calls. */
 const CONSUMER_INVOICE_UPLOAD = `${PORTAL_ROOT}/Postulacion/GuardarFacturaConsumo`;
@@ -127,6 +142,10 @@ class CookieJar {
 
   header() {
     return [...this.cookies].map(([name, value]) => `${name}=${value}`).join('; ');
+  }
+
+  clear() {
+    this.cookies.clear();
   }
 }
 
@@ -170,21 +189,7 @@ export function createPortalClient({ fetch: fetcher = fetch }: { fetch?: typeof 
       throw new PortalError('El portal de la DGII redirigió demasiadas veces.');
     }
 
-    const sessionEnded = () => new PortalUnavailableError('El portal de la DGII cerró la sesión.');
-
-    /** A request that needs the session: being sent to the login page means it ended. */
-    async function signedIn(path: string, init: RequestInit = {}, signedOut = sessionEnded) {
-      const result = await request(path, init);
-      if (result.url.pathname.startsWith(`${PORTAL_ROOT}/Login`)) throw signedOut();
-      return result;
-    }
-
-    /** A page of the portal; `signedOut` is what being sent to its login page means here. */
-    async function page(path: string, signedOut = sessionEnded) {
-      const { response } = await signedIn(path, {}, signedOut);
-      if (!response.ok) throw new PortalError(`El portal de la DGII respondió ${response.status}.`);
-      return cheerio.load(await response.text());
-    }
+    const sentToLogin = ({ url }: { url: URL }) => url.pathname.startsWith(`${PORTAL_ROOT}/Login`);
 
     const antiforgery = ($: cheerio.CheerioAPI) => {
       const token = $('input[name="__RequestVerificationToken"]').first().attr('value');
@@ -192,21 +197,51 @@ export function createPortalClient({ fetch: fetcher = fetch }: { fetch?: typeof 
       return token;
     };
 
-    const login = cheerio.load(await (await request(`${PORTAL_ROOT}/Login`)).response.text());
-    await request(`${PORTAL_ROOT}/Login/SignIn`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({
-        username: rnc,
-        password,
-        __RequestVerificationToken: antiforgery(login),
-      }),
-    });
-    // The portal answers a refused sign-in like an accepted one; the home page says which it was.
-    await page(
-      PORTAL_ROOT,
-      () => new PortalAuthError('La DGII no aceptó el RNC o la contraseña del portal.'),
-    );
+    async function authenticate() {
+      jar.clear();
+      const login = cheerio.load(await (await request(`${PORTAL_ROOT}/Login`)).response.text());
+      await request(`${PORTAL_ROOT}/Login/SignIn`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({
+          username: rnc,
+          password,
+          __RequestVerificationToken: antiforgery(login),
+        }),
+      });
+      // The portal answers a refused sign-in like an accepted one; the home page says which it was.
+      const home = await request(PORTAL_ROOT);
+      if (sentToLogin(home)) {
+        throw new PortalAuthError('La DGII no aceptó el RNC o la contraseña del portal.');
+      }
+      if (!home.response.ok) {
+        throw new PortalError(`El portal de la DGII respondió ${home.response.status}.`);
+      }
+    }
+
+    /**
+     * A request that needs the session. Being sent to the login page means the portal ended the
+     * session: it is opened again and the request repeated, once.
+     */
+    async function signedIn(path: string, init: RequestInit = {}) {
+      let result = await request(path, init);
+      if (sentToLogin(result)) {
+        await authenticate();
+        result = await request(path, init);
+        if (sentToLogin(result)) {
+          throw new PortalUnavailableError('El portal de la DGII cerró la sesión.');
+        }
+      }
+      return result;
+    }
+
+    async function page(path: string) {
+      const { response } = await signedIn(path);
+      if (!response.ok) throw new PortalError(`El portal de la DGII respondió ${response.status}.`);
+      return cheerio.load(await response.text());
+    }
+
+    await authenticate();
 
     return {
       async status() {
@@ -292,6 +327,20 @@ export function createPortalClient({ fetch: fetcher = fetch }: { fetch?: typeof 
         }
       },
 
+      async downloadTestSet(set) {
+        const { response } = await signedIn(TEST_SET_DOWNLOAD[set]);
+        const bytes = new Uint8Array(await response.arrayBuffer());
+        // An .xlsx is a zip; anything else is a page of the portal saying why it gave none.
+        const isZip = bytes[0] === 0x50 && bytes[1] === 0x4b;
+        if (!response.ok || !isZip) {
+          const reason = visibleErrors(cheerio.load(new TextDecoder().decode(bytes)));
+          throw new PortalError(
+            `El portal no entregó el set de pruebas (${response.status})${reason ? `: ${reason}` : '.'}`,
+          );
+        }
+        return bytes;
+      },
+
       async uploadConsumerInvoice(fileName, signedXml) {
         const body = new FormData();
         body.append('uploadArchivoFactura', new Blob([signedXml], { type: 'text/xml' }), fileName);
@@ -305,5 +354,16 @@ export function createPortalClient({ fetch: fetcher = fetch }: { fetch?: typeof 
     };
   }
 
-  return { signIn } satisfies PortalClient;
+  /** The sessions kept, by RNC: with the password they were opened with, to tell when it changed. */
+  const sessions = new Map<string, { password: string; session: PortalSession }>();
+
+  async function sessionFor(rnc: string, password: string): Promise<PortalSession> {
+    const kept = sessions.get(rnc);
+    if (kept?.password === password) return kept.session;
+    const session = await signIn(rnc, password);
+    sessions.set(rnc, { password, session });
+    return session;
+  }
+
+  return { sessionFor } satisfies PortalClient;
 }

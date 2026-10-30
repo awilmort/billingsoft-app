@@ -51,7 +51,9 @@ let clock: TestClock;
 let organizationId: Types.ObjectId;
 let certificate: TestP12;
 let secrets: ReturnType<typeof createSecretBox>;
-let portal: { signIn: Mock<PortalClient['signIn']> };
+/** The Excel the portal gives, as far as the automation cares: bytes it hands to the wizard's engine. */
+const WORKBOOK = new Uint8Array([0x50, 0x4b, 3, 4]);
+let portal: { sessionFor: Mock<PortalClient['sessionFor']> };
 let session: { [K in keyof PortalSession]: Mock<PortalSession[K]> };
 let sets: { [K in keyof CertificationSets]: Mock<CertificationSets[K]> };
 let automation: CertificationAutomation;
@@ -97,20 +99,24 @@ beforeEach(async () => {
     submitApplication: vi.fn<PortalSession['submitApplication']>(async () => {
       await showing('submitApplication')();
     }),
+    downloadTestSet: vi.fn<PortalSession['downloadTestSet']>(async () => {
+      await showing('downloadTestSet')();
+      return WORKBOOK;
+    }),
     uploadConsumerInvoice: vi.fn<PortalSession['uploadConsumerInvoice']>(async () => {
       await showing('uploadConsumerInvoice')();
     }),
   };
   sets = {
-    importTemplate: vi.fn<CertificationSets['importTemplate']>(async () => {
-      await showing('importTemplate')();
+    importSet: vi.fn<CertificationSets['importSet']>(async () => {
+      await showing('importSet')();
       return progressOf('ready');
     }),
     advance: vi.fn<CertificationSets['advance']>(() => Promise.resolve(progressOf('sending'))),
   };
   portal = {
-    signIn: vi.fn<PortalClient['signIn']>(async () => {
-      await showing('signIn')();
+    sessionFor: vi.fn<PortalClient['sessionFor']>(async () => {
+      await showing('sessionFor')();
       return session;
     }),
   };
@@ -160,7 +166,9 @@ describe('savePortalPassword', () => {
 
   it('replaces the password kept, and clears a refusal of the one before', async () => {
     await started();
-    portal.signIn.mockRejectedValueOnce(new PortalAuthError('La DGII no aceptó la contraseña.'));
+    portal.sessionFor.mockRejectedValueOnce(
+      new PortalAuthError('La DGII no aceptó la contraseña.'),
+    );
     await runDue();
 
     await savePassword('second-2B-pass');
@@ -205,7 +213,7 @@ describe('start', () => {
     await started();
 
     expect(await progress()).toMatchObject({ phase: 'running', activity: 'starting' });
-    expect(portal.signIn).not.toHaveBeenCalled();
+    expect(portal.sessionFor).not.toHaveBeenCalled();
   });
 });
 
@@ -223,7 +231,7 @@ describe('runDue, at step 1', () => {
 
     await runDue();
 
-    expect(portal.signIn).toHaveBeenCalledWith(RNC, 'Portal-Clave-1');
+    expect(portal.sessionFor).toHaveBeenCalledWith(RNC, 'Portal-Clave-1');
     expect(session.exportApplication).toHaveBeenCalledWith({
       name: 'BillingSoft',
       version: '1',
@@ -240,14 +248,14 @@ describe('runDue, at step 1', () => {
     });
   });
 
-  it('says what it is doing in the portal at every moment', async () => {
+  it('says what it does for the step, not that it signs in or reads the portal', async () => {
     await started();
 
     await runDue();
 
     expect(shownDuring).toEqual({
-      signIn: 'signing_in',
-      status: 'reading_step',
+      sessionFor: 'starting',
+      status: 'starting',
       exportApplication: 'generating_application',
       submitApplication: 'uploading_application',
     });
@@ -273,7 +281,7 @@ describe('runDue, at step 1', () => {
 
     await runDue();
 
-    expect(portal.signIn).toHaveBeenCalledTimes(1);
+    expect(portal.sessionFor).toHaveBeenCalledTimes(1);
   });
 
   it('goes on waiting through messages that are not errors', async () => {
@@ -343,7 +351,7 @@ describe('runDue, at step 1', () => {
     expect(session.submitApplication).toHaveBeenCalledTimes(1);
     clock.advance(10 * MINUTE);
     await runDue();
-    expect(portal.signIn).toHaveBeenCalledTimes(2);
+    expect(portal.sessionFor).toHaveBeenCalledTimes(2);
   });
 
   it('does the step again when the Organization retries after fixing it', async () => {
@@ -438,7 +446,7 @@ describe('runDue, at other steps', () => {
 describe('runDue, when something fails', () => {
   it('forgets a password the portal refuses, and asks for the right one', async () => {
     await started();
-    portal.signIn.mockRejectedValue(new PortalAuthError('La DGII no aceptó la contraseña.'));
+    portal.sessionFor.mockRejectedValue(new PortalAuthError('La DGII no aceptó la contraseña.'));
 
     await runDue();
 
@@ -460,14 +468,14 @@ describe('runDue, when something fails', () => {
     clock.advance(30_000);
     await runDue();
 
-    expect(portal.signIn).toHaveBeenCalledTimes(2);
+    expect(portal.sessionFor).toHaveBeenCalledTimes(2);
     expect(session.submitApplication).toHaveBeenCalledTimes(1);
     expect((await stored()).portalPassword).toBeDefined();
   });
 
   it('retries a portal that cannot be reached later, waiting longer each time', async () => {
     await started();
-    portal.signIn.mockRejectedValue(new PortalUnavailableError('No se pudo conectar.'));
+    portal.sessionFor.mockRejectedValue(new PortalUnavailableError('No se pudo conectar.'));
 
     await runDue();
     expect(await progress()).toMatchObject({
@@ -478,7 +486,7 @@ describe('runDue, when something fails', () => {
     clock.advance(30_000);
     await runDue();
 
-    expect(portal.signIn).toHaveBeenCalledTimes(2);
+    expect(portal.sessionFor).toHaveBeenCalledTimes(2);
     expect((await progress()).nextCheckAt).toBe(
       new Date(clock.now().getTime() + 60_000).toISOString(),
     );
@@ -486,7 +494,7 @@ describe('runDue, when something fails', () => {
 
   it('tells the Organization once the portal failed too many times in a row', async () => {
     await started();
-    portal.signIn.mockRejectedValue(new PortalUnavailableError('No se pudo conectar.'));
+    portal.sessionFor.mockRejectedValue(new PortalUnavailableError('No se pudo conectar.'));
 
     for (let attempt = 0; attempt < 5; attempt++) {
       await runDue();
@@ -503,7 +511,7 @@ describe('runDue, when something fails', () => {
 
   it('counts failures in a row only: a run that reaches the portal starts over', async () => {
     await started();
-    portal.signIn.mockRejectedValueOnce(new PortalUnavailableError('No se pudo conectar.'));
+    portal.sessionFor.mockRejectedValueOnce(new PortalUnavailableError('No se pudo conectar.'));
     await runDue();
     clock.advance(MINUTE);
 
@@ -559,7 +567,7 @@ describe('runDue, with others at work', () => {
 
     await runDue();
 
-    expect(portal.signIn).not.toHaveBeenCalled();
+    expect(portal.sessionFor).not.toHaveBeenCalled();
   });
 
   it('records nothing of a run the Organization paused meanwhile', async () => {
@@ -582,7 +590,7 @@ describe('runDue, with others at work', () => {
 
     await runDue();
 
-    expect(portal.signIn).not.toHaveBeenCalled();
+    expect(portal.sessionFor).not.toHaveBeenCalled();
   });
 });
 
@@ -622,26 +630,46 @@ describe('runDue, at the tests (steps 2 and 3)', () => {
       [2, 'data'],
       [3, 'approvals'],
     ] as const)(
-      'prepares the set of step %i for the Organization, without asking the portal for it',
+      'downloads the set DGII made out for the Organization at step %i and prepares it',
       async (step, set) => {
         atStep(step);
         await started();
 
         await runDue();
 
-        expect(sets.importTemplate).toHaveBeenCalledWith(set, ACTOR);
+        expect(session.downloadTestSet).toHaveBeenCalledWith(set);
+        expect(sets.importSet).toHaveBeenCalledWith(set, WORKBOOK, ACTOR);
         expect(await progress()).toMatchObject({
           phase: 'running',
           activity: 'sending_test_set',
           portalStep: step,
         });
-        expect(shownDuring.importTemplate).toBe('preparing_test_set');
+        expect(shownDuring.downloadTestSet).toBe('preparing_test_set');
+        expect(shownDuring.importSet).toBe('preparing_test_set');
       },
     );
 
+    it('stops with the portal’s words when it does not give the set', async () => {
+      atStep(2);
+      session.downloadTestSet.mockRejectedValue(
+        new PortalError('El portal no entregó el set de pruebas (200): El set no está disponible.'),
+      );
+      await started();
+
+      await runDue();
+
+      expect(sets.importSet).not.toHaveBeenCalled();
+      expect(await progress()).toMatchObject({
+        phase: 'blocked',
+        activity: 'portal_error',
+        message: 'El portal no entregó el set de pruebas (200): El set no está disponible.',
+        hint: 'support',
+      });
+    });
+
     it('reports a set it cannot use, with the reason, for support', async () => {
       atStep(2);
-      sets.importTemplate.mockRejectedValue(
+      sets.importSet.mockRejectedValue(
         new AppError(
           400,
           'VALIDATION_ERROR',
@@ -671,7 +699,7 @@ describe('runDue, at the tests (steps 2 and 3)', () => {
       await runDue();
       await runDue();
 
-      expect(sets.importTemplate).not.toHaveBeenCalled();
+      expect(sets.importSet).not.toHaveBeenCalled();
       expect(sets.advance).toHaveBeenCalledTimes(2);
       expect(sets.advance).toHaveBeenCalledWith('data');
       expect(await progress()).toMatchObject({ phase: 'running', activity: 'sending_test_set' });
@@ -697,13 +725,14 @@ describe('runDue, at the tests (steps 2 and 3)', () => {
         message: 'E310000000001: El RNC no existe',
         hint: 'support',
       });
-      expect(sets.importTemplate).not.toHaveBeenCalled();
+      expect(sets.importSet).not.toHaveBeenCalled();
 
       await start();
       await runDue();
 
-      expect(sets.importTemplate).toHaveBeenCalledWith('data', ACTOR);
-      expect(sets.importTemplate).toHaveBeenCalledTimes(1);
+      expect(session.downloadTestSet).toHaveBeenCalledWith('data');
+      expect(sets.importSet).toHaveBeenCalledWith('data', WORKBOOK, ACTOR);
+      expect(sets.importSet).toHaveBeenCalledTimes(1);
       expect(await progress()).toMatchObject({ phase: 'running', activity: 'sending_test_set' });
     });
 

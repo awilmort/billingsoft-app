@@ -37,6 +37,13 @@ function workbook(sheets: Record<string, string>, sharedStrings: string[] = []):
   });
 }
 
+/** `0` → `A`, `26` → `AA`. */
+function columnName(index: number): string {
+  return index < 26
+    ? String.fromCharCode(65 + index)
+    : columnName(Math.floor(index / 26) - 1) + String.fromCharCode(65 + (index % 26));
+}
+
 describe('readWorkbook', () => {
   it('reads each sheet by name as records keyed by its header row', () => {
     const sheets = readWorkbook(
@@ -115,6 +122,48 @@ describe('readWorkbook', () => {
     );
 
     expect(sheets.S).toEqual([{ H: 'v' }]);
+  });
+
+  it('decodes the characters XML escapes', () => {
+    const sheets = readWorkbook(
+      workbook(
+        {
+          S: `<row r="1"><c r="A1" t="inlineStr"><is><t>H</t></is></c><c r="B1" t="inlineStr"><is><t>I</t></is></c></row>
+              <row r="2"><c r="A2" t="inlineStr"><is><t>A &amp; B &lt;C&gt;</t></is></c><c r="B2" t="s"><v>0</v></c></row>`,
+        },
+        ['<t>&quot;Niño&quot; &#38; Cía</t>'],
+      ),
+    );
+
+    expect(sheets.S).toEqual([{ H: 'A & B <C>', I: '"Niño" & Cía' }]);
+  });
+
+  it('reads a sheet as wide as DGII’s data set, where nearly every cell is empty', () => {
+    const columns = 5_215;
+    const cell = (row: number, column: number, text?: string) =>
+      text === undefined
+        ? `<c r="${columnName(column)}${row}" s="1"/>`
+        : `<c r="${columnName(column)}${row}" t="inlineStr"><is><t>${text}</t></is></c>`;
+    const row = (number: number, text: (column: number) => string | undefined) =>
+      `<row r="${number}">${Array.from({ length: columns }, (_, column) => cell(number, column, text(column))).join('')}</row>`;
+    const rows = [
+      row(1, (column) => (column % 1000 === 0 ? `Column${column}` : undefined)),
+      ...Array.from({ length: 25 }, (_, index) =>
+        row(index + 2, (column) => (column % 1000 === 0 ? `${index}-${column}` : undefined)),
+      ),
+    ].join('');
+
+    const { S } = readWorkbook(workbook({ S: rows }));
+
+    expect(S).toHaveLength(25);
+    expect(S![24]).toEqual({
+      Column0: '24-0',
+      Column1000: '24-1000',
+      Column2000: '24-2000',
+      Column3000: '24-3000',
+      Column4000: '24-4000',
+      Column5000: '24-5000',
+    });
   });
 
   it('refuses a column named twice, which would silently lose a value', () => {

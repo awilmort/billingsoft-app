@@ -41,7 +41,6 @@ import { nextAction, perform, phaseOf, type SetClient, type SetItem } from './se
 import type { Simulation } from './simulation';
 import { automationProgressOf } from './certificationAutomation';
 import { createPortalFileSigning, type PortalFileKind } from './portalFiles';
-import { templateSheets } from './testSets';
 import { readWorkbook, type SheetRow } from './workbook';
 
 /**
@@ -331,9 +330,9 @@ export function createCertification({
   }
 
   /** Reads the workbook, or says the file is not one. */
-  function sheetsOf(xlsxBase64: string) {
+  function sheetsOf(xlsx: Uint8Array) {
     try {
-      return readWorkbook(Buffer.from(xlsxBase64, 'base64'));
+      return readWorkbook(xlsx);
     } catch {
       throw new SetImportError('El archivo no es un Excel (.xlsx) válido.');
     }
@@ -387,7 +386,7 @@ export function createCertification({
   /** The approvals of the approvals set, signed. */
   async function signedApprovals(sheets: Record<string, SheetRow[]>, actor: string) {
     const found = await organization();
-    const approvals = unsignedApprovals(sheets);
+    const approvals = unsignedApprovals(sheets, now());
     const repeated = approvals.find(
       (approval, index) => approvals.findIndex((other) => other.encf === approval.encf) !== index,
     );
@@ -447,18 +446,12 @@ export function createCertification({
     return progressOf(await setItems(set));
   }
 
-  /** Replaces `set` with the one in `xlsx`, DGII's Excel as base64 (the guided wizard's upload). */
-  const importSet = (set: CertificationSet, xlsx: string, actor: string) =>
-    replaceSet(set, () => sheetsOf(xlsx), actor);
-
   /**
-   * Replaces `set` with BillingSoft's own copy of DGII's, made out for the Organization's RNC (the
-   * automated certification): the Organization has no Excel to give.
+   * Replaces `set` with the one in `xlsx`, DGII's Excel: uploaded by the Organization (the guided
+   * wizard) or downloaded from the portal (the automated certification).
    */
-  async function importTemplate(set: CertificationSet, actor: string) {
-    const { rnc } = await organization();
-    return replaceSet(set, () => templateSheets(set, rnc, now()), actor);
-  }
+  const importSet = (set: CertificationSet, xlsx: Uint8Array, actor: string) =>
+    replaceSet(set, () => sheetsOf(xlsx), actor);
 
   /**
    * Takes the next step of sending `set` to DGII (polls the document it is validating, or sends
@@ -531,7 +524,6 @@ export function createCertification({
     markStage,
     signFile,
     importSet,
-    importTemplate,
     advance,
     advanceSimulation,
     documentFile,

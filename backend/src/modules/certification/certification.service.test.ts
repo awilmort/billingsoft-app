@@ -19,6 +19,7 @@ import { createIssuer, createUser } from '../../../test/fixtures';
 import { draftFor, issuingServices } from '../../../test/issuing';
 import { verifiesXmlSignature } from '../../../test/xmlSignature';
 import { xlsxOf } from '../../../test/xlsx';
+import { dgiiDateTime } from '../ecf/ecfXml';
 import { runWithTenant } from '../../tenancy/tenantContext';
 import { AppError } from '../../lib/errors';
 import {
@@ -42,7 +43,6 @@ useTestDatabase();
 const RNC = '131000001';
 const ACTOR = 'system:certification-test';
 const logger = pino({ level: 'silent' });
-const base64 = (bytes: Uint8Array) => Buffer.from(bytes).toString('base64');
 
 let clock: TestClock;
 let dgii: FakeDgii;
@@ -92,7 +92,7 @@ const start = (mode: 'guided' | 'automated' = 'guided') =>
   inTenant(() => certification.start(mode));
 const importSet = (set: 'data' | 'approvals', sheets: Record<string, never[] | object[]>) =>
   inTenant(() =>
-    certification.importSet(set, base64(xlsxOf(sheets as Parameters<typeof xlsxOf>[0])), ACTOR),
+    certification.importSet(set, xlsxOf(sheets as Parameters<typeof xlsxOf>[0]), ACTOR),
   );
 const importData = (sheets = dataSetSheets(RNC)) => importSet('data', sheets);
 const advance = (set: 'data' | 'approvals') => inTenant(() => certification.advance(set));
@@ -479,9 +479,7 @@ describe('importSet, the data set', () => {
 
   it('refuses a file that is not an Excel workbook, and one without the sheets', async () => {
     const notExcel = await rejection(
-      inTenant(() =>
-        certification.importSet('data', Buffer.from('hola').toString('base64'), ACTOR),
-      ),
+      inTenant(() => certification.importSet('data', Buffer.from('hola'), ACTOR)),
     );
     const noSheets = await rejection(importData({ ECF: [] } as never));
 
@@ -510,70 +508,11 @@ describe('importSet, the data set', () => {
 
     const error = await rejection(
       runWithTenant(other.organizationId, () =>
-        certification.importSet('data', base64(xlsxOf(dataSetSheets('131000002'))), ACTOR),
+        certification.importSet('data', xlsxOf(dataSetSheets('131000002')), ACTOR),
       ),
     );
 
     expect(error.status).toBe(409);
-  });
-});
-
-describe('importTemplate, the sets BillingSoft keeps', () => {
-  beforeEach(() => start('automated'));
-  const importTemplate = (set: 'data' | 'approvals') =>
-    inTenant(() => certification.importTemplate(set, ACTOR));
-
-  it('builds, signs and keeps DGII’s data set for the Organization’s RNC', async () => {
-    const progress = await importTemplate('data');
-
-    const count = (kind: string) => progress.documents.filter((d) => d.kind === kind).length;
-    expect([count('ecf'), count('consumer'), count('rfce')]).toEqual([21, 4, 4]);
-    expect(progress.phase).toBe('ready');
-    const stored = await inTenant(() => SetDocument.find().lean());
-    for (const document of stored) {
-      expect(verifiesXmlSignature(document.xml, certificate.certificateDer)).toBe(true);
-      expect(document.xml).toContain(`<RNCEmisor>${RNC}</RNCEmisor>`);
-      expect(document.fileName.startsWith(RNC)).toBe(true);
-    }
-  });
-
-  it('builds, signs and keeps DGII’s approvals set for the Organization’s RNC, dated now', async () => {
-    const progress = await importTemplate('approvals');
-
-    expect(progress.documents).toHaveLength(11);
-    expect(progress.documents.every(({ kind }) => kind === 'acecf')).toBe(true);
-    const stored = await inTenant(() => SetDocument.find().lean());
-    for (const document of stored) {
-      expect(verifiesXmlSignature(document.xml, certificate.certificateDer)).toBe(true);
-      expect(document.xml).toContain(`<RNCComprador>${RNC}</RNCComprador>`);
-      expect(document.xml).toContain('<FechaHoraAprobacionComercial>28-10-2026 16:00:00<');
-    }
-  });
-
-  it('sends what it built to DGII’s services like any other set', async () => {
-    await importTemplate('approvals');
-
-    expect(await sendAll('approvals')).toMatchObject({ phase: 'complete' });
-    expect(dgii.callsTo('aprobacioncomercial')).toHaveLength(11);
-  });
-
-  it('replaces a set DGII rejected with a new one, and refuses one being sent', async () => {
-    await importTemplate('data');
-    await inTenant(() =>
-      SetDocument.updateOne({ set: 'data', kind: 'ecf' }, { status: 'rejected' }),
-    );
-    expect((await importTemplate('data')).phase).toBe('ready');
-
-    await inTenant(() =>
-      SetDocument.updateOne({ set: 'data', kind: 'ecf' }, { status: 'in_process' }),
-    );
-    expect((await rejection(importTemplate('data'))).status).toBe(409);
-  });
-
-  it('needs the certification started', async () => {
-    await inTenant(() => CertificationRecord.deleteMany({}));
-
-    expect((await rejection(importTemplate('data'))).status).toBe(409);
   });
 });
 
@@ -696,6 +635,29 @@ describe('the approvals set', () => {
     const [call] = dgii.callsTo('aprobacioncomercial');
     expect(call).toMatchObject({ environment: 'certecf', fileName: `${RNC}${INVOICE_ENCF}.xml` });
     expect(verifiesXmlSignature(call!.xml!, certificate.certificateDer)).toBe(true);
+  });
+
+  it('approves at the time of the import a row that does not say when', async () => {
+    await importSet('approvals', {
+      ACECF: [{ ...approvalRow(RNC), FechaHoraAprobacionComercial: '' }],
+    });
+
+    await advance('approvals');
+
+    const [call] = dgii.callsTo('aprobacioncomercial');
+    expect(call!.xml).toContain(
+      `<FechaHoraAprobacionComercial>${dgiiDateTime(clock.now())}</FechaHoraAprobacionComercial>`,
+    );
+  });
+
+  it('keeps the time of the approval a row says', async () => {
+    await importSet('approvals', { ACECF: [approvalRow(RNC)] });
+
+    await advance('approvals');
+
+    expect(dgii.callsTo('aprobacioncomercial')[0]!.xml).toContain(
+      '<FechaHoraAprobacionComercial>28-10-2026 20:00:00</FechaHoraAprobacionComercial>',
+    );
   });
 
   it('keeps DGII’s refusal of an approval', async () => {

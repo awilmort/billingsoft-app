@@ -96,7 +96,7 @@ export function automationProgressOf(
 
 /** The wizard's engine for DGII's test sets (certification.service.ts), which the automation drives. */
 export interface CertificationSets {
-  importTemplate(set: CertificationSet, actor: string): Promise<SetProgress>;
+  importSet(set: CertificationSet, xlsx: Uint8Array, actor: string): Promise<SetProgress>;
   advance(set: CertificationSet): Promise<SetProgress>;
 }
 
@@ -284,13 +284,18 @@ export function createCertificationAutomation({
     };
   }
 
-  /** Prepares the tests of `set` for the Organization's RNC, signed, ready to send. */
+  /**
+   * Takes the tests DGII made out for the Organization, signs them and keeps them, ready to send.
+   * DGII validates only the numbers of its own set, and makes a new one when it rejected a document
+   * (the old one is not valid any more), so it is downloaded again after each rejection.
+   */
   async function importTestSet(
     set: CertificationSet,
+    session: PortalSession,
     automation: StoredAutomation,
   ): Promise<Outcome> {
     await doing('preparing_test_set');
-    await sets.importTemplate(set, requestedBy(automation));
+    await sets.importSet(set, await session.downloadTestSet(set), requestedBy(automation));
     return { phase: 'running', activity: 'sending_test_set', runAgainInMs: 0 };
   }
 
@@ -336,8 +341,8 @@ export function createCertificationAutomation({
   }
 
   /**
-   * Steps 2 and 3: the tests. BillingSoft builds and signs the documents from its copy of DGII's
-   * data (testSets.ts), sends them to DGII's services one at a time (the wizard's engine) and, for the
+   * Steps 2 and 3: the tests. BillingSoft builds and signs the documents from the set DGII made
+   * out for the Organization (downloaded from the portal), sends them to DGII's services one at a time (the wizard's engine) and, for the
    * consumer invoices, uploads them to the portal. A document DGII rejects stops it: DGII's rules
    * ask for a new set, which is made when the Organization starts again.
    */
@@ -348,11 +353,11 @@ export function createCertificationAutomation({
     automation: StoredAutomation,
     restarted: boolean,
   ): Promise<Outcome> {
-    if (!(await SetDocument.exists({ set }))) return importTestSet(set, automation);
+    if (!(await SetDocument.exists({ set }))) return importTestSet(set, session, automation);
 
     const progress = await sets.advance(set);
     if (progress.phase === 'blocked') {
-      if (restarted) return importTestSet(set, automation);
+      if (restarted) return importTestSet(set, session, automation);
       const rejected = progress.documents.find(({ status }) => status === 'rejected')!;
       const message = [`${rejected.key}:`, ...rejected.messages].join(' ');
       return {
@@ -376,7 +381,11 @@ export function createCertificationAutomation({
     );
   }
 
-  /** Signs in, reads the portal's step and does what BillingSoft can there. */
+  /**
+   * Reads the portal's step and does what BillingSoft can there. Getting into the portal and
+   * reading where the application stands are not announced: they say nothing the Organization
+   * needs, only the things done for the step do.
+   */
   async function step(
     certification: Awaited<ReturnType<typeof requireAutomated>>,
   ): Promise<Outcome> {
@@ -386,12 +395,10 @@ export function createCertificationAutomation({
       return { phase: 'idle', activity: 'password_rejected' };
     }
 
-    await doing('signing_in');
-    const session = await portal.signIn(
+    const session = await portal.sessionFor(
       organization.rnc,
       secrets.decrypt(certification.portalPassword),
     );
-    await doing('reading_step');
     const { step: portalStep, logs } = await session.status();
     await record({ portalStep });
 

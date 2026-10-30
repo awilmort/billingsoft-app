@@ -56,6 +56,9 @@ const uploadForm = `
     ${token}
   </form>`;
 
+/** The first bytes of any .xlsx: it is a zip. */
+const XLSX_BYTES = new Uint8Array([0x50, 0x4b, 0x03, 0x04, 1, 2, 3]);
+
 interface Sent {
   method: string;
   path: string;
@@ -70,16 +73,23 @@ function fakePortal({
   exportResponse = new Response(exportedXml()),
   postulacionStatus = 200,
   consumerUploadStatus = 200,
+  testSet = new Response(XLSX_BYTES),
 }: {
   password?: string;
   postulacion?: string;
   exportResponse?: Response;
   postulacionStatus?: number;
   consumerUploadStatus?: number;
+  testSet?: Response;
 } = {}) {
   const sent: Sent[] = [];
-  let signedIn = false;
+  /** The session cookie the portal honors: each sign-in gets a new one. */
+  let validSession: string | undefined;
+  let signIns = 0;
   let expired = false;
+  const signedInAs = (cookie: string) =>
+    validSession !== undefined && cookie.includes(`session=${validSession}`);
+  const holdsSession = (cookie: string) => !expired && signedInAs(cookie);
   const html = (body: string) => new Response(body, { headers: { 'content-type': 'text/html' } });
   const fetcher = (input: string | URL | Request, init: RequestInit = {}) => {
     const url = new URL(input);
@@ -93,23 +103,22 @@ function fakePortal({
         );
       case `${ROOT}/Login/SignIn`: {
         const form = init.body as URLSearchParams;
-        signedIn = form.get('password') === password && cookie.includes('af=anti');
+        const accepted = form.get('password') === password && cookie.includes('af=anti');
+        if (accepted) validSession = `ok${++signIns}`;
         return Promise.resolve(
           new Response(null, {
             status: 200,
-            headers: signedIn ? { 'set-cookie': 'session=ok; path=/' } : {},
+            headers: accepted ? { 'set-cookie': `session=${validSession}; path=/` } : {},
           }),
         );
       }
       case ROOT:
         return Promise.resolve(
-          signedIn && cookie.includes('session=ok')
-            ? html('<h1>Inicio</h1>')
-            : redirect(`${ROOT}/Login?ReturnUrl=%2F`),
+          signedInAs(cookie) ? html('<h1>Inicio</h1>') : redirect(`${ROOT}/Login?ReturnUrl=%2F`),
         );
       case `${ROOT}/Postulacion`:
         return Promise.resolve(
-          cookie.includes('session=ok') && !expired
+          holdsSession(cookie)
             ? new Response(postulacion, { status: postulacionStatus })
             : redirect(`${ROOT}/Login`),
         );
@@ -119,10 +128,13 @@ function fakePortal({
         return Promise.resolve(html('<h1>Recibido</h1>'));
       case `${ROOT}/Postulacion/GuardarFacturaConsumo`:
         return Promise.resolve(
-          cookie.includes('session=ok') && !expired
+          holdsSession(cookie)
             ? new Response('{}', { status: consumerUploadStatus })
             : redirect(`${ROOT}/Login`),
         );
+      case `${ROOT}/Postulacion/DescargarSetDatos`:
+      case `${ROOT}/Postulacion/DescargarSetDatosACECF`:
+        return Promise.resolve(holdsSession(cookie) ? testSet.clone() : redirect(`${ROOT}/Login`));
       default:
         return Promise.resolve(new Response('no', { status: 404 }));
     }
@@ -130,10 +142,15 @@ function fakePortal({
   return {
     fetcher,
     sent,
-    /** DGII ends the session, as it does after a while. */
+    /** DGII ends the session, as it does after a while; signing in again gets a new one. */
+    endSession: () => {
+      validSession = undefined;
+    },
+    /** DGII sends its pages back to the login even after a new sign-in. */
     expireSession: () => {
       expired = true;
     },
+    signIns: () => signIns,
   };
 }
 
@@ -141,10 +158,10 @@ const clientOf = (portal: ReturnType<typeof fakePortal>) =>
   createPortalClient({ fetch: portal.fetcher });
 
 describe('createPortalClient', () => {
-  describe('signIn', () => {
+  describe('sessionFor', () => {
     it('signs in with the RNC and password, sending the antiforgery token and its cookie', async () => {
       const portal = fakePortal();
-      await clientOf(portal).signIn('131000001', 'right');
+      await clientOf(portal).sessionFor('131000001', 'right');
       const post = portal.sent.find(({ path }) => path.endsWith('/Login/SignIn'))!;
       expect(post.method).toBe('POST');
       const form = post.body as URLSearchParams;
@@ -153,23 +170,23 @@ describe('createPortalClient', () => {
     });
 
     it('refuses a wrong password, even though the portal answers it like an accepted one', async () => {
-      await expect(clientOf(fakePortal()).signIn('131000001', 'wrong')).rejects.toBeInstanceOf(
+      await expect(clientOf(fakePortal()).sessionFor('131000001', 'wrong')).rejects.toBeInstanceOf(
         PortalAuthError,
       );
     });
 
     it('says the page changed when the login page has no antiforgery token', async () => {
       const fetcher = (() => Promise.resolve(new Response('<html></html>'))) as typeof fetch;
-      await expect(createPortalClient({ fetch: fetcher }).signIn('1', 'x')).rejects.toBeInstanceOf(
-        PortalError,
-      );
+      await expect(
+        createPortalClient({ fetch: fetcher }).sessionFor('1', 'x'),
+      ).rejects.toBeInstanceOf(PortalError);
     });
   });
 
   describe('status', () => {
     it.each([1, 2, 15])('reads step %i from the portal’s progress bar', async (step) => {
       const portal = fakePortal({ postulacion: flow(step) });
-      const session = await clientOf(portal).signIn('131000001', 'right');
+      const session = await clientOf(portal).sessionFor('131000001', 'right');
       expect(await session.status()).toEqual({ step, logs: [] });
     });
 
@@ -180,7 +197,7 @@ describe('createPortalClient', () => {
           Error en estructura XML falta la etiqueta (RazonSocialProveedor) y su valor correspondiente
         </td></tr></tbody></table></div>`;
       const portal = fakePortal({ postulacion: flow(1) + logs });
-      const session = await clientOf(portal).signIn('131000001', 'right');
+      const session = await clientOf(portal).sessionFor('131000001', 'right');
 
       expect((await session.status()).logs).toEqual([
         '30/10/2026 9:15 — Error en estructura XML falta la etiqueta (RazonSocialProveedor) y su valor correspondiente',
@@ -190,34 +207,100 @@ describe('createPortalClient', () => {
     it('reads no messages when the portal says there are none', async () => {
       const logs = '<div id="tblLogs"><h4>No existen mensajes.</h4></div>';
       const portal = fakePortal({ postulacion: flow(1) + logs });
-      const session = await clientOf(portal).signIn('131000001', 'right');
+      const session = await clientOf(portal).sessionFor('131000001', 'right');
 
       expect((await session.status()).logs).toEqual([]);
     });
 
     it('fails when the progress bar is not the one it knows', async () => {
       const portal = fakePortal({ postulacion: flow(3, 12) });
-      const session = await clientOf(portal).signIn('131000001', 'right');
+      const session = await clientOf(portal).sessionFor('131000001', 'right');
       await expect(session.status()).rejects.toBeInstanceOf(PortalError);
     });
 
     it('fails when no step is current', async () => {
       const portal = fakePortal({ postulacion: flow(0) });
-      const session = await clientOf(portal).signIn('131000001', 'right');
+      const session = await clientOf(portal).sessionFor('131000001', 'right');
       await expect(session.status()).rejects.toBeInstanceOf(PortalError);
     });
 
     it('says the portal is unavailable when it fails on its side', async () => {
       const portal = fakePortal({ postulacionStatus: 503 });
-      const session = await clientOf(portal).signIn('131000001', 'right');
+      const session = await clientOf(portal).sessionFor('131000001', 'right');
       await expect(session.status()).rejects.toBeInstanceOf(PortalUnavailableError);
     });
   });
 
-  describe('when the portal ends the session', () => {
+  describe('keeping the session', () => {
+    it('signs in once for the same RNC and password, like a browser tab left open', async () => {
+      const portal = fakePortal();
+      const client = clientOf(portal);
+
+      const first = await client.sessionFor('131000001', 'right');
+      const second = await client.sessionFor('131000001', 'right');
+      await second.status();
+
+      expect(second).toBe(first);
+      expect(portal.signIns()).toBe(1);
+    });
+
+    it('signs in again when the password is not the one the session was opened with', async () => {
+      const portal = fakePortal();
+      const client = clientOf(portal);
+      await client.sessionFor('131000001', 'right');
+
+      await expect(client.sessionFor('131000001', 'changed')).rejects.toBeInstanceOf(
+        PortalAuthError,
+      );
+    });
+
+    it('keeps a session for each RNC', async () => {
+      const portal = fakePortal();
+      const client = clientOf(portal);
+
+      const first = await client.sessionFor('131000001', 'right');
+      const other = await client.sessionFor('131000002', 'right');
+
+      expect(other).not.toBe(first);
+      expect(portal.signIns()).toBe(2);
+    });
+
+    it('does not keep a sign-in the portal refused', async () => {
+      const portal = fakePortal();
+      const client = clientOf(portal);
+      await expect(client.sessionFor('131000001', 'wrong')).rejects.toBeInstanceOf(PortalAuthError);
+
+      await expect(client.sessionFor('131000001', 'wrong')).rejects.toBeInstanceOf(PortalAuthError);
+    });
+
+    it('signs in again by itself when the portal ended the session, and goes on', async () => {
+      const portal = fakePortal({ postulacion: flow(2) });
+      const session = await clientOf(portal).sessionFor('131000001', 'right');
+      portal.endSession();
+
+      expect(await session.status()).toEqual({ step: 2, logs: [] });
+      expect(portal.signIns()).toBe(2);
+      await session.status();
+      expect(portal.signIns()).toBe(2);
+    });
+
+    it('repeats an upload the portal sent back to the login page', async () => {
+      const portal = fakePortal();
+      const session = await clientOf(portal).sessionFor('131000001', 'right');
+      portal.endSession();
+
+      await session.uploadConsumerInvoice('E320000000013.xml', '<ECF/>');
+
+      const uploads = portal.sent.filter(({ path }) => path.endsWith('/GuardarFacturaConsumo'));
+      expect(uploads).toHaveLength(2);
+      expect((uploads[1]!.body as FormData).get('uploadArchivoFactura')).toBeInstanceOf(File);
+    });
+  });
+
+  describe('when the portal ends the session and will not start another', () => {
     it('says it is unavailable, not that the password is wrong', async () => {
       const portal = fakePortal();
-      const session = await clientOf(portal).signIn('131000001', 'right');
+      const session = await clientOf(portal).sessionFor('131000001', 'right');
       portal.expireSession();
 
       await expect(session.status()).rejects.toBeInstanceOf(PortalUnavailableError);
@@ -227,16 +310,16 @@ describe('createPortalClient', () => {
   describe('when the portal cannot be reached', () => {
     it('says it is unavailable, so the attempt can be repeated later', async () => {
       const fetcher = (() => Promise.reject(new TypeError('fetch failed'))) as typeof fetch;
-      await expect(createPortalClient({ fetch: fetcher }).signIn('1', 'x')).rejects.toBeInstanceOf(
-        PortalUnavailableError,
-      );
+      await expect(
+        createPortalClient({ fetch: fetcher }).sessionFor('1', 'x'),
+      ).rejects.toBeInstanceOf(PortalUnavailableError);
     });
   });
 
   describe('exportApplication', () => {
     it('posts the portal’s own form with the software filled in, and returns the XML', async () => {
       const portal = fakePortal();
-      const session = await clientOf(portal).signIn('131000001', 'right');
+      const session = await clientOf(portal).sessionFor('131000001', 'right');
       const xml = await session.exportApplication(SOFTWARE);
 
       expect(xml.startsWith('<?xml')).toBe(true);
@@ -263,7 +346,7 @@ describe('createPortalClient', () => {
           <div hidden><div class="alert alert-danger">Plantilla oculta</div></div>
           <div class="alert alert-danger">Representante desactualizado</div>`),
       });
-      const session = await clientOf(portal).signIn('131000001', 'right');
+      const session = await clientOf(portal).sessionFor('131000001', 'right');
       const error = await session.exportApplication(SOFTWARE).catch((err: unknown) => err);
 
       expect(error).toBeInstanceOf(PortalError);
@@ -283,7 +366,7 @@ describe('createPortalClient', () => {
       'refuses a file that lost %s, before it can be uploaded',
       async (_case, generated, missing) => {
         const portal = fakePortal({ exportResponse: new Response(exportedXml(generated)) });
-        const session = await clientOf(portal).signIn('131000001', 'right');
+        const session = await clientOf(portal).sessionFor('131000001', 'right');
         const error = await session.exportApplication(SOFTWARE).catch((err: unknown) => err);
 
         expect(error).toBeInstanceOf(PortalExportError);
@@ -293,7 +376,7 @@ describe('createPortalClient', () => {
 
     it('fails when the page has no form to generate the file', async () => {
       const portal = fakePortal({ postulacion: flow(1) });
-      const session = await clientOf(portal).signIn('131000001', 'right');
+      const session = await clientOf(portal).sessionFor('131000001', 'right');
       await expect(session.exportApplication(SOFTWARE)).rejects.toBeInstanceOf(PortalError);
     });
   });
@@ -301,7 +384,7 @@ describe('createPortalClient', () => {
   describe('submitApplication', () => {
     it('uploads the signed XML as the form’s `xml` file, with the form’s own fields', async () => {
       const portal = fakePortal();
-      const session = await clientOf(portal).signIn('131000001', 'right');
+      const session = await clientOf(portal).sessionFor('131000001', 'right');
       await session.submitApplication('<signed/>');
 
       const post = portal.sent.find(({ path }) => path.endsWith('/Postulacion/Guardar'))!;
@@ -313,15 +396,58 @@ describe('createPortalClient', () => {
 
     it('fails when the page has no form to upload to', async () => {
       const portal = fakePortal({ postulacion: flow(1) });
-      const session = await clientOf(portal).signIn('131000001', 'right');
+      const session = await clientOf(portal).sessionFor('131000001', 'right');
       await expect(session.submitApplication('<signed/>')).rejects.toBeInstanceOf(PortalError);
+    });
+  });
+
+  describe('downloadTestSet', () => {
+    it.each([
+      ['data', 'DescargarSetDatos'],
+      ['approvals', 'DescargarSetDatosACECF'],
+    ] as const)('downloads the %s set the portal made out for the account', async (set, action) => {
+      const portal = fakePortal();
+      const session = await clientOf(portal).sessionFor('131000001', 'right');
+
+      expect([...(await session.downloadTestSet(set))]).toEqual([...XLSX_BYTES]);
+
+      const request = portal.sent.find(({ path }) => path.endsWith(`/Postulacion/${action}`))!;
+      expect(request.method).toBe('GET');
+      expect(request.cookie).toContain('session=');
+    });
+
+    it('says why the portal gave none when it answers a page instead of the file', async () => {
+      const portal = fakePortal({
+        testSet: new Response('<div class="alert alert-danger">El set no está disponible.</div>'),
+      });
+      const session = await clientOf(portal).sessionFor('131000001', 'right');
+
+      await expect(session.downloadTestSet('data')).rejects.toThrow(
+        'El portal no entregó el set de pruebas (200): El set no está disponible.',
+      );
+    });
+
+    it('fails with the status when the portal refuses', async () => {
+      const portal = fakePortal({ testSet: new Response('no', { status: 404 }) });
+      const session = await clientOf(portal).sessionFor('131000001', 'right');
+
+      await expect(session.downloadTestSet('data')).rejects.toBeInstanceOf(PortalError);
+    });
+
+    it('signs in again when the portal ended the session meanwhile', async () => {
+      const portal = fakePortal();
+      const session = await clientOf(portal).sessionFor('131000001', 'right');
+      portal.endSession();
+
+      expect(await session.downloadTestSet('data')).toHaveLength(XLSX_BYTES.length);
+      expect(portal.signIns()).toBe(2);
     });
   });
 
   describe('uploadConsumerInvoice', () => {
     it('uploads the signed XML as the `uploadArchivoFactura` file the portal’s page sends', async () => {
       const portal = fakePortal();
-      const session = await clientOf(portal).signIn('131000001', 'right');
+      const session = await clientOf(portal).sessionFor('131000001', 'right');
 
       await session.uploadConsumerInvoice('131000001E320000000001.xml', '<signed/>');
 
@@ -337,7 +463,7 @@ describe('createPortalClient', () => {
 
     it('treats the portal ending the session as unavailable', async () => {
       const portal = fakePortal();
-      const session = await clientOf(portal).signIn('131000001', 'right');
+      const session = await clientOf(portal).sessionFor('131000001', 'right');
       portal.expireSession();
       await expect(session.uploadConsumerInvoice('a.xml', '<signed/>')).rejects.toBeInstanceOf(
         PortalUnavailableError,
@@ -346,7 +472,7 @@ describe('createPortalClient', () => {
 
     it('fails when the portal does not accept the invoice', async () => {
       const portal = fakePortal({ consumerUploadStatus: 400 });
-      const session = await clientOf(portal).signIn('131000001', 'right');
+      const session = await clientOf(portal).sessionFor('131000001', 'right');
       await expect(session.uploadConsumerInvoice('a.xml', '<signed/>')).rejects.toBeInstanceOf(
         PortalError,
       );

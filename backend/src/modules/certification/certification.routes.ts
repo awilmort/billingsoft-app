@@ -127,7 +127,7 @@ export function certificationRouter(
       const set = param(certificationSetSchema, req.params.set);
       const body: SetProgress = await certification.importSet(
         set,
-        (req.body as ImportSetRequest).xlsx,
+        Buffer.from((req.body as ImportSetRequest).xlsx, 'base64'),
         actorOf(req),
       );
       res.status(201).json(body);

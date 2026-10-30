@@ -125,8 +125,6 @@ export type AutomationPhase = (typeof AUTOMATION_PHASES)[number];
  */
 export const AUTOMATION_ACTIVITIES = [
   'starting',
-  'signing_in',
-  'reading_step',
   'generating_application',
   'signing_application',
   'uploading_application',
