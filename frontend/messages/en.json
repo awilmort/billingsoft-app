@@ -748,7 +748,7 @@
         "simulation": {
           "generate": {
             "title": "Generate the simulation documents",
-            "body": "BillingSoft issues and sends to DGII the documents of each type the simulation asks for, with the buyers and products of the data set you sent in the data tests. Those you issue yourself from Documents count too.",
+            "body": "BillingSoft issues and sends to DGII the documents of each type the simulation asks for, with sample data. Those you issue yourself from Documents count too.",
             "note": "If DGII rejects a document, that type stops so you can read the reasons. When you retry, BillingSoft issues a new one with the next number, because the rejected one cannot be used again."
           },
           "phase": {

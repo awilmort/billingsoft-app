@@ -959,62 +959,9 @@ describe('runDue, at the simulation (step 4)', () => {
     xml: `<signed ${encf}/>`,
   }));
 
-  const dataSetDocument = () =>
-    inTenant(() =>
-      SetDocument.create({
-        set: 'data',
-        key: 'E310000000001',
-        kind: 'ecf',
-        type: '31',
-        fileName: 'a.xml',
-        xml: '<a/>',
-      }),
-    );
-
   beforeEach(async () => {
     atStep4();
-    await dataSetDocument();
     await started();
-  });
-
-  describe('without the data set the documents are made from', () => {
-    beforeEach(() => inTenant(() => SetDocument.deleteMany({})));
-
-    it('takes it from the portal and goes on with the simulation in the same run', async () => {
-      sets.importSet.mockImplementation(async () => {
-        await dataSetDocument();
-        return progressOf('ready');
-      });
-      sets.advanceSimulation.mockResolvedValue(simulationOf('complete'));
-
-      await runDue();
-
-      expect(session.downloadTestSet).toHaveBeenCalledWith('data');
-      expect(sets.importSet).toHaveBeenCalledWith('data', WORKBOOK, ACTOR);
-      expect(shownDuring.downloadTestSet).toBe('preparing_test_set');
-      expect(sets.advanceSimulation).toHaveBeenCalledWith(true, ACTOR, {});
-    });
-
-    it('stops on what the portal says when it does not give the set', async () => {
-      session.downloadTestSet.mockRejectedValue(new PortalError('El portal no entregó el set.'));
-
-      await runDue();
-
-      expect(sets.advanceSimulation).not.toHaveBeenCalled();
-      expect(await progress()).toMatchObject({
-        phase: 'blocked',
-        activity: 'portal_error',
-        message: 'El portal no entregó el set.',
-      });
-    });
-  });
-
-  it('does not take the data set again when it has it', async () => {
-    sets.advanceSimulation.mockResolvedValue(simulationOf('complete'));
-
-    await runDue();
-
-    expect(session.downloadTestSet).not.toHaveBeenCalled();
   });
 
   it('sends the simulation step after step in one run, waiting only while DGII validates', async () => {

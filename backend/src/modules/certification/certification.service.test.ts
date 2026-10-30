@@ -9,7 +9,6 @@ import {
   CONSUMER_ENCF,
   dataSetSheets,
   INVOICE_ENCF,
-  keepSimulationDataSet,
   summaryRow,
 } from '../../../test/certificationSets';
 import { useTestDatabase } from '../../../test/database';
@@ -685,7 +684,6 @@ describe('the approvals set', () => {
 describe('advanceSimulation', () => {
   beforeEach(async () => {
     await start();
-    await keepSimulationDataSet(organizationId);
   });
 
   const advanceSimulation = (retry = false) =>
@@ -712,7 +710,7 @@ describe('advanceSimulation', () => {
     };
   };
 
-  it('issues every kind DGII asks for from the data set, until DGII accepted them all', async () => {
+  it('issues every kind DGII asks for, until DGII accepted them all', async () => {
     const { progress, phases } = await generateAll();
 
     expect(progress.phase).toBe('complete');
@@ -729,10 +727,10 @@ describe('advanceSimulation', () => {
           environment === 'certecf' && issuedOn === '2026-10-28' && issuedBy === ACTOR,
       ),
     ).toBe(true);
-    // With the buyer of the data set's document of its type: here, its government entity.
+    // Where the type needs a buyer with an RNC, it is the Organization itself.
     expect(documents.filter((d) => d.documentType === '45').map((d) => d.buyerRnc)).toEqual([
-      '401000004',
-      '401000004',
+      RNC,
+      RNC,
     ]);
     // The notes modify the invoices DGII accepted.
     const invoices = documents.filter((d) => d.documentType === '31').map((d) => d.encf);
@@ -740,6 +738,17 @@ describe('advanceSimulation', () => {
     expect(notes).toHaveLength(3);
     expect(notes.every(({ referencedNcf }) => invoices.includes(referencedNcf!))).toBe(true);
     expect((await state()).stages.find(({ stage }) => stage === 'simulation')?.status).toBe('done');
+  });
+
+  it('issues the consumer invoices as DGII asks: large ones naming the buyer, small ones anonymous with a summary', async () => {
+    await generateAll();
+
+    const consumer = await inTenant(() => EcfDocument.find({ documentType: '32' }));
+    const large = consumer.filter(({ summaryXml }) => !summaryXml);
+    const small = consumer.filter(({ summaryXml }) => !!summaryXml);
+    expect(large.map((d) => d.buyerRnc)).toEqual([RNC, RNC]);
+    expect(small).toHaveLength(4);
+    expect(small.every((d) => d.buyerRnc === undefined && d.buyerName === undefined)).toBe(true);
   });
 
   it('stops a kind DGII rejects, with DGII’s reasons, and tries it again only when asked', async () => {
@@ -848,12 +857,7 @@ describe('advanceSimulation', () => {
     expect(error.code).toBe('DGII_ERROR');
   });
 
-  it('refuses without DGII’s data set, or outside DGII’s certification environment', async () => {
-    await inTenant(() => SetDocument.deleteMany({}));
-    const noSet = await rejection(advanceSimulation());
-    expect(noSet.status).toBe(409);
-    expect(noSet.message).toContain('set de la DGII');
-
+  it('refuses outside DGII’s certification environment', async () => {
     await inTenant(() => Organization.updateOne({ _id: organizationId }, { ambiente: 'testecf' }));
     const elsewhere = await rejection(advanceSimulation());
     expect(elsewhere.message).toContain('certificación');

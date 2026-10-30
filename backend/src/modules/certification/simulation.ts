@@ -1,10 +1,10 @@
 import {
-  CONSUMER_INVOICE_THRESHOLD,
   NOTE_TYPES,
   SIMULATION_REQUIREMENTS,
   type ApiDocumentRequest,
   type DocumentStatus,
   type EcfType,
+  type IncomeType,
   type NoteType,
   type SimulationProgress,
   type SimulationRequirementId,
@@ -14,11 +14,12 @@ import type { Types } from 'mongoose';
 import { AppError } from '../../lib/errors';
 import type { Invoicing } from '../documents/invoicing.service';
 import { EcfDocument } from '../documents/ecfDocument.model';
-import { issuedBuyer, issuedContent } from '../documents/issuedContent';
-import { computeTotals } from '../ecf/totals';
+import { issuedContent } from '../documents/issuedContent';
+import { currentOrganizationId } from '../../tenancy/tenantContext';
+import { Organization } from '../organizations/organization.model';
 import type { Transmission } from '../transmission/transmission.service';
 import { DgiiSubmission } from '../transmission/dgiiSubmission.model';
-import { Certification, SetDocument } from './certification.model';
+import { Certification } from './certification.model';
 import { messagesOf } from './setSubmission';
 
 /**
@@ -28,15 +29,146 @@ import { messagesOf } from './setSubmission';
  * issued and sent like any other (invoicing.service.ts), so what the Organization issues itself
  * from "Comprobantes" counts the same.
  *
- * Their content is DGII's own: each kind is issued with the buyer and lines of a document of its
- * type in DGII's data set (stage 2), which DGII accepted, today and with the Organization's next
- * e-NCF. The notes (33, 34) modify one of the Organization's accepted invoices (31).
+ * Their content is a sample sale of the Organization's, one for each kind (`SAMPLES`), dated today
+ * and with the Organization's next e-NCF; DGII asks for documents that show the system can issue
+ * and send each type, not for particular ones. The notes (33, 34) modify one of the Organization's
+ * accepted invoices (31).
  *
  * A kind DGII rejects stops (issuing it again would most likely be rejected again) until the
  * Organization asks to retry, which tries each rejected kind once more.
  */
 
 const ACCEPTED_STATUSES: DocumentStatus[] = ['accepted', 'conditionally_accepted'];
+
+/** Who a sample document is sold to. */
+type SampleBuyer = 'issuer' | 'foreign' | 'foreignWithId' | 'none';
+
+interface Sample {
+  type: EcfType;
+  buyer: SampleBuyer;
+  incomeType?: IncomeType;
+  lines: ApiDocumentRequest['lines'];
+}
+
+/** The sale each kind that is not a note is issued with: what its type's rules (ecfTypes.ts) ask for. */
+const SAMPLES: Record<Exclude<SimulationRequirementId, NoteType>, Sample> = {
+  '31': {
+    type: '31',
+    buyer: 'issuer',
+    incomeType: '01',
+    lines: [
+      {
+        name: 'Servicio de consultoría',
+        kind: 'service',
+        quantity: '1',
+        unitPrice: '2500',
+        tax: 'itbis18',
+      },
+    ],
+  },
+  // From DOP 250,000 a consumer invoice names its buyer; below it, it is anonymous and only its
+  // summary is sent to DGII.
+  '32_large': {
+    type: '32',
+    buyer: 'issuer',
+    incomeType: '01',
+    lines: [
+      {
+        name: 'Equipos de oficina',
+        kind: 'good',
+        quantity: '1',
+        unitPrice: '300000',
+        tax: 'itbis18',
+      },
+    ],
+  },
+  '32_summary': {
+    type: '32',
+    buyer: 'none',
+    incomeType: '01',
+    lines: [
+      {
+        name: 'Suscripción mensual',
+        kind: 'service',
+        quantity: '1',
+        unitPrice: '1500',
+        tax: 'itbis18',
+      },
+    ],
+  },
+  '41': {
+    type: '41',
+    buyer: 'issuer',
+    lines: [
+      {
+        name: 'Servicio de jardinería',
+        kind: 'service',
+        quantity: '1',
+        unitPrice: '5000',
+        tax: 'itbis18',
+        withholding: { itbis: '900', isr: '500' },
+      },
+    ],
+  },
+  '43': {
+    type: '43',
+    buyer: 'none',
+    lines: [{ name: 'Peaje', kind: 'service', quantity: '2', unitPrice: '100', tax: 'exempt' }],
+  },
+  '44': {
+    type: '44',
+    buyer: 'issuer',
+    incomeType: '01',
+    lines: [
+      {
+        name: 'Suscripción anual',
+        kind: 'service',
+        quantity: '1',
+        unitPrice: '30000',
+        tax: 'exempt',
+      },
+    ],
+  },
+  '45': {
+    type: '45',
+    buyer: 'issuer',
+    incomeType: '01',
+    lines: [
+      {
+        name: 'Servicio de consultoría',
+        kind: 'service',
+        quantity: '1',
+        unitPrice: '2500',
+        tax: 'itbis18',
+      },
+    ],
+  },
+  '46': {
+    type: '46',
+    buyer: 'foreign',
+    incomeType: '01',
+    lines: [
+      { name: 'Cacao en grano', kind: 'good', quantity: '100', unitPrice: '250', tax: 'itbis0' },
+    ],
+  },
+  '47': {
+    type: '47',
+    buyer: 'foreignWithId',
+    lines: [
+      {
+        name: 'Licencia de software',
+        kind: 'service',
+        quantity: '1',
+        unitPrice: '10000',
+        tax: 'exempt',
+        withholding: { isr: '2700' },
+      },
+    ],
+  },
+};
+
+const FOREIGN_BUYER = { name: 'Example Imports LLC' };
+const FOREIGN_BUYER_WITH_ID = { name: 'Example Software Inc.', foreignId: 'US-123456789' };
 
 /** What a note says it changes, by type. */
 const NOTE_REASONS: Record<NoteType, string> = {
@@ -62,8 +194,6 @@ interface RequirementFacts {
   required: number;
   accepted: number;
   inProcess: number;
-  /** Every document of the kind, whatever DGII made of it: which template the next one uses. */
-  issued: number;
   latestAccepted?: Types.ObjectId;
   /** The latest document of the kind, when DGII rejected it, and whether the Organization retries it. */
   rejected?: { documentId: Types.ObjectId; retried: boolean };
@@ -160,7 +290,6 @@ export function createSimulation({ invoicing, transmission }: SimulationDependen
         required,
         accepted: Math.max(0, accepted.length - (notCounted[id] ?? 0)),
         inProcess: own.filter(({ status }) => status === 'in_process').length,
-        issued: own.length,
         latestAccepted: accepted.at(-1)?._id,
         rejected:
           latest?.status === 'rejected'
@@ -213,42 +342,22 @@ export function createSimulation({ invoicing, transmission }: SimulationDependen
   }
 
   /**
-   * The next document of a kind other than a note, from the data set's documents of its type in
-   * turn (the `issued`-th).
+   * The sale a kind other than a note is issued with. The Organization is its own buyer where the
+   * type needs one with an RNC: it is a taxpayer DGII knows.
    */
-  async function fromDataSet({ id, issued }: Requirement): Promise<ApiDocumentRequest> {
-    if (!(await SetDocument.exists({ set: 'data' }))) {
-      throw new AppError(
-        409,
-        'CONFLICT',
-        'La simulación se genera con los datos del set de la DGII: impórtelo primero en las pruebas de datos.',
-      );
-    }
-    const type: EcfType = id === '32_large' || id === '32_summary' ? '32' : id;
-    // The small consumer invoices are the data set's `consumer` documents (only their summary was
-    // sent). Reissued, a document must still be the kind it is issued for.
-    const documents = await SetDocument.find({
-      set: 'data',
-      kind: id === '32_summary' ? 'consumer' : 'ecf',
-      type,
-    }).sort({ createdAt: 1, _id: 1 });
-    const templates = documents
-      .map(({ xml }): ApiDocumentRequest => {
-        const { incomeType, lines } = issuedContent(xml);
-        return { type, incomeType, payment: { type: 'cash' }, buyer: issuedBuyer(xml), lines };
-      })
-      .filter(({ lines }) => {
-        const isSummary = computeTotals(lines).total.lt(CONSUMER_INVOICE_THRESHOLD);
-        return requirementOf(type, isSummary) === id;
-      });
-    if (templates.length === 0) {
-      throw new AppError(
-        409,
-        'CONFLICT',
-        `El set de datos de la DGII no tiene un comprobante tipo ${type} que sirva para la simulación: emítalo desde Comprobantes.`,
-      );
-    }
-    return templates[issued % templates.length]!;
+  async function sale(id: keyof typeof SAMPLES): Promise<ApiDocumentRequest> {
+    const organization = await Organization.findById(
+      currentOrganizationId('Issuing a simulation document'),
+    ).select('rnc razonSocial');
+    if (!organization) throw new Error('The Organization of the simulation was not found');
+    const { type, buyer, incomeType, lines } = SAMPLES[id];
+    const buyers = {
+      issuer: { name: organization.razonSocial, rnc: organization.rnc },
+      foreign: FOREIGN_BUYER,
+      foreignWithId: FOREIGN_BUYER_WITH_ID,
+      none: undefined,
+    };
+    return { type, incomeType, payment: { type: 'cash' }, buyer: buyers[buyer], lines };
   }
 
   /**
@@ -298,7 +407,7 @@ export function createSimulation({ invoicing, transmission }: SimulationDependen
   async function issue(requirement: Requirement, actor: string): Promise<void> {
     const request = isNote(requirement.id)
       ? await note(requirement.id)
-      : await fromDataSet(requirement);
+      : await sale(requirement.id);
     let issued;
     try {
       issued = await invoicing.issueApiDocument(request, actor);

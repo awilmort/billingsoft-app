@@ -9,12 +9,7 @@ import request from 'supertest';
 import { describe, expect, it } from 'vitest';
 import { browserHeaders } from '../../../test/app';
 import { billingOrganization, billingTestApp } from '../../../test/billing';
-import {
-  CONSUMER_ENCF,
-  dataSetSheets,
-  keepSimulationDataSet,
-  summaryRow,
-} from '../../../test/certificationSets';
+import { CONSUMER_ENCF, dataSetSheets, summaryRow } from '../../../test/certificationSets';
 import { dashboardUser } from '../../../test/dashboard';
 import { useTestDatabase } from '../../../test/database';
 import { createOrganization } from '../../../test/fixtures';
@@ -243,15 +238,12 @@ describe('a data set’s journey', () => {
 });
 
 describe('POST /api/certification/simulation/advance', () => {
-  it('issues the simulation step by step from DGII’s data set, in the shared contract', async () => {
-    const { admin, organizationId } = await setup();
+  it('issues the simulation step by step, in the shared contract', async () => {
+    const { admin } = await setup();
     await admin.post('/certification/start', { mode: 'guided' });
 
-    const noSet = await admin.post('/certification/simulation/advance', { retry: false });
-    expect(noSet.status).toBe(409);
     expect((await admin.post('/certification/simulation/advance', {})).status).toBe(400);
 
-    await keepSimulationDataSet(organizationId);
     const res = await admin.post('/certification/simulation/advance', { retry: true });
 
     expect(res.status).toBe(200);

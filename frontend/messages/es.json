@@ -748,7 +748,7 @@
         "simulation": {
           "generate": {
             "title": "Genere los comprobantes de la simulación",
-            "body": "BillingSoft emite y envía a la DGII los comprobantes de cada tipo que pide la simulación, con los compradores y productos del set de datos que envió en las pruebas de datos. Los que emita usted desde Comprobantes también cuentan.",
+            "body": "BillingSoft emite y envía a la DGII los comprobantes de cada tipo que pide la simulación, con datos de muestra. Los que emita usted desde Comprobantes también cuentan.",
             "note": "Si la DGII rechaza un comprobante, ese tipo se detiene para que pueda leer los motivos. Al reintentar, BillingSoft emite uno nuevo con el siguiente número, porque el rechazado no se puede volver a usar."
           },
           "phase": {

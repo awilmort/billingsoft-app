@@ -325,21 +325,13 @@ export function createCertificationAutomation({
    * DGII validates only the numbers of its own set, and makes a new one when it rejected a document
    * (the old one is not valid any more), so it is downloaded again after each rejection.
    */
-  async function takeTestSet(
-    set: CertificationSet,
-    session: PortalSession,
-    automation: StoredAutomation,
-  ): Promise<void> {
-    await doing('preparing_test_set');
-    await sets.importSet(set, await session.downloadTestSet(set), requestedBy(automation));
-  }
-
   async function importTestSet(
     set: CertificationSet,
     session: PortalSession,
     automation: StoredAutomation,
   ): Promise<Outcome> {
-    await takeTestSet(set, session, automation);
+    await doing('preparing_test_set');
+    await sets.importSet(set, await session.downloadTestSet(set), requestedBy(automation));
     return { phase: 'running', activity: 'sending_test_set', runAgainInMs: 0 };
   }
 
@@ -510,7 +502,7 @@ export function createCertificationAutomation({
 
   /**
    * Step 4: the simulation. BillingSoft issues the documents DGII asks for as the Organization's
-   * own, with the content of DGII's data set (the wizard's engine, which the portal's own count keeps honest), sends them one after
+   * own (the wizard's engine, which the portal's own count keeps honest), sends them one after
    * another, and uploads the consumer invoices when their summaries are accepted. A kind DGII
    * rejects stops it; it goes on, issuing that kind again, when the Organization starts again.
    */
@@ -521,11 +513,6 @@ export function createCertificationAutomation({
     restarted: boolean,
   ): Promise<Outcome> {
     const actor = requestedBy(automation);
-    // The simulation's documents are made from DGII's data set, which an Organization that did the
-    // tests before the automation (or elsewhere) does not have here: it is taken from the portal.
-    if (!(await SetDocument.exists({ set: 'data' }))) {
-      await takeTestSet('data', session, automation);
-    }
     const notCounted = await uncounted(status.simulationAccepted);
     let retry = restarted;
     const progress = await keepGoing(

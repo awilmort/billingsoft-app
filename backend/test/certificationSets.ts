@@ -1,11 +1,4 @@
-import type { EcfType } from '@billingsoft/shared';
-import type { Types } from 'mongoose';
-import { SetDocument } from '../src/modules/certification/certification.model';
 import type { SheetRow } from '../src/modules/certification/workbook';
-import { generateEcfXml } from '../src/modules/ecf/ecfXml';
-import { runWithTenant } from '../src/tenancy/tenantContext';
-import { unsignedInvoice } from './ecfInvoices';
-import { lineTotalling } from './issuing';
 
 /**
  * Small versions of DGII's test data sets, in the shape DGII gives them (ECF and RFCE sheets; an
@@ -106,37 +99,3 @@ export const approvalRow = (rnc: string): SheetRow => ({
   DetalleMotivoRechazo: '#e',
   FechaHoraAprobacionComercial: '28-10-2026 20:00:00',
 });
-
-/**
- * Keeps, for `organizationId`, a data set as the wizard keeps it once imported, with what the
- * simulation is issued from: a document of each type but the notes, the consumer invoices being one
- * of DOP 250,000 or more and a small one whose summary was sent. They are the sample invoices,
- * unsigned: the simulation reads only what they say.
- */
-export function keepSimulationDataSet(organizationId: Types.ObjectId) {
-  const templates: { type: EcfType; kind: 'ecf' | 'consumer'; large?: boolean }[] = [
-    ...(['31', '41', '43', '44', '45', '46', '47'] as const).map((type) => ({
-      type,
-      kind: 'ecf' as const,
-    })),
-    { type: '32', kind: 'ecf', large: true },
-    { type: '32', kind: 'consumer' },
-  ];
-  return runWithTenant(organizationId, () =>
-    SetDocument.insertMany(
-      templates.map(({ type, kind, large }, index) => {
-        const encf = `E${type}${String(index + 1).padStart(10, '0')}`;
-        const invoice = unsignedInvoice(type, large ? lineTotalling(300_000) : undefined, { encf });
-        return {
-          set: 'data',
-          key: encf,
-          kind,
-          type,
-          fileName: `${encf}.xml`,
-          xml: generateEcfXml({ ...invoice, signedAt: new Date('2026-10-28T12:00:00Z') }).xml,
-          status: 'accepted',
-        };
-      }),
-    ),
-  );
-}
