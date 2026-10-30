@@ -832,7 +832,7 @@ describe('the automated certification', () => {
     renderAsTenantPage(<CertificationView />);
 
     expect(
-      await screen.findByText(/Esperando a que la DGII la revise/, { selector: 'p' }),
+      await screen.findByText(/Esperando a que la DGII lo revise/, { selector: 'p' }),
     ).toBeDefined();
     expect(screen.getByText(/Próxima consulta al portal: .*12:05/)).toBeDefined();
   });
@@ -857,17 +857,91 @@ describe('the automated certification', () => {
     expect(requestsMade(fetchMock)).toContain('POST /api/certification/automation/pause');
   });
 
-  it('says which portal step it does not automate yet', async () => {
+  it('says how many of the tests DGII has accepted while it sends them', async () => {
+    const document = (key: string, status: 'accepted' | 'in_process' | 'ready') => ({
+      key,
+      kind: 'ecf' as const,
+      type: '31',
+      status,
+      messages: [],
+    });
     stubApi({
       '/api/certification': {
         status: 200,
-        body: automated({ phase: 'blocked', activity: 'step_not_automated', portalStep: 2 }),
+        body: automated(
+          { phase: 'running', activity: 'sending_test_set', portalStep: 2 },
+          {
+            dataSet: {
+              phase: 'sending',
+              documents: [
+                document('E310000000001', 'accepted'),
+                document('E310000000002', 'in_process'),
+                document('E310000000003', 'ready'),
+                { ...document('E320000000004', 'ready'), kind: 'consumer' as const },
+              ],
+            },
+          },
+        ),
       },
     });
     renderAsTenantPage(<CertificationView />);
 
     expect(
-      await screen.findAllByText(/todavía no automatiza el paso 2 del portal/),
+      await screen.findAllByText(
+        'Enviando los comprobantes de prueba a la DGII (1 de 3 aceptados)…',
+      ),
+    ).not.toHaveLength(0);
+    expect(screen.getByText('Paso 2 de 15 del portal de la DGII')).toBeDefined();
+  });
+
+  it.each([
+    ['downloading_test_set', 'Descargando del portal los datos de las pruebas…'],
+    ['uploading_consumer_invoices', 'Subiendo al portal las facturas de consumo firmadas…'],
+  ] as const)('says what it does when it is %s', async (activity, text) => {
+    stubApi({
+      '/api/certification': {
+        status: 200,
+        body: automated({ phase: 'running', activity, portalStep: 2 }),
+      },
+    });
+    renderAsTenantPage(<CertificationView />);
+
+    expect(await screen.findAllByText(text)).not.toHaveLength(0);
+  });
+
+  it('shows DGII’s words when it did not accept the tests, and retries after the fix', async () => {
+    stubApi({
+      '/api/certification': {
+        status: 200,
+        body: automated({
+          phase: 'blocked',
+          activity: 'test_set_rejected',
+          portalStep: 2,
+          message: 'E310000000001: El RNC del receptor no existe',
+          hint: 'support',
+        }),
+      },
+    });
+    renderAsTenantPage(<CertificationView />);
+
+    expect(
+      await screen.findByText(/La DGII indicó: E310000000001: El RNC del receptor no existe/),
+    ).toBeDefined();
+    expect(screen.getAllByText('La DGII no aceptó lo enviado en las pruebas.')).not.toHaveLength(0);
+    expect(screen.getByRole('button', { name: 'Reintentar' })).toBeDefined();
+  });
+
+  it('says which portal step it does not automate yet', async () => {
+    stubApi({
+      '/api/certification': {
+        status: 200,
+        body: automated({ phase: 'blocked', activity: 'step_not_automated', portalStep: 4 }),
+      },
+    });
+    renderAsTenantPage(<CertificationView />);
+
+    expect(
+      await screen.findAllByText(/todavía no automatiza el paso 4 del portal/),
     ).not.toHaveLength(0);
   });
 

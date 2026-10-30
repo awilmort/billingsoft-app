@@ -9,11 +9,17 @@ import {
   AUTOMATION_JOB_INTERVAL_MS,
   createCertificationAutomation,
 } from '../modules/certification/certificationAutomation';
+import { createCertification } from '../modules/certification/certification.service';
 import { createPortalClient } from '../modules/certification/portalClient';
+import { createSimulation } from '../modules/certification/simulation';
 import { createExpiryWarnings } from '../modules/certificates/expiryWarnings';
 import type { DataKeyProvider } from '../modules/certificates/dataKeys';
 import type { DgiiEnvironment } from '@billingsoft/shared';
 import { createDgiiClients } from '../modules/dgii/clients';
+import { createInvoicing } from '../modules/documents/invoicing.service';
+import { createIssuing } from '../modules/documents/issuing.service';
+import { createEcfSigning } from '../modules/ecf/ecfSigning';
+import { createSequences } from '../modules/sequences/sequences.service';
 import {
   createDirectory,
   DIRECTORY_REFRESH_INTERVAL_MS,
@@ -119,8 +125,23 @@ export function startBackgroundJobs(
     now,
   });
 
+  // The automated certification sends the test sets with the wizard's own engine.
+  const sequences = createSequences({ logger, now, events: webhooks });
+  const ecfSigning = createEcfSigning({ custody, now });
+  const issuing = createIssuing({ sequences, ecfSigning, logger, now });
+  const invoicing = createInvoicing({ issuing, contingencies, transmission, logger, now });
+  const certification = createCertification({
+    ecfSigning,
+    custody,
+    clients,
+    sequences,
+    simulation: createSimulation({ invoicing, transmission }),
+    logger,
+    now,
+  });
   const certificationAutomation = createCertificationAutomation({
     portal: createPortalClient({ fetch }),
+    sets: certification,
     secrets,
     custody,
     logger,

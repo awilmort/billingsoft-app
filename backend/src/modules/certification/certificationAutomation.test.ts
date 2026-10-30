@@ -1,3 +1,4 @@
+import type { SetProgress } from '@billingsoft/shared';
 import type { Types } from 'mongoose';
 import { pino } from 'pino';
 import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
@@ -13,11 +14,12 @@ import { createSecretBox } from '../../lib/secretBox';
 import { runWithTenant } from '../../tenancy/tenantContext';
 import { createCertificateCustody } from '../certificates/certificateCustody';
 import { Organization } from '../organizations/organization.model';
-import { Certification } from './certification.model';
+import { Certification, SetDocument } from './certification.model';
 import {
   automationProgressOf,
   createCertificationAutomation,
   type CertificationAutomation,
+  type CertificationSets,
 } from './certificationAutomation';
 import {
   PortalAuthError,
@@ -51,6 +53,7 @@ let certificate: TestP12;
 let secrets: ReturnType<typeof createSecretBox>;
 let portal: { signIn: Mock<PortalClient['signIn']> };
 let session: { [K in keyof PortalSession]: Mock<PortalSession[K]> };
+let sets: { [K in keyof CertificationSets]: Mock<CertificationSets[K]> };
 let automation: CertificationAutomation;
 /** The activity stored when each portal call was made: what the dashboard showed meanwhile. */
 let shownDuring: Record<string, string | undefined>;
@@ -94,6 +97,17 @@ beforeEach(async () => {
     submitApplication: vi.fn<PortalSession['submitApplication']>(async () => {
       await showing('submitApplication')();
     }),
+    downloadTestSet: vi.fn<PortalSession['downloadTestSet']>(async () => {
+      await showing('downloadTestSet')();
+      return Buffer.from('excel');
+    }),
+    uploadConsumerInvoice: vi.fn<PortalSession['uploadConsumerInvoice']>(async () => {
+      await showing('uploadConsumerInvoice')();
+    }),
+  };
+  sets = {
+    importSet: vi.fn<CertificationSets['importSet']>(() => Promise.resolve(progressOf('ready'))),
+    advance: vi.fn<CertificationSets['advance']>(() => Promise.resolve(progressOf('sending'))),
   };
   portal = {
     signIn: vi.fn<PortalClient['signIn']>(async () => {
@@ -104,12 +118,18 @@ beforeEach(async () => {
   secrets = createSecretBox(Buffer.alloc(32, 7).toString('base64'));
   automation = createCertificationAutomation({
     portal,
+    sets,
     secrets,
     custody,
     logger,
     now: clock.now,
   });
 });
+
+const progressOf = (
+  phase: SetProgress['phase'],
+  documents: SetProgress['documents'] = [],
+): SetProgress => ({ phase, documents });
 
 const savePassword = (password = 'Portal-Clave-1') =>
   inTenant(() => automation.savePortalPassword(password));
@@ -387,7 +407,7 @@ describe('runDue, at step 1', () => {
 
 describe('runDue, at other steps', () => {
   it('stops at a step it does not automate yet, saying which', async () => {
-    session.status.mockResolvedValue({ step: 2, logs: [] });
+    session.status.mockResolvedValue({ step: 4, logs: [] });
     await started();
 
     await runDue();
@@ -395,7 +415,7 @@ describe('runDue, at other steps', () => {
     expect(await progress()).toMatchObject({
       phase: 'blocked',
       activity: 'step_not_automated',
-      portalStep: 2,
+      portalStep: 4,
     });
     expect(session.exportApplication).not.toHaveBeenCalled();
   });
@@ -564,5 +584,274 @@ describe('runDue, with others at work', () => {
     await runDue();
 
     expect(portal.signIn).not.toHaveBeenCalled();
+  });
+});
+
+describe('runDue, at the tests (steps 2 and 3)', () => {
+  const consumerInvoice = (key: string, status: 'ready' | 'in_process' = 'ready') =>
+    inTenant(() =>
+      SetDocument.create({
+        set: 'data',
+        key,
+        kind: 'consumer',
+        type: '32',
+        fileName: `${RNC}${key}.xml`,
+        xml: `<signed ${key}/>`,
+        status,
+      }),
+    );
+  const setDocument = (set: 'data' | 'approvals') =>
+    inTenant(() =>
+      SetDocument.create({
+        set,
+        key: 'E310000000001',
+        kind: 'ecf',
+        type: '31',
+        fileName: 'a.xml',
+        xml: '<a/>',
+      }),
+    );
+  const atStep = (step: number, logs: string[] = []) =>
+    session.status.mockResolvedValue({ step, logs });
+  const consumerStatuses = () =>
+    inTenant(async () =>
+      (await SetDocument.find({ kind: 'consumer' }).sort({ key: 1 })).map((d) => d.status),
+    );
+
+  describe('without the set', () => {
+    it.each([
+      [2, 'data'],
+      [3, 'approvals'],
+    ] as const)(
+      'downloads the set of step %i, as the Organization’s, and prepares it',
+      async (step, set) => {
+        atStep(step);
+        await started();
+
+        await runDue();
+
+        expect(session.downloadTestSet).toHaveBeenCalledWith(set);
+        expect(sets.importSet).toHaveBeenCalledWith(
+          set,
+          Buffer.from('excel').toString('base64'),
+          ACTOR,
+        );
+        expect(await progress()).toMatchObject({
+          phase: 'running',
+          activity: 'sending_test_set',
+          portalStep: step,
+        });
+        expect(shownDuring.downloadTestSet).toBe('downloading_test_set');
+      },
+    );
+
+    it('reports a set it cannot use, with the reason, for support', async () => {
+      atStep(2);
+      sets.importSet.mockRejectedValue(
+        new AppError(
+          400,
+          'VALIDATION_ERROR',
+          'El set es para el RNC 999999999, no para 131000001.',
+        ),
+      );
+      await started();
+
+      await runDue();
+
+      expect(await progress()).toMatchObject({
+        phase: 'blocked',
+        message: 'El set es para el RNC 999999999, no para 131000001.',
+        hint: 'support',
+      });
+    });
+
+    it('says why the portal would not give the set', async () => {
+      atStep(2);
+      session.downloadTestSet.mockRejectedValue(
+        new PortalError('El portal no entregó el set de pruebas: Debe completar el paso anterior.'),
+      );
+      await started();
+
+      await runDue();
+
+      expect(await progress()).toMatchObject({
+        phase: 'blocked',
+        activity: 'portal_error',
+      });
+      expect((await progress()).message).toContain('Debe completar el paso anterior.');
+    });
+  });
+
+  describe('with the set', () => {
+    beforeEach(async () => {
+      atStep(2);
+      await setDocument('data');
+      await started();
+    });
+
+    it('sends the set one step at a time, saying so', async () => {
+      await runDue();
+      await runDue();
+
+      expect(session.downloadTestSet).not.toHaveBeenCalled();
+      expect(sets.advance).toHaveBeenCalledTimes(2);
+      expect(sets.advance).toHaveBeenCalledWith('data');
+      expect(await progress()).toMatchObject({ phase: 'running', activity: 'sending_test_set' });
+    });
+
+    it('stops on a document DGII rejected, with its reasons, and downloads a new set when started again', async () => {
+      await runDue();
+      sets.advance.mockResolvedValue(
+        progressOf('blocked', [
+          {
+            key: 'E310000000001',
+            kind: 'ecf',
+            type: '31',
+            status: 'rejected',
+            messages: ['El RNC no existe'],
+          },
+        ]),
+      );
+      await runDue();
+      expect(await progress()).toMatchObject({
+        phase: 'blocked',
+        activity: 'test_set_rejected',
+        message: 'E310000000001: El RNC no existe',
+        hint: 'support',
+      });
+      expect(session.downloadTestSet).not.toHaveBeenCalled();
+
+      await start();
+      await runDue();
+
+      expect(session.downloadTestSet).toHaveBeenCalledWith('data');
+      expect(sets.importSet).toHaveBeenCalledTimes(1);
+      expect(await progress()).toMatchObject({ phase: 'running', activity: 'sending_test_set' });
+    });
+
+    it('tries again later when DGII’s services do not answer, and tells the Organization after five', async () => {
+      sets.advance.mockRejectedValue(
+        new AppError(502, 'DGII_ERROR', 'No se pudo conectar con la DGII. Intente de nuevo.'),
+      );
+      for (let attempt = 1; attempt < 5; attempt++) {
+        await runDue();
+        expect(await progress()).toMatchObject({
+          phase: 'waiting',
+          activity: 'portal_unreachable',
+        });
+        clock.advance(60 * MINUTE);
+      }
+
+      await runDue();
+
+      expect(await progress()).toMatchObject({
+        phase: 'blocked',
+        activity: 'portal_error',
+        message: 'No se pudo conectar con la DGII. Intente de nuevo.',
+        hint: 'support',
+      });
+    });
+
+    describe('once DGII accepted the set', () => {
+      beforeEach(() => {
+        sets.advance.mockResolvedValue(progressOf('complete'));
+      });
+
+      it('uploads the consumer invoices to the portal, in order, once each', async () => {
+        await consumerInvoice('E320000000002');
+        await consumerInvoice('E320000000001');
+
+        await runDue();
+        clock.advance(MINUTE);
+        await runDue();
+
+        expect(session.uploadConsumerInvoice.mock.calls).toEqual([
+          [`${RNC}E320000000002.xml`, '<signed E320000000002/>'],
+          [`${RNC}E320000000001.xml`, '<signed E320000000001/>'],
+        ]);
+        expect(await consumerStatuses()).toEqual(['in_process', 'in_process']);
+        expect(shownDuring.uploadConsumerInvoice).toBe('uploading_consumer_invoices');
+        expect(await progress()).toMatchObject({ phase: 'waiting', activity: 'awaiting_review' });
+      });
+
+      it('waits for DGII’s review through messages that are not errors', async () => {
+        await consumerInvoice('E320000000001');
+        await runDue();
+        atStep(2, [INFORMATION]);
+        clock.advance(MINUTE);
+
+        await runDue();
+
+        expect(await progress()).toMatchObject({ phase: 'waiting', activity: 'awaiting_review' });
+      });
+
+      it('does not mind the step’s messages from before it uploaded', async () => {
+        atStep(2, [REPRESENTATIVE]);
+        await consumerInvoice('E320000000001');
+        await runDue();
+
+        clock.advance(MINUTE);
+        await runDue();
+
+        expect((await progress()).phase).toBe('waiting');
+      });
+
+      it('stops on an error DGII logs for what was uploaded, with its words and a hint', async () => {
+        await consumerInvoice('E320000000001');
+        await runDue();
+        atStep(2, [INFORMATION, REPRESENTATIVE]);
+        clock.advance(MINUTE);
+
+        await runDue();
+
+        expect(await progress()).toMatchObject({
+          phase: 'blocked',
+          activity: 'test_set_rejected',
+          message: REPRESENTATIVE,
+          hint: 'representative',
+        });
+      });
+
+      it('takes the error as answered when the Organization starts again, and waits', async () => {
+        await consumerInvoice('E320000000001');
+        await runDue();
+        atStep(2, [REPRESENTATIVE]);
+        clock.advance(MINUTE);
+        await runDue();
+
+        await start();
+        await runDue();
+
+        expect(await progress()).toMatchObject({ phase: 'waiting', activity: 'awaiting_review' });
+        expect(session.uploadConsumerInvoice).toHaveBeenCalledTimes(1);
+      });
+
+      it('waits for the portal to move on when there is nothing more to send', async () => {
+        await consumerInvoice('E320000000001', 'in_process');
+
+        await runDue();
+
+        expect(session.uploadConsumerInvoice).not.toHaveBeenCalled();
+        expect(await progress()).toMatchObject({
+          phase: 'waiting',
+          activity: 'awaiting_review',
+          nextCheckAt: new Date(clock.now().getTime() + 15_000).toISOString(),
+        });
+      });
+    });
+  });
+
+  it('sends the approvals of step 3 without any consumer invoice to upload', async () => {
+    atStep(3);
+    await setDocument('approvals');
+    sets.advance.mockResolvedValue(progressOf('complete'));
+    await consumerInvoice('E320000000001');
+    await started();
+
+    await runDue();
+
+    expect(sets.advance).toHaveBeenCalledWith('approvals');
+    expect(session.uploadConsumerInvoice).not.toHaveBeenCalled();
+    expect(await progress()).toMatchObject({ phase: 'waiting', activity: 'awaiting_review' });
   });
 });

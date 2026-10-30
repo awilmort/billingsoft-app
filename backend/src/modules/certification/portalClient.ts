@@ -1,4 +1,4 @@
-import { PORTAL_STEP_COUNT } from '@billingsoft/shared';
+import { PORTAL_STEP_COUNT, type CertificationSet } from '@billingsoft/shared';
 import * as cheerio from 'cheerio';
 import { REQUEST_TIMEOUT_MS } from '../dgii/http';
 
@@ -59,6 +59,10 @@ export interface PortalSession {
   exportApplication(software: PortalSoftware): Promise<string>;
   /** Step 1: uploads the application, signed. */
   submitApplication(signedXml: string): Promise<void>;
+  /** Steps 2 and 3: DGII's Excel with the data of the tests `set` asks the Organization to send. */
+  downloadTestSet(set: CertificationSet): Promise<Buffer>;
+  /** Step 2: uploads the full e-CF of a consumer invoice under DOP 250,000, signed. */
+  uploadConsumerInvoice(fileName: string, signedXml: string): Promise<void>;
 }
 
 export interface PortalClient {
@@ -84,6 +88,16 @@ function formFields($: cheerio.CheerioAPI, formSelector: string) {
     });
   return fields;
 }
+
+/**
+ * What the portal's buttons call for steps 2 and 3. They are not under `/Postulacion`: the portal's
+ * script takes its page's address and swaps the last segment for the action.
+ */
+const TEST_SET_DOWNLOADS = {
+  data: `${PORTAL_ROOT}/DescargarSetDatos`,
+  approvals: `${PORTAL_ROOT}/DescargarSetDatosACECF`,
+} as const satisfies Record<CertificationSet, string>;
+const CONSUMER_INVOICE_UPLOAD = `${PORTAL_ROOT}/GuardarFacturaConsumo`;
 
 const FORMS = {
   export: 'form[action$="/Postulacion/Exportar"]',
@@ -165,13 +179,18 @@ export function createPortalClient({ fetch: fetcher = fetch }: { fetch?: typeof 
       throw new PortalError('El portal de la DGII redirigió demasiadas veces.');
     }
 
+    const sessionEnded = () => new PortalUnavailableError('El portal de la DGII cerró la sesión.');
+
+    /** A request that needs the session: being sent to the login page means it ended. */
+    async function signedIn(path: string, init: RequestInit = {}, signedOut = sessionEnded) {
+      const result = await request(path, init);
+      if (result.url.pathname.startsWith(`${PORTAL_ROOT}/Login`)) throw signedOut();
+      return result;
+    }
+
     /** A page of the portal; `signedOut` is what being sent to its login page means here. */
-    async function page(
-      path: string,
-      signedOut = () => new PortalUnavailableError('El portal de la DGII cerró la sesión.'),
-    ) {
-      const { response, url } = await request(path);
-      if (url.pathname.startsWith(`${PORTAL_ROOT}/Login`)) throw signedOut();
+    async function page(path: string, signedOut = sessionEnded) {
+      const { response } = await signedIn(path, {}, signedOut);
       if (!response.ok) throw new PortalError(`El portal de la DGII respondió ${response.status}.`);
       return cheerio.load(await response.text());
     }
@@ -279,6 +298,29 @@ export function createPortalClient({ fetch: fetcher = fetch }: { fetch?: typeof 
         });
         if (!response.ok) {
           throw new PortalError(`El portal rechazó la postulación (${response.status}).`);
+        }
+      },
+
+      async downloadTestSet(set) {
+        const { response } = await signedIn(TEST_SET_DOWNLOADS[set]);
+        // An error or the login page comes back as HTML where the Excel should be.
+        if (!response.ok || response.headers.get('content-type')?.includes('text/html')) {
+          const reason = visibleErrors(cheerio.load(await response.text()));
+          throw new PortalError(
+            `El portal no entregó el set de pruebas${reason ? `: ${reason}` : ` (${response.status}).`}`,
+          );
+        }
+        return Buffer.from(await response.arrayBuffer());
+      },
+
+      async uploadConsumerInvoice(fileName, signedXml) {
+        const body = new FormData();
+        body.append('uploadArchivoFactura', new Blob([signedXml], { type: 'text/xml' }), fileName);
+        const { response } = await signedIn(CONSUMER_INVOICE_UPLOAD, { method: 'POST', body });
+        if (!response.ok) {
+          throw new PortalError(
+            `El portal no aceptó la factura de consumo ${fileName} (${response.status}).`,
+          );
         }
       },
     };

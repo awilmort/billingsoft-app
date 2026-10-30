@@ -4,7 +4,6 @@ import {
   CERTIFICATION_STAGES,
   PORTAL_STEP_COUNT,
   PORTAL_STEP_STAGES,
-  type AutomationProgress,
   type CertificationState,
 } from '@billingsoft/shared';
 import { AlertTriangle, CheckCircle2, Clock, KeyRound, Loader2, PauseCircle } from 'lucide-react';
@@ -43,10 +42,26 @@ function automatedStages({ automation }: CertificationState): StageItem[] {
   });
 }
 
+/** The documents DGII has accepted, of those BillingSoft sends to its services for the step's tests. */
+function testsAccepted({ automation, dataSet, approvalSet }: CertificationState) {
+  const sent = (automation.portalStep === 3 ? approvalSet : dataSet)?.documents.filter(
+    ({ kind }) => kind !== 'consumer',
+  );
+  return {
+    done:
+      sent?.filter(({ status }) => status === 'accepted' || status === 'conditionally_accepted')
+        .length ?? 0,
+    total: sent?.length ?? 0,
+  };
+}
+
 /** What the automation is doing or did last, in a sentence. */
 function useActivityText() {
   const t = useTranslations('tenant.certification.automated.run');
-  return ({ phase, activity, portalStep }: AutomationProgress) => {
+  return (state: CertificationState) => {
+    const { phase, activity, portalStep } = state.automation;
+    if (activity === 'sending_test_set')
+      return t('activity.sending_test_set', testsAccepted(state));
     if (activity === 'step_not_automated') {
       return t('activity.step_not_automated', { step: portalStep ?? 0 });
     }
@@ -76,7 +91,7 @@ export function AutomatedView({ state }: { state: CertificationState }) {
     <div className="grid gap-6 lg:grid-cols-[17rem_1fr]">
       <nav aria-label={t('stepper.label')} className="flex flex-col gap-3">
         <StageProgress stages={stages} />
-        <StageList stages={stages} detail={activityText(automation)} />
+        <StageList stages={stages} detail={activityText(state)} />
       </nav>
       <section className="flex min-w-0 max-w-3xl flex-col gap-5">
         {!state.certificateReady && !complete && (
@@ -184,10 +199,12 @@ function AutomationStatus({ state, stages }: { state: CertificationState; stages
           className={`mt-0.5 size-5 shrink-0 ${automation.phase === 'running' ? 'animate-spin' : ''}`}
         />
         <div className="flex flex-col gap-1">
-          <p className="font-medium">{activityText(automation)}</p>
+          <p className="font-medium">{activityText(state)}</p>
           {automation.phase === 'blocked' && automation.message && (
             <p className="whitespace-pre-line text-muted-foreground">
-              {automation.activity === 'application_rejected' && `${t('automated.run.dgiiSaid')} `}
+              {(automation.activity === 'application_rejected' ||
+                automation.activity === 'test_set_rejected') &&
+                `${t('automated.run.dgiiSaid')} `}
               {automation.message}
             </p>
           )}

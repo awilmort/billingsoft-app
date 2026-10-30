@@ -6,6 +6,8 @@ import {
   type AutomationHint,
   type AutomationPhase,
   type AutomationProgress,
+  type CertificationSet,
+  type SetProgress,
 } from '@billingsoft/shared';
 import { AppError } from '../../lib/errors';
 import type { Logger } from '../../lib/logger';
@@ -17,7 +19,7 @@ import { certificateState } from '../certificates/certificateState';
 import { XmlSigningError } from '../dgii/xmlSignature';
 import { currentEnvironment } from '../organizations/environment';
 import { Organization } from '../organizations/organization.model';
-import { Certification, type CertificationAttributes } from './certification.model';
+import { Certification, SetDocument, type CertificationAttributes } from './certification.model';
 import {
   PortalAuthError,
   PortalError,
@@ -43,8 +45,10 @@ import { meaningOf } from './portalMessages';
 export const AUTOMATION_JOB_INTERVAL_MS = 5_000;
 /** How long a run holds an automation: longer than any run takes, short enough to recover a crash. */
 const RUN_LOCK_MS = 5 * 60_000;
-/** How often the portal is checked while DGII reviews what was sent. */
+/** How often the portal is checked while DGII reviews the application. */
 const REVIEW_CHECK_INTERVAL_MS = 60_000;
+/** The same, once the tests were sent: DGII answers them in moments. */
+const TESTS_REVIEW_CHECK_INTERVAL_MS = 15_000;
 /** The wait after the first failure to reach the portal, doubled after each further one. */
 const UNAVAILABLE_RETRY_MS = 30_000;
 /** Failures to reach the portal in a row after which the Organization is told instead. */
@@ -60,6 +64,13 @@ const SOFTWARE = {
 };
 
 const ACTIVE_PHASES = ['running', 'waiting'] as const;
+
+/** The tests of each portal step that has them: the set BillingSoft sends to DGII's services. */
+const TEST_SET_OF_STEP: Partial<Record<number, CertificationSet>> = { 2: 'data', 3: 'approvals' };
+
+/** Who the automation signs for: whoever started it. */
+const requestedBy = (automation: StoredAutomation) =>
+  automation.requestedBy ?? 'system:certification-automation';
 
 const conflict = (message: string) => new AppError(409, 'CONFLICT', message);
 
@@ -83,8 +94,15 @@ export function automationProgressOf(
   };
 }
 
+/** The wizard's engine for DGII's test sets (certification.service.ts), which the automation drives. */
+export interface CertificationSets {
+  importSet(set: CertificationSet, xlsx: string, actor: string): Promise<SetProgress>;
+  advance(set: CertificationSet): Promise<SetProgress>;
+}
+
 export interface CertificationAutomationDependencies {
   portal: PortalClient;
+  sets: CertificationSets;
   /** Seals the portal password for storage. */
   secrets: SecretBox;
   custody: Pick<CertificateCustody, 'sign'>;
@@ -105,8 +123,15 @@ interface Outcome {
   failures?: number;
 }
 
+/** What the Organization can do about DGII's `message`, when it is something only it can fix. */
+function hintFor(message: string): AutomationHint {
+  const meaning = meaningOf(message);
+  return meaning.kind === 'needs_organization' ? meaning.hint : 'support';
+}
+
 export function createCertificationAutomation({
   portal,
+  sets,
   secrets,
   custody,
   logger,
@@ -156,7 +181,7 @@ export function createCertificationAutomation({
     const { automation } = certification;
     if (automation.phase === 'blocked') {
       automation.applicationSubmittedAt = undefined;
-      automation.applicationLogs = undefined;
+      automation.logsBefore = undefined;
       automation.applicationAttempts = 0;
     }
     automation.phase = 'running';
@@ -199,8 +224,17 @@ export function createCertificationAutomation({
     const attempts = (await Certification.findOne())?.automation.applicationAttempts ?? 0;
     if (attempts >= MAX_APPLICATION_ATTEMPTS) return undefined;
     logger.warn({ reason }, 'Generating and sending the certification application again');
-    await record({ applicationSubmittedAt: undefined, applicationLogs: undefined });
+    await record({ applicationSubmittedAt: undefined, logsBefore: undefined });
     return { phase: 'running', activity: 'retrying_application', runAgainInMs: 0 } as const;
+  }
+
+  /** The first error the portal logged since `before`, if any: DGII's answer to what was sent. */
+  function refusalAfter(logs: string[], before: readonly string[] | null | undefined) {
+    const known = new Set(before);
+    return logs
+      .filter((log) => !known.has(log))
+      .map((log) => ({ log, meaning: meaningOf(log) }))
+      .find(({ meaning }) => meaning.kind !== 'info');
   }
 
   /**
@@ -215,11 +249,7 @@ export function createCertificationAutomation({
     automation: StoredAutomation,
   ): Promise<Outcome> {
     if (automation.applicationSubmittedAt) {
-      const before = new Set(automation.applicationLogs);
-      const refusal = logs
-        .filter((log) => !before.has(log))
-        .map((log) => ({ log, meaning: meaningOf(log) }))
-        .find(({ meaning }) => meaning.kind !== 'info');
+      const refusal = refusalAfter(logs, automation.logsBefore);
       if (!refusal) {
         return {
           phase: 'waiting',
@@ -235,7 +265,7 @@ export function createCertificationAutomation({
         phase: 'blocked',
         activity: 'application_rejected',
         message: refusal.log,
-        hint: refusal.meaning.kind === 'needs_organization' ? refusal.meaning.hint : 'support',
+        hint: hintFor(refusal.log),
       };
     }
 
@@ -243,19 +273,109 @@ export function createCertificationAutomation({
     await doing('generating_application');
     const exported = await session.exportApplication(SOFTWARE);
     await doing('signing_application');
-    const signed = await signPortalFile(
-      'application',
-      exported,
-      automation.requestedBy ?? 'system:certification-automation',
-    );
+    const signed = await signPortalFile('application', exported, requestedBy(automation));
     await doing('uploading_application');
     await session.submitApplication(signed.xml);
-    await record({ applicationSubmittedAt: now(), applicationLogs: logs });
+    await record({ applicationSubmittedAt: now(), logsBefore: logs });
     return {
       phase: 'waiting',
       activity: 'awaiting_review',
       runAgainInMs: REVIEW_CHECK_INTERVAL_MS,
     };
+  }
+
+  /** Downloads DGII's data for the tests of `set` and prepares them, signed, ready to send. */
+  async function importTestSet(
+    set: CertificationSet,
+    session: PortalSession,
+    automation: StoredAutomation,
+  ): Promise<Outcome> {
+    await doing('downloading_test_set');
+    const file = await session.downloadTestSet(set);
+    await sets.importSet(set, file.toString('base64'), requestedBy(automation));
+    return { phase: 'running', activity: 'sending_test_set', runAgainInMs: 0 };
+  }
+
+  /**
+   * Uploads the consumer invoices of the data set to the portal, which asks for them once DGII has
+   * accepted their summaries; then DGII's answer is the first error the portal logs. Nothing is
+   * said while it has none. Starting again after an error takes what it said as answered.
+   */
+  async function consumerInvoices(
+    session: PortalSession,
+    logs: string[],
+    automation: StoredAutomation,
+    restarted: boolean,
+  ): Promise<Outcome | undefined> {
+    const pending = await SetDocument.find({ set: 'data', kind: 'consumer', status: 'ready' }).sort(
+      { createdAt: 1, _id: 1 },
+    );
+    if (pending.length > 0) {
+      await doing('uploading_consumer_invoices');
+      await record({ logsBefore: logs });
+      for (const invoice of pending) {
+        await session.uploadConsumerInvoice(invoice.fileName, invoice.xml);
+        await SetDocument.updateOne({ _id: invoice._id }, { status: 'in_process' });
+      }
+      return {
+        phase: 'waiting',
+        activity: 'awaiting_review',
+        runAgainInMs: TESTS_REVIEW_CHECK_INTERVAL_MS,
+      };
+    }
+    if (restarted) {
+      await record({ logsBefore: logs });
+      return undefined;
+    }
+    const refusal = refusalAfter(logs, automation.logsBefore);
+    if (!refusal) return undefined;
+    return {
+      phase: 'blocked',
+      activity: 'test_set_rejected',
+      message: refusal.log,
+      hint: hintFor(refusal.log),
+    };
+  }
+
+  /**
+   * Steps 2 and 3: the tests. BillingSoft downloads the data DGII gives for them, builds and signs
+   * the documents, sends them to DGII's services one at a time (the wizard's engine) and, for the
+   * consumer invoices, uploads them to the portal. A document DGII rejects stops it: DGII's rules
+   * ask for a new set, which is downloaded when the Organization starts again.
+   */
+  async function tests(
+    set: CertificationSet,
+    session: PortalSession,
+    logs: string[],
+    automation: StoredAutomation,
+    restarted: boolean,
+  ): Promise<Outcome> {
+    if (!(await SetDocument.exists({ set }))) return importTestSet(set, session, automation);
+
+    const progress = await sets.advance(set);
+    if (progress.phase === 'blocked') {
+      if (restarted) return importTestSet(set, session, automation);
+      const rejected = progress.documents.find(({ status }) => status === 'rejected')!;
+      const message = [`${rejected.key}:`, ...rejected.messages].join(' ');
+      return {
+        phase: 'blocked',
+        activity: 'test_set_rejected',
+        message,
+        hint: hintFor(message),
+      };
+    }
+    if (progress.phase !== 'complete') {
+      return { phase: 'running', activity: 'sending_test_set', runAgainInMs: 0 };
+    }
+    const consumer =
+      set === 'data' ? await consumerInvoices(session, logs, automation, restarted) : undefined;
+    return (
+      consumer ?? {
+        phase: 'waiting',
+        activity: 'awaiting_review',
+        runAgainInMs: TESTS_REVIEW_CHECK_INTERVAL_MS,
+      }
+    );
   }
 
   /** Signs in, reads the portal's step and does what BillingSoft can there. */
@@ -283,6 +403,8 @@ export function createCertificationAutomation({
       return { phase: 'complete', activity: 'finished' };
     }
     if (portalStep === 1) return application(session, logs, automation);
+    const set = TEST_SET_OF_STEP[portalStep];
+    if (set) return tests(set, session, logs, automation, automation.activity === 'starting');
     return { phase: 'blocked', activity: 'step_not_automated' };
   }
 
@@ -296,13 +418,18 @@ export function createCertificationAutomation({
       await Certification.updateOne({}, { $unset: { portalPassword: '' } });
       return { phase: 'idle', activity: 'password_rejected', message: err.message };
     }
-    if (err instanceof PortalUnavailableError) {
+    // The portal, or DGII's services the tests are sent to (which the wizard's engine reports as
+    // `DGII_ERROR`), not answering: later may work.
+    if (
+      err instanceof PortalUnavailableError ||
+      (err instanceof AppError && err.code === 'DGII_ERROR')
+    ) {
       if (failures + 1 >= MAX_UNAVAILABLE_FAILURES) {
         return {
           phase: 'blocked',
-          activity: 'portal_unreachable',
+          activity: err instanceof PortalUnavailableError ? 'portal_unreachable' : 'portal_error',
           message: err.message,
-          hint: 'portal_down',
+          hint: err instanceof PortalUnavailableError ? 'portal_down' : hintFor(err.message),
         };
       }
       return {
@@ -326,12 +453,11 @@ export function createCertificationAutomation({
       };
     }
     if (err instanceof PortalError) {
-      const meaning = meaningOf(err.message);
       return {
         phase: 'blocked',
         activity: 'portal_error',
         message: err.message,
-        hint: meaning.kind === 'needs_organization' ? meaning.hint : 'support',
+        hint: hintFor(err.message),
       };
     }
     logger.error({ err }, 'The certification automation failed unexpectedly');

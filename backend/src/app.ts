@@ -205,6 +205,7 @@ export function createApp(
   });
   const certificationAutomation = createCertificationAutomation({
     portal: createPortalClient({ fetch: dependencies.fetch }),
+    sets: certification,
     secrets: totpSecrets,
     custody: certificateCustody,
     logger,

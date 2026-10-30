@@ -70,6 +70,19 @@ function forms(html: string) {
   }));
 }
 
+/** The scripts a page loads (the saved pages have them removed): the files, and the inline ones. */
+function scripts(html: string) {
+  const all = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)];
+  return {
+    sources: all
+      .map(([, attrs]) => /src="([^"]+)"/i.exec(attrs!)?.[1])
+      .filter((src): src is string => !!src && src.startsWith(ROOT)),
+    inline: all
+      .filter(([, attrs, body]) => !/src=/i.test(attrs!) && body!.trim())
+      .map(([, , body]) => body!),
+  };
+}
+
 const links = (html: string) =>
   [...html.matchAll(/href="([^"#]+)"/gi)]
     .map(([, href]) => href!)
@@ -97,6 +110,7 @@ async function main() {
   const queue = [ROOT];
   const seen = new Set<string>();
   const summary: unknown[] = [];
+  const scriptSources = new Set<string>();
   while (queue.length > 0 && seen.size < MAX_PAGES) {
     const url = queue.shift()!;
     if (seen.has(url)) continue;
@@ -106,7 +120,24 @@ async function main() {
     const name = `${String(seen.size).padStart(2, '0')}-${url.replace(/[^a-z0-9]+/gi, '_').slice(-60)}.html`;
     await writeFile(path.join(outDir!, name), scrub(html));
     summary.push({ url, status: res.status, forms: forms(html) });
+    const page = scripts(html);
+    page.sources.forEach((src) => scriptSources.add(src));
+    for (const [index, body] of page.inline.entries()) {
+      await writeFile(
+        path.join(outDir!, name.replace(/\.html$/, `.inline-${index + 1}.js`)),
+        scrub(body),
+      );
+    }
     for (const href of links(html)) if (!seen.has(href)) queue.push(href);
+  }
+  // The page scripts are public static files; they say which endpoints each page's buttons call.
+  await mkdir(path.join(outDir!, 'js'), { recursive: true });
+  for (const src of scriptSources) {
+    if (/\/lib\//.test(src)) continue;
+    const { res, html } = await get(src);
+    console.log(res.status, src);
+    if (res.ok)
+      await writeFile(path.join(outDir!, 'js', src.replace(/[^a-z0-9.]+/gi, '_').slice(-80)), html);
   }
   await writeFile(path.join(outDir!, 'summary.json'), JSON.stringify(summary, null, 2));
   console.log(`Saved ${seen.size} pages to ${outDir}`);

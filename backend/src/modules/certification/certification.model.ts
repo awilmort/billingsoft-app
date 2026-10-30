@@ -56,12 +56,13 @@ const certificationSchema = new Schema(
           failures: { type: Number, required: true, default: 0 },
           /** Who started it: the signatures it makes are recorded under them. */
           requestedBy: { type: String },
-          /**
-           * When the signed application was uploaded, and the messages the portal had logged for
-           * the step then: a message logged after it is DGII's answer.
-           */
+          /** When the signed application was uploaded. */
           applicationSubmittedAt: { type: Date },
-          applicationLogs: { type: [String], default: undefined },
+          /**
+           * The messages the portal had logged for the step when BillingSoft sent what the step asks
+           * (the application, the consumer invoices): a message logged after that is DGII's answer.
+           */
+          logsBefore: { type: [String], default: undefined },
           /** Times the application was generated since the step started, or was last retried. */
           applicationAttempts: { type: Number },
           updatedAt: { type: Date },
