@@ -727,11 +727,12 @@ describe('advanceSimulation', () => {
           environment === 'certecf' && issuedOn === '2026-10-28' && issuedBy === ACTOR,
       ),
     ).toBe(true);
-    // Where the type needs a buyer with an RNC, it is the Organization itself.
-    expect(documents.filter((d) => d.documentType === '45').map((d) => d.buyerRnc)).toEqual([
-      RNC,
-      RNC,
-    ]);
+    // Where DGII wants the buyer's RNC, the buyer is the Organization itself.
+    for (const type of ['31', '41', '44', '45', '46'] as const) {
+      const { required } = SIMULATION_REQUIREMENTS.find(({ id }) => id === type)!;
+      const buyers = documents.filter((d) => d.documentType === type).map((d) => d.buyerRnc);
+      expect(buyers, type).toEqual(Array(required).fill(RNC));
+    }
     // The notes modify the invoices DGII accepted.
     const invoices = documents.filter((d) => d.documentType === '31').map((d) => d.encf);
     const notes = documents.filter((d) => d.documentType === '33' || d.documentType === '34');

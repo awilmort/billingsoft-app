@@ -41,7 +41,7 @@ import { messagesOf } from './setSubmission';
 const ACCEPTED_STATUSES: DocumentStatus[] = ['accepted', 'conditionally_accepted'];
 
 /** Who a sample document is sold to. */
-type SampleBuyer = 'issuer' | 'foreign' | 'foreignWithId' | 'none';
+type SampleBuyer = 'issuer' | 'foreignWithId' | 'none';
 
 interface Sample {
   type: EcfType;
@@ -145,7 +145,7 @@ const SAMPLES: Record<Exclude<SimulationRequirementId, NoteType>, Sample> = {
   },
   '46': {
     type: '46',
-    buyer: 'foreign',
+    buyer: 'issuer',
     incomeType: '01',
     lines: [
       { name: 'Cacao en grano', kind: 'good', quantity: '100', unitPrice: '250', tax: 'itbis0' },
@@ -167,7 +167,6 @@ const SAMPLES: Record<Exclude<SimulationRequirementId, NoteType>, Sample> = {
   },
 };
 
-const FOREIGN_BUYER = { name: 'Example Imports LLC' };
 const FOREIGN_BUYER_WITH_ID = { name: 'Example Software Inc.', foreignId: 'US-123456789' };
 
 /** What a note says it changes, by type. */
@@ -342,8 +341,9 @@ export function createSimulation({ invoicing, transmission }: SimulationDependen
   }
 
   /**
-   * The sale a kind other than a note is issued with. The Organization is its own buyer where the
-   * type needs one with an RNC: it is a taxpayer DGII knows.
+   * The sale a kind other than a note is issued with. The Organization is its own buyer wherever
+   * DGII wants the buyer's RNC (it does on 46 too, though the format does not say so): it is a
+   * taxpayer DGII knows.
    */
   async function sale(id: keyof typeof SAMPLES): Promise<ApiDocumentRequest> {
     const organization = await Organization.findById(
@@ -353,7 +353,6 @@ export function createSimulation({ invoicing, transmission }: SimulationDependen
     const { type, buyer, incomeType, lines } = SAMPLES[id];
     const buyers = {
       issuer: { name: organization.razonSocial, rnc: organization.rnc },
-      foreign: FOREIGN_BUYER,
       foreignWithId: FOREIGN_BUYER_WITH_ID,
       none: undefined,
     };
