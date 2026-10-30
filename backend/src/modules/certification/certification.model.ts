@@ -1,4 +1,7 @@
 import {
+  AUTOMATION_ACTIVITIES,
+  AUTOMATION_HINTS,
+  AUTOMATION_PHASES,
   CERTIFICATION_MODES,
   CERTIFICATION_SETS,
   CERTIFICATION_STAGES,
@@ -26,8 +29,48 @@ const certificationSchema = new Schema(
      * (lib/secretBox.ts), for the automated mode. Never read except to sign in to the portal.
      */
     portalPassword: { type: String, select: false },
-    /** When the automation last uploaded the signed application, so it is not uploaded again at once. */
-    applicationSubmittedAt: { type: Date },
+    /**
+     * Where the automated mode stands (shared/src/certification.ts `AUTOMATION_PHASES`; the
+     * `needs_password` phase is not stored, it is the lack of `portalPassword`), what it is doing,
+     * and what the background job needs to continue it (certificationAutomation.ts).
+     */
+    automation: {
+      type: new Schema(
+        {
+          phase: {
+            type: String,
+            enum: AUTOMATION_PHASES.filter((phase) => phase !== 'needs_password'),
+            required: true,
+            default: 'idle',
+          },
+          activity: { type: String, enum: AUTOMATION_ACTIVITIES },
+          portalStep: { type: Number },
+          /** DGII's or the portal's words for the error it stopped on, and what to do about it. */
+          message: { type: String },
+          hint: { type: String, enum: AUTOMATION_HINTS },
+          /** When the background job takes it up next (`running` and `waiting` only). */
+          nextRunAt: { type: Date },
+          /** Claimed by a job run until then, so two runs never work on it at once. */
+          lockedUntil: { type: Date },
+          /** The portal could not be reached this many times in a row. */
+          failures: { type: Number, required: true, default: 0 },
+          /** Who started it: the signatures it makes are recorded under them. */
+          requestedBy: { type: String },
+          /**
+           * When the signed application was uploaded, and the messages the portal had logged for
+           * the step then: a message logged after it is DGII's answer.
+           */
+          applicationSubmittedAt: { type: Date },
+          applicationLogs: { type: [String], default: undefined },
+          /** Times the application was generated since the step started, or was last retried. */
+          applicationAttempts: { type: Number },
+          updatedAt: { type: Date },
+        },
+        { _id: false },
+      ),
+      required: true,
+      default: () => ({}),
+    },
     confirmations: {
       type: [
         new Schema(
@@ -68,6 +111,7 @@ const certificationSchema = new Schema(
 );
 
 certificationSchema.plugin(tenantScopedPlugin);
+certificationSchema.index({ 'automation.phase': 1, 'automation.nextRunAt': 1 });
 
 export type CertificationAttributes = InferSchemaType<typeof certificationSchema> & TenantOwned;
 export const Certification = model<CertificationAttributes>('Certification', certificationSchema);

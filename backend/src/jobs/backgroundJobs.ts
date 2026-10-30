@@ -5,6 +5,11 @@ import { createSecretBox } from '../lib/secretBox';
 import { createWebhooks } from '../modules/webhooks/webhooks.service';
 import { createContingencies } from '../modules/contingency/contingency.service';
 import { createCertificateCustody } from '../modules/certificates/certificateCustody';
+import {
+  AUTOMATION_JOB_INTERVAL_MS,
+  createCertificationAutomation,
+} from '../modules/certification/certificationAutomation';
+import { createPortalClient } from '../modules/certification/portalClient';
 import { createExpiryWarnings } from '../modules/certificates/expiryWarnings';
 import type { DataKeyProvider } from '../modules/certificates/dataKeys';
 import type { DgiiEnvironment } from '@billingsoft/shared';
@@ -79,8 +84,8 @@ async function refreshDirectory(
 
 /**
  * The API's background jobs: polling DGII for submission verdicts (implementation plan 3.2),
- * delivering commercial approvals (7.2) and refreshing the DGII directory cache (3.3). Returns a
- * function that stops them.
+ * delivering commercial approvals (7.2), refreshing the DGII directory cache (3.3) and running the
+ * automated e-CF issuer certifications. Returns a function that stops them.
  */
 export function startBackgroundJobs(
   config: BackgroundJobsConfig,
@@ -89,8 +94,9 @@ export function startBackgroundJobs(
 ): () => Promise<void> {
   const custody = createCertificateCustody({ dataKeys, logger, now });
   const clients = createDgiiClients({ custody, now, fetch });
+  const secrets = createSecretBox(config.TOTP_ENCRYPTION_KEY);
   const webhooks = createWebhooks({
-    secrets: createSecretBox(config.TOTP_ENCRYPTION_KEY),
+    secrets,
     logger,
     now,
   });
@@ -113,6 +119,14 @@ export function startBackgroundJobs(
     now,
   });
 
+  const certificationAutomation = createCertificationAutomation({
+    portal: createPortalClient({ fetch }),
+    secrets,
+    custody,
+    logger,
+    now,
+  });
+
   const jobs: PeriodicJob[] = [
     runPeriodically(
       { name: 'dgii-polling', intervalMs: POLLING_INTERVAL_MS, logger },
@@ -129,6 +143,10 @@ export function startBackgroundJobs(
     runPeriodically(
       { name: 'webhook-delivery', intervalMs: WEBHOOK_DELIVERY_INTERVAL_MS, logger },
       () => webhooks.deliverDue(),
+    ),
+    runPeriodically(
+      { name: 'certification-automation', intervalMs: AUTOMATION_JOB_INTERVAL_MS, logger },
+      () => certificationAutomation.runDue(),
     ),
     runPeriodically(
       { name: 'certificate-expiry', intervalMs: EXPIRY_WARNING_INTERVAL_MS, logger },

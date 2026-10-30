@@ -9,7 +9,6 @@ import {
   portalPasswordRequestSchema,
   signFileRequestSchema,
   type AdvanceSimulationRequest,
-  type AutomationProgress,
   type CertificationModeRequest,
   type CertificationState,
   type ConfirmRequest,
@@ -26,6 +25,7 @@ import { AppError } from '../../lib/errors';
 import { validateBody } from '../../middleware/validate';
 import { sendFiscalFile } from '../../lib/fiscalFiles';
 import type { Certification } from './certification.service';
+import type { CertificationAutomation } from './certificationAutomation';
 
 /** The upload of a data set: the only request of the browser API that outgrows its small body limit. */
 const SET_UPLOAD_PATH = /^\/api\/certification\/sets\/[a-z]+$/;
@@ -50,7 +50,10 @@ const actorOf = (req: Request) => `user:${String(req.user!.userId)}`;
  * `/api/certification`: the e-CF issuer certification wizard. Mounted behind `tenantFromSession`
  * and `billing.certification.manage`.
  */
-export function certificationRouter(certification: Certification): Router {
+export function certificationRouter(
+  certification: Certification,
+  automation: CertificationAutomation,
+): Router {
   const router = Router();
 
   router.get('/', async (_req, res) => {
@@ -74,14 +77,21 @@ export function certificationRouter(certification: Certification): Router {
     '/automation/password',
     validateBody(portalPasswordRequestSchema),
     async (req, res) => {
-      await certification.savePortalPassword((req.body as PortalPasswordRequest).password);
+      await automation.savePortalPassword((req.body as PortalPasswordRequest).password);
       const body: CertificationState = await certification.state();
       res.json(body);
     },
   );
 
-  router.post('/automation/advance', async (req, res) => {
-    const body: AutomationProgress = await certification.advanceAutomation(actorOf(req));
+  router.post('/automation/start', async (req, res) => {
+    await automation.start(actorOf(req));
+    const body: CertificationState = await certification.state();
+    res.json(body);
+  });
+
+  router.post('/automation/pause', async (_req, res) => {
+    await automation.pause();
+    const body: CertificationState = await certification.state();
     res.json(body);
   });
 

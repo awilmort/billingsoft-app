@@ -529,7 +529,6 @@
     },
     "certification": {
       "title": "Certificación como emisor electrónico",
-      "description": "Le guiamos paso a paso por el proceso de la DGII para que su empresa pueda emitir comprobantes fiscales electrónicos (e-CF). BillingSoft hace por usted lo que se puede hacer aquí y le dice qué hacer en el portal de la DGII.",
       "copy": "Copiar",
       "copied": "Copiado",
       "copyValue": "Copiar {label}",
@@ -692,12 +691,11 @@
             "registration": "Tipo de registro",
             "registrationValue": "Emisor electrónico",
             "softwareType": "Tipo de software",
-            "softwareTypeValue": "Adquirido a un proveedor externo",
+            "softwareTypeValue": "PROPIO",
             "softwareName": "Nombre del software",
             "softwareVersion": "Versión del software",
             "receptionUrl": "URL de recepción",
-            "approvalUrl": "URL de aprobación comercial",
-            "providerRnc": "RNC del proveedor (BillingSoft)"
+            "approvalUrl": "URL de aprobación comercial"
           },
           "form": {
             "title": "Complete el formulario de postulación",
@@ -874,7 +872,6 @@
         }
       },
       "automated": {
-        "description": "BillingSoft inicia sesión en el portal de certificación de la DGII con el RNC de su organización y la contraseña que usted creó, y completa el proceso.",
         "noCertificate": "Necesita un certificado digital vigente para firmar.",
         "uploadCertificate": "Subir el certificado",
         "guide": {
@@ -920,22 +917,62 @@
           "label": "Contraseña",
           "consent": "BillingSoft la guarda cifrada y la usa solo para iniciar sesión en el portal en su nombre y completar su certificación (política de privacidad). Se elimina al terminar.",
           "save": "Guardar y continuar",
-          "replace": "Cambiar contraseña"
+          "replace": "Cambiar contraseña",
+          "kept": "La contraseña del portal de certificación está guardada.",
+          "change": "Cambiar contraseña",
+          "close": "Cerrar"
         },
         "run": {
-          "heading": "Avance de la certificación",
           "start": "Iniciar",
           "continue": "Continuar",
+          "retry": "Reintentar",
           "pause": "Pausar",
-          "portalStep": "Paso del portal de la DGII: {step} de 15",
+          "portalStep": "Paso {step} de {total} del portal de la DGII",
+          "nextCheck": "Próxima consulta al portal: {time}",
+          "updated": "Última actualización: {time}",
+          "background": "BillingSoft trabaja en segundo plano: puede salir de esta página y volver cuando quiera.",
+          "finishedHeading": "Certificación finalizada",
           "phase": {
+            "idle": "Pulse «Iniciar» para que BillingSoft complete la certificación por usted.",
+            "paused": "La certificación automática está en pausa.",
             "needs_password": "Se necesita la contraseña del portal.",
-            "working": "BillingSoft está trabajando en su certificación.",
+            "running": "BillingSoft está trabajando en su certificación…",
             "waiting": "Esperando a la DGII.",
             "blocked": "Se necesita su atención.",
-            "complete": "El portal de la DGII muestra la certificación finalizada."
+            "complete": "La certificación terminó."
+          },
+          "activity": {
+            "starting": "Preparando la certificación automática…",
+            "signing_in": "Iniciando sesión en el portal de certificación de la DGII…",
+            "reading_step": "Consultando en qué paso está su postulación…",
+            "generating_application": "Generando el formulario de postulación con los datos de su empresa…",
+            "signing_application": "Firmando la postulación con su certificado digital…",
+            "uploading_application": "Enviando la postulación firmada a la DGII…",
+            "awaiting_review": "Postulación enviada. Esperando a que la DGII la revise; BillingSoft consulta el portal cada minuto.",
+            "application_rejected": "La DGII no aceptó la postulación.",
+            "step_not_automated": "BillingSoft todavía no automatiza el paso {step} del portal. Cambie al asistente paso a paso para continuar desde aquí.",
+            "password_rejected": "La DGII no aceptó la contraseña del portal. Escríbala de nuevo.",
+            "portal_unreachable": "No se pudo conectar con el portal de la DGII. BillingSoft lo intentará de nuevo automáticamente.",
+            "portal_unreachable_blocked": "No se pudo conectar con el portal de la DGII después de varios intentos.",
+            "portal_error": "El portal de la DGII no permitió continuar.",
+            "finished": "La DGII marca su certificación como finalizada.",
+            "retrying_application": "La DGII encontró un problema en el archivo de la postulación. BillingSoft lo está generando y enviando de nuevo…"
+          },
+          "dgiiSaid": "La DGII indicó:",
+          "hint": {
+            "representative": "Actualice los datos de su representante en la Oficina Virtual (Solicitudes → Actualización al RNC). Deben coincidir con el titular del certificado digital. Luego pulse «Reintentar».",
+            "certificate": "Verifique que su certificado digital esté vigente y sea del representante registrado ante la DGII. Si lo renovó o cambió, súbalo de nuevo en Certificado digital y pulse «Reintentar».",
+            "rnc_status": "Ponga al día su RNC y sus obligaciones tributarias en la Oficina Virtual. Luego pulse «Reintentar».",
+            "portal_down": "El portal de la DGII no responde. Cuando vuelva a estar disponible, pulse «Reintentar».",
+            "support": "BillingSoft no pudo resolver este problema por sí solo. Contacte a soporte; cuando le confirmemos que está resuelto, pulse «Reintentar».",
+            "unknown": "Si el mensaje indica algo que debe corregir en la Oficina Virtual, hágalo y pulse «Reintentar». Si no está claro qué hacer, contacte a soporte."
           }
         }
+      },
+      "descriptions": {
+        "choose": "Para emitir comprobantes fiscales electrónicos (e-CF), la DGII exige que su empresa pase un proceso de certificación. Elija cómo completarlo: guiado paso a paso, o automático.",
+        "guided": "Le guiamos paso a paso por el proceso de la DGII para que su empresa pueda emitir comprobantes fiscales electrónicos (e-CF). BillingSoft hace por usted lo que se puede hacer aquí y le dice qué hacer en el portal de la DGII.",
+        "automated": "BillingSoft completa por usted el proceso de certificación de la DGII para que su empresa pueda emitir comprobantes fiscales electrónicos (e-CF): inicia sesión en el portal de certificación y hace cada paso, mostrándole en todo momento lo que está haciendo."
       }
     }
   },

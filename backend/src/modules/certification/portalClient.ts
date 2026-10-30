@@ -19,19 +19,42 @@ export class PortalAuthError extends Error {}
 /** The portal answered something BillingSoft cannot act on (a page that changed, a step it refused). */
 export class PortalError extends Error {}
 
-/** What the portal's application form asks about the software (step 1). */
+/** The application file the portal generated lacks something BillingSoft sent for it. */
+export class PortalExportError extends PortalError {}
+
+/**
+ * The portal could not be reached, timed out, failed on its side or ended the session: trying
+ * again later may work.
+ */
+export class PortalUnavailableError extends Error {}
+
+/**
+ * What the portal's application form asks about the software (step 1). The software is declared
+ * as the Organization's own (PROPIO), so no provider is named: until BillingSoft is a DGII-certified
+ * provider of e-CF services, its customers certify as issuers with their own software. The portal
+ * puts `https://` before each service's host and its path after, so only the hosts are asked.
+ */
 export interface PortalSoftware {
   name: string;
   version: string;
-  receptionUrl: string;
-  approvalUrl: string;
-  provider: { rnc: string };
+  receptionHost: string;
+  approvalHost: string;
+}
+
+/** Where the Organization's application stands in the portal. */
+export interface PortalStatus {
+  /** The step (1 to 15) the portal's progress bar shows as the current one. */
+  step: number;
+  /**
+   * The messages the portal logged during the current step, as it shows them ("Logs registrados
+   * durante esta etapa"): where DGII says why it refused a file.
+   */
+  logs: string[];
 }
 
 /** One signed-in session; everything an Organization's automation does in the portal goes through it. */
 export interface PortalSession {
-  /** The step (1 to 15) the portal's progress bar shows as the current one. */
-  currentStep(): Promise<number>;
+  status(): Promise<PortalStatus>;
   /** Step 1: DGII's application XML ("Generar archivo"), filled in with `software`. */
   exportApplication(software: PortalSoftware): Promise<string>;
   /** Step 1: uploads the application, signed. */
@@ -67,6 +90,24 @@ const FORMS = {
   upload: 'form[action$="/Postulacion/Guardar"]',
 } as const;
 
+const collapse = (text: string) => text.replace(/\s+/g, ' ').trim();
+
+/**
+ * The errors a page of the portal shows: its error alerts and validation messages. The portal's
+ * pages also carry information alerts, and error alerts kept hidden until its scripts need them;
+ * neither is an error shown.
+ */
+function visibleErrors($: cheerio.CheerioAPI) {
+  return $('.alert-danger, .validation-summary-errors, .field-validation-error')
+    .filter((_, element) => $(element).closest('[hidden], .d-none').length === 0)
+    .toArray()
+    .map((element) => collapse($(element).text()))
+    .filter(Boolean)
+    .join(' ');
+}
+const escapeXml = (text: string) =>
+  text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
 /** The portal's `Set-Cookie`s, kept as a browser would between requests. */
 class CookieJar {
   private readonly cookies = new Map<string, string>();
@@ -88,18 +129,32 @@ export function createPortalClient({ fetch: fetcher = fetch }: { fetch?: typeof 
   async function signIn(rnc: string, password: string): Promise<PortalSession> {
     const jar = new CookieJar();
 
+    /** One HTTP exchange; a network failure or timeout is the portal being unavailable. */
+    async function exchange(url: URL, init: RequestInit) {
+      try {
+        return await fetcher(url, {
+          ...init,
+          redirect: 'manual',
+          headers: { ...init.headers, cookie: jar.header() },
+          signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+        });
+      } catch {
+        throw new PortalUnavailableError('No se pudo conectar con el portal de la DGII.');
+      }
+    }
+
     /** A request to the portal, following its redirects: the final response and where it ended. */
     async function request(path: string, init: RequestInit = {}) {
       let url = new URL(path, PORTAL_ORIGIN);
       let current = init;
       for (let hops = 0; hops < 5; hops++) {
-        const response = await fetcher(url, {
-          ...current,
-          redirect: 'manual',
-          headers: { ...current.headers, cookie: jar.header() },
-          signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-        });
+        const response = await exchange(url, current);
         jar.remember(response);
+        if (response.status >= 500) {
+          throw new PortalUnavailableError(
+            `El portal de la DGII no está respondiendo (error ${response.status}).`,
+          );
+        }
         const location = response.headers.get('location');
         if (response.status < 300 || response.status >= 400 || !location) {
           return { response, url };
@@ -110,11 +165,13 @@ export function createPortalClient({ fetch: fetcher = fetch }: { fetch?: typeof 
       throw new PortalError('El portal de la DGII redirigió demasiadas veces.');
     }
 
-    async function page(path: string) {
+    /** A page of the portal; `signedOut` is what being sent to its login page means here. */
+    async function page(
+      path: string,
+      signedOut = () => new PortalUnavailableError('El portal de la DGII cerró la sesión.'),
+    ) {
       const { response, url } = await request(path);
-      if (url.pathname.startsWith(`${PORTAL_ROOT}/Login`)) {
-        throw new PortalAuthError('La DGII cerró la sesión.');
-      }
+      if (url.pathname.startsWith(`${PORTAL_ROOT}/Login`)) throw signedOut();
       if (!response.ok) throw new PortalError(`El portal de la DGII respondió ${response.status}.`);
       return cheerio.load(await response.text());
     }
@@ -136,17 +193,13 @@ export function createPortalClient({ fetch: fetcher = fetch }: { fetch?: typeof 
       }),
     });
     // The portal answers a refused sign-in like an accepted one; the home page says which it was.
-    try {
-      await page(PORTAL_ROOT);
-    } catch (err) {
-      if (err instanceof PortalAuthError) {
-        throw new PortalAuthError('La DGII no aceptó el RNC o la contraseña del portal.');
-      }
-      throw err;
-    }
+    await page(
+      PORTAL_ROOT,
+      () => new PortalAuthError('La DGII no aceptó el RNC o la contraseña del portal.'),
+    );
 
     return {
-      async currentStep() {
+      async status() {
         const $ = await page(`${PORTAL_ROOT}/Postulacion`);
         const steps = $('#flujo .step');
         const index = steps.index(steps.filter('.step-active'));
@@ -155,20 +208,31 @@ export function createPortalClient({ fetch: fetcher = fetch }: { fetch?: typeof 
             'El portal de la DGII no muestra el paso actual de la postulación.',
           );
         }
-        return index + 1;
+        const logs = $('#tblLogs tr')
+          .toArray()
+          .map((row) =>
+            $(row)
+              .find('td')
+              .toArray()
+              .map((cell) => collapse($(cell).text()))
+              .filter(Boolean)
+              .join(' — '),
+          )
+          .filter(Boolean);
+        return { step: index + 1, logs };
       },
 
       async exportApplication(software) {
         const $ = await page(`${PORTAL_ROOT}/Postulacion`);
-        if ($(FORMS.export).length === 0)
+        if ($(FORMS.export).length === 0) {
           throw new PortalError('El portal no ofrece generar la postulación.');
+        }
         const overrides = new Map<string, string>([
-          ['Software.TipoDesarrollo', '0'], // EXTERNO: acquired from a provider
+          ['Software.TipoDesarrollo', '1'], // PROPIO
           ['Software.NombreSoftware', software.name],
           ['Software.VersionSoftware', software.version],
-          ['Software.UrlRecepcion', software.receptionUrl],
-          ['Software.UrlAprobacionComercial', software.approvalUrl],
-          ['Software.Proveedor.RNCProveedor', software.provider.rnc],
+          ['Software.UrlRecepcion', software.receptionHost],
+          ['Software.UrlAprobacionComercial', software.approvalHost],
         ]);
         const body = new FormData();
         for (const [name, value] of formFields($, FORMS.export)) {
@@ -178,11 +242,24 @@ export function createPortalClient({ fetch: fetcher = fetch }: { fetch?: typeof 
           method: 'POST',
           body,
         });
-        const text = await response.text();
-        if (!response.ok || !text.trimStart().startsWith('<?xml')) {
-          const reason = cheerio.load(text)('.alert, .text-danger').first().text().trim();
+        const text = (await response.text()).replace(/^\uFEFF/, '').trimStart();
+        if (!response.ok || !text.startsWith('<?xml')) {
+          const reason = visibleErrors(cheerio.load(text));
           throw new PortalError(
             `El portal no generó el archivo de la postulación${reason ? `: ${reason}` : '.'}`,
+          );
+        }
+        // The portal builds the file from what it was sent: one that lost a value would be refused
+        // by DGII after the upload, so it is caught here. The hosts are checked as part of the URL
+        // the portal composes around them.
+        const missing = [
+          `>${escapeXml(software.name)}<`,
+          software.receptionHost,
+          software.approvalHost,
+        ].find((value) => !text.includes(value));
+        if (missing !== undefined) {
+          throw new PortalExportError(
+            `El archivo que generó el portal no incluye «${missing.replace(/^>|<$/g, '')}».`,
           );
         }
         return text;
@@ -190,8 +267,9 @@ export function createPortalClient({ fetch: fetcher = fetch }: { fetch?: typeof 
 
       async submitApplication(signedXml) {
         const $ = await page(`${PORTAL_ROOT}/Postulacion`);
-        if ($(FORMS.upload).length === 0)
+        if ($(FORMS.upload).length === 0) {
           throw new PortalError('El portal no acepta la postulación firmada.');
+        }
         const body = new FormData();
         for (const [name, value] of formFields($, FORMS.upload)) body.append(name, value);
         body.append('xml', new Blob([signedXml], { type: 'text/xml' }), 'postulacion-firmada.xml');
@@ -199,8 +277,9 @@ export function createPortalClient({ fetch: fetcher = fetch }: { fetch?: typeof 
           method: 'POST',
           body,
         });
-        if (!response.ok)
+        if (!response.ok) {
           throw new PortalError(`El portal rechazó la postulación (${response.status}).`);
+        }
       },
     };
   }

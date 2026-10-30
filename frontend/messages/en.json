@@ -529,7 +529,6 @@
     },
     "certification": {
       "title": "e-CF issuer certification",
-      "description": "We guide you step by step through DGII's process so your company can issue electronic tax receipts (e-CF). BillingSoft does what can be done here for you and tells you what to do in DGII's portal.",
       "copy": "Copy",
       "copied": "Copied",
       "copyValue": "Copy {label}",
@@ -692,12 +691,11 @@
             "registration": "Registration type",
             "registrationValue": "Electronic issuer",
             "softwareType": "Software type",
-            "softwareTypeValue": "Acquired from an external provider",
+            "softwareTypeValue": "PROPIO",
             "softwareName": "Software name",
             "softwareVersion": "Software version",
             "receptionUrl": "Reception URL",
-            "approvalUrl": "Commercial approval URL",
-            "providerRnc": "Provider's RNC (BillingSoft)"
+            "approvalUrl": "Commercial approval URL"
           },
           "form": {
             "title": "Fill in the application form",
@@ -874,7 +872,6 @@
         }
       },
       "automated": {
-        "description": "BillingSoft signs in to DGII's certification portal with your organization's RNC and the password you created, and completes the process.",
         "noCertificate": "You need a valid digital certificate to sign.",
         "uploadCertificate": "Upload the certificate",
         "guide": {
@@ -920,22 +917,62 @@
           "label": "Password",
           "consent": "BillingSoft stores it encrypted and uses it only to sign in to the portal on your behalf and complete your certification (privacy policy). It is deleted when finished.",
           "save": "Save and continue",
-          "replace": "Change password"
+          "replace": "Change password",
+          "kept": "The certification portal password is saved.",
+          "change": "Change password",
+          "close": "Close"
         },
         "run": {
-          "heading": "Certification progress",
           "start": "Start",
           "continue": "Continue",
+          "retry": "Retry",
           "pause": "Pause",
-          "portalStep": "DGII portal step: {step} of 15",
+          "portalStep": "Step {step} of {total} of DGII's portal",
+          "nextCheck": "Next portal check: {time}",
+          "updated": "Last update: {time}",
+          "background": "BillingSoft works in the background: you can leave this page and come back whenever you like.",
+          "finishedHeading": "Certification finished",
           "phase": {
+            "idle": "Press «Start» for BillingSoft to complete the certification for you.",
+            "paused": "The automated certification is paused.",
             "needs_password": "The portal password is needed.",
-            "working": "BillingSoft is working on your certification.",
+            "running": "BillingSoft is working on your certification…",
             "waiting": "Waiting for DGII.",
             "blocked": "Your attention is needed.",
-            "complete": "DGII's portal shows the certification as finished."
+            "complete": "The certification is finished."
+          },
+          "activity": {
+            "starting": "Preparing the automated certification…",
+            "signing_in": "Signing in to DGII's certification portal…",
+            "reading_step": "Checking which step your application is at…",
+            "generating_application": "Generating the application form with your company's data…",
+            "signing_application": "Signing the application with your digital certificate…",
+            "uploading_application": "Sending the signed application to DGII…",
+            "awaiting_review": "Application sent. Waiting for DGII to review it; BillingSoft checks the portal every minute.",
+            "application_rejected": "DGII did not accept the application.",
+            "step_not_automated": "BillingSoft does not automate step {step} of the portal yet. Switch to the step-by-step wizard to continue from here.",
+            "password_rejected": "DGII did not accept the portal password. Enter it again.",
+            "portal_unreachable": "DGII's portal could not be reached. BillingSoft will try again automatically.",
+            "portal_unreachable_blocked": "DGII's portal could not be reached after several attempts.",
+            "portal_error": "DGII's portal did not allow continuing.",
+            "finished": "DGII marks your certification as finished.",
+            "retrying_application": "DGII found a problem in the application file. BillingSoft is generating and sending it again…"
+          },
+          "dgiiSaid": "DGII said:",
+          "hint": {
+            "representative": "Update your representative's data in the Oficina Virtual (Solicitudes → Actualización al RNC). It must match the digital certificate's holder. Then press «Retry».",
+            "certificate": "Check that your digital certificate is valid and belongs to the representative registered with DGII. If you renewed or changed it, upload it again under Digital certificate and press «Retry».",
+            "rnc_status": "Bring your RNC and tax obligations up to date in the Oficina Virtual. Then press «Retry».",
+            "portal_down": "DGII's portal is not responding. When it is available again, press «Retry».",
+            "support": "BillingSoft could not solve this problem by itself. Contact support; once we confirm it is solved, press «Retry».",
+            "unknown": "If the message points to something to fix in the Oficina Virtual, fix it and press «Retry». If it is unclear what to do, contact support."
           }
         }
+      },
+      "descriptions": {
+        "choose": "To issue electronic tax documents (e-CF), DGII requires your company to pass a certification process. Choose how to complete it: guided step by step, or automated.",
+        "guided": "We guide you step by step through DGII's process so your company can issue electronic tax receipts (e-CF). BillingSoft does what can be done here for you and tells you what to do in DGII's portal.",
+        "automated": "BillingSoft completes DGII's certification process for you so your company can issue electronic tax documents (e-CF): it signs in to the certification portal and does each step, showing you what it is doing at every moment."
       }
     }
   },

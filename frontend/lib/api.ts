@@ -3,7 +3,6 @@ import {
   apiKeyListResponseSchema,
   apiKeyResponseSchema,
   certificateListResponseSchema,
-  automationProgressSchema,
   certificationStateSchema,
   contingencyListResponseSchema,
   contingencyResponseSchema,
@@ -306,8 +305,10 @@ export const api = {
     sendForJson('/certification/automation/password', certificationStateSchema, 'PUT', {
       password,
     }),
-  advanceCertificationAutomation: () =>
-    sendForJson('/certification/automation/advance', automationProgressSchema, 'POST'),
+  startCertificationAutomation: () =>
+    sendForJson('/certification/automation/start', certificationStateSchema, 'POST'),
+  pauseCertificationAutomation: () =>
+    sendForJson('/certification/automation/pause', certificationStateSchema, 'POST'),
   confirmCertificationStep: (key: ConfirmationKey, done: boolean) =>
     sendForJson(`/certification/confirmations/${key}`, certificationStateSchema, 'PUT', { done }),
   markCertificationStage: (stage: CertificationStage, done: boolean) =>

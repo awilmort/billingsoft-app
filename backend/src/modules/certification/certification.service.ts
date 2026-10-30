@@ -4,9 +4,7 @@ import {
   CERTIFICATION_STAGES,
   DGII_PEER_URLS,
   ECF_TYPES,
-  PORTAL_STEP_COUNT,
   ECF_TYPE_RULES,
-  type AutomationProgress,
   type CertificationMode,
   type CertificationSet,
   type CertificationStage,
@@ -20,7 +18,6 @@ import {
 import type { Types } from 'mongoose';
 import { AppError } from '../../lib/errors';
 import type { Logger } from '../../lib/logger';
-import type { SecretBox } from '../../lib/secretBox';
 import { currentOrganizationId } from '../../tenancy/tenantContext';
 import { Certificate } from '../certificates/certificate.model';
 import { certificateState } from '../certificates/certificateState';
@@ -42,7 +39,8 @@ import {
 } from './dataSets';
 import { nextAction, perform, phaseOf, type SetClient, type SetItem } from './setSubmission';
 import type { Simulation } from './simulation';
-import { PortalAuthError, PortalError, type PortalClient } from './portalClient';
+import { automationProgressOf } from './certificationAutomation';
+import { createPortalFileSigning, type PortalFileKind } from './portalFiles';
 import { readWorkbook } from './workbook';
 
 /**
@@ -63,9 +61,6 @@ import { readWorkbook } from './workbook';
 const SIMULATION_RANGE = { start: 1_000, end: 10_000_000 } as const;
 const SIMULATION_EXPIRY_YEARS = 2;
 
-/** How long the automation leaves an uploaded application alone before it uploads it again. */
-const APPLICATION_RETRY_AFTER_MS = 5 * 60_000;
-
 export interface CertificationDependencies {
   ecfSigning: Pick<EcfSigning, 'signGenerated' | 'signRfce'>;
   custody: Pick<CertificateCustody, 'sign'>;
@@ -73,12 +68,6 @@ export interface CertificationDependencies {
   clients: (environment: DgiiEnvironment) => SetClient;
   sequences: Pick<Sequences, 'list' | 'record'>;
   simulation: Simulation;
-  /** DGII's certification portal, which the automated mode signs in to. */
-  portal: PortalClient;
-  /** Seals the portal password for storage. */
-  secrets: SecretBox;
-  /** BillingSoft's own RNC, which DGII's application form asks for as the software's provider. */
-  providerRnc?: string;
   logger: Logger;
   now: () => Date;
 }
@@ -139,13 +128,11 @@ export function createCertification({
   clients,
   sequences,
   simulation,
-  portal,
-  secrets,
-  providerRnc,
   logger,
   now,
 }: CertificationDependencies) {
   const organizationId = (what: string) => currentOrganizationId(what);
+  const signPortalFile = createPortalFileSigning({ custody });
 
   async function organization() {
     const found = await Organization.findById(organizationId('Certification'));
@@ -219,6 +206,7 @@ export function createCertification({
       setItems('approvals'),
     ]);
     const simulated = await simulation.progress();
+    const hasPortalPassword = !!(await Certification.exists({ portalPassword: { $exists: true } }));
     const certificateReady =
       !!certificate && ['valid', 'expiring'].includes(certificateState(certificate, now()));
     const done = new Set(certification?.confirmations.map(({ key }) => key));
@@ -253,7 +241,8 @@ export function createCertification({
       started: !!certification,
       environment: found.ambiente,
       mode: certification?.mode ?? 'guided',
-      hasPortalPassword: !!(await Certification.exists({ portalPassword: { $exists: true } })),
+      hasPortalPassword,
+      automation: automationProgressOf(certification?.automation, hasPortalPassword),
       certificateReady,
       stages,
       dataSet: dataItems.length > 0 ? progressOf(dataItems) : undefined,
@@ -264,7 +253,6 @@ export function createCertification({
         softwareVersion: CERTIFICATION_SOFTWARE.version,
         receptionUrl: DGII_PEER_URLS.reception,
         approvalUrl: DGII_PEER_URLS.approval,
-        providerRnc,
       },
     };
   }
@@ -295,13 +283,11 @@ export function createCertification({
   async function setMode(mode: CertificationMode): Promise<void> {
     const certification = await requireStarted();
     certification.mode = mode;
-    await certification.save();
-  }
-
-  /** Keeps the password of the Organization's DGII certification portal account, sealed. */
-  async function savePortalPassword(password: string): Promise<void> {
-    const certification = await requireStarted();
-    certification.portalPassword = secrets.encrypt(password);
+    // Leaving the automated mode stops the automation; coming back, it is started again on purpose.
+    if (mode === 'guided' && ['running', 'waiting'].includes(certification.automation.phase)) {
+      certification.automation.phase = 'idle';
+      certification.automation.updatedAt = now();
+    }
     await certification.save();
   }
 
@@ -332,31 +318,12 @@ export function createCertification({
 
   /** Signs a file DGII's portal generated, if it is the Organization's own. */
   async function signFile(
-    kind: 'application' | 'declaration',
+    kind: PortalFileKind,
     xml: string,
     actor: string,
   ): Promise<SignedFileResponse> {
-    const found = await organization();
-    if (/<Signature[\s>]/.test(xml)) {
-      throw new AppError(400, 'VALIDATION_ERROR', 'El archivo ya está firmado.');
-    }
-    const statesRnc =
-      kind === 'application'
-        ? xml.includes(`<RNCContribuyente>${found.rnc}</RNCContribuyente>`)
-        : new RegExp(`>\\s*${found.rnc}\\s*<`).test(xml);
-    if (!statesRnc) {
-      throw new AppError(
-        400,
-        'VALIDATION_ERROR',
-        `El archivo no es de la organización (RNC ${found.rnc}): descárguelo del portal de la DGII con su usuario.`,
-      );
-    }
-    const documentRef = kind === 'application' ? 'postulacion' : 'declaracion-jurada';
     try {
-      const signed = await signXml(xml, (digest) =>
-        custody.sign({ organizationId: found._id, digest, documentRef, actor }),
-      );
-      return { fileName: `${documentRef}-firmada.xml`, xml: signed };
+      return await signPortalFile(kind, xml, actor);
     } catch (err) {
       throw toAppError(err);
     }
@@ -533,77 +500,6 @@ export function createCertification({
     }
   }
 
-  /**
-   * Takes the next step of the automated certification: signs in to DGII's certification portal as
-   * the Organization, reads the step it is at and does what BillingSoft can there. Call it again
-   * while the answer is `working`; `waiting` is DGII's turn, `blocked` and `needs_password` need the
-   * Organization (the answer's `message` says what).
-   */
-  async function advanceAutomation(actor: string): Promise<AutomationProgress> {
-    const certification = await Certification.findOne().select('+portalPassword');
-    if (!certification) throw conflict('Inicie primero el proceso de certificación.');
-    if (certification.mode !== 'automated') {
-      throw conflict('La certificación automática no está activada.');
-    }
-    if ((await currentEnvironment()) !== 'certecf') {
-      throw conflict('La certificación se hace en el ambiente de certificación de la DGII.');
-    }
-    if (!certification.portalPassword) return { phase: 'needs_password' };
-
-    const found = await organization();
-    try {
-      const session = await portal.signIn(found.rnc, secrets.decrypt(certification.portalPassword));
-      const portalStep = await session.currentStep();
-
-      if (portalStep === PORTAL_STEP_COUNT) {
-        // Nothing more to do in the portal: the password is not kept longer than it is needed.
-        await Certification.updateOne({}, { $unset: { portalPassword: '' } });
-        return { phase: 'complete', portalStep };
-      }
-      if (portalStep > 1) {
-        return {
-          phase: 'blocked',
-          portalStep,
-          message: `BillingSoft todavía no automatiza el paso ${portalStep} del portal. Cambie a la guía paso a paso para continuar desde aquí.`,
-        };
-      }
-
-      const sentAt = certification.applicationSubmittedAt;
-      if (sentAt && now().getTime() - sentAt.getTime() < APPLICATION_RETRY_AFTER_MS) {
-        return {
-          phase: 'waiting',
-          portalStep,
-          message: 'La postulación firmada fue enviada: esperando a que la DGII la procese.',
-        };
-      }
-      const exported = await session.exportApplication({
-        name: CERTIFICATION_SOFTWARE.name,
-        version: CERTIFICATION_SOFTWARE.version,
-        receptionUrl: DGII_PEER_URLS.reception,
-        approvalUrl: DGII_PEER_URLS.approval,
-        provider: { rnc: providerRnc ?? '' },
-      });
-      const signed = await signFile('application', exported, actor);
-      await session.submitApplication(signed.xml);
-      certification.applicationSubmittedAt = now();
-      await certification.save();
-      return {
-        phase: 'working',
-        portalStep,
-        message: 'La postulación fue firmada y enviada a la DGII.',
-      };
-    } catch (err) {
-      if (err instanceof PortalAuthError) {
-        await Certification.updateOne({}, { $unset: { portalPassword: '' } });
-        return { phase: 'needs_password', message: err.message };
-      }
-      if (err instanceof PortalError) {
-        return { phase: 'blocked', message: err.message };
-      }
-      throw toAppError(err);
-    }
-  }
-
   /** A signed document of a set, as DGII receives it (a consumer invoice's, to upload in the portal). */
   async function documentFile(set: CertificationSet, key: string, kind: SetItem['kind']) {
     const document = await SetDocument.findOne({ set, key, kind });
@@ -615,8 +511,6 @@ export function createCertification({
     state,
     start,
     setMode,
-    savePortalPassword,
-    advanceAutomation,
     confirm,
     markStage,
     signFile,

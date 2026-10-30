@@ -82,25 +82,94 @@ export type PortalPasswordRequest = z.infer<typeof portalPasswordRequestSchema>;
 export const PORTAL_STEP_COUNT = 15;
 
 /**
- * Where the automated certification stands: `needs_password` (BillingSoft has no valid portal
- * password), `working` (a step was taken, call again), `waiting` (DGII has to answer before the
- * next one), `blocked` (the Organization has to act, or the portal refused: `message` says what),
- * or `complete`.
+ * The portal's steps each stage groups (the portal's progress bar, in order), so the automated
+ * mode can show where DGII's portal is with the same stages the wizard has. `requirements` happens
+ * before the portal.
+ */
+export const PORTAL_STEP_STAGES = {
+  requirements: [],
+  application: [1],
+  data_tests: [2],
+  approval_tests: [3],
+  simulation: [4],
+  printed: [5, 6],
+  communication: [7, 8, 9, 10, 11],
+  production: [12, 13, 14, 15],
+} as const satisfies Record<CertificationStage, readonly number[]>;
+
+/**
+ * Where the automated certification stands. BillingSoft works on it in the background, so the
+ * Organization can leave the page:
+ * - `idle`: not started, or paused.
+ * - `needs_password`: BillingSoft has no valid password for the portal.
+ * - `running`: BillingSoft is working in the portal now (`activity` says on what).
+ * - `waiting`: DGII has to answer, or the portal could not be reached; BillingSoft checks again on
+ *   its own at `nextCheckAt`.
+ * - `blocked`: DGII refused something, or the step needs the Organization: `message` says what. It
+ *   goes on when the Organization retries.
+ * - `complete`: DGII's portal shows the certification finished.
  */
 export const AUTOMATION_PHASES = [
+  'idle',
   'needs_password',
-  'working',
+  'running',
   'waiting',
   'blocked',
   'complete',
 ] as const;
+export type AutomationPhase = (typeof AUTOMATION_PHASES)[number];
+
+/**
+ * What the automation is doing, or did last: what the Organization is told while it works. Each
+ * names one thing BillingSoft does in DGII's portal, or why it stopped.
+ */
+export const AUTOMATION_ACTIVITIES = [
+  'starting',
+  'signing_in',
+  'reading_step',
+  'generating_application',
+  'signing_application',
+  'uploading_application',
+  'awaiting_review',
+  'retrying_application',
+  'application_rejected',
+  'step_not_automated',
+  'password_rejected',
+  'portal_unreachable',
+  'portal_error',
+  'finished',
+] as const;
+export type AutomationActivity = (typeof AUTOMATION_ACTIVITIES)[number];
+
+/**
+ * What the Organization can do about an error the automation cannot fix itself (`blocked`):
+ * update its representative or its RNC's standing in the Oficina Virtual, check its certificate,
+ * wait for DGII's portal, or contact support (BillingSoft's own fault, or a message it does not
+ * know).
+ */
+export const AUTOMATION_HINTS = [
+  'representative',
+  'certificate',
+  'rnc_status',
+  'portal_down',
+  'support',
+  'unknown',
+] as const;
+export type AutomationHint = (typeof AUTOMATION_HINTS)[number];
 
 export const automationProgressSchema = z.object({
   phase: z.enum(AUTOMATION_PHASES),
+  activity: z.enum(AUTOMATION_ACTIVITIES).optional(),
   /** The step DGII's portal shows (1 to 15), once BillingSoft has signed in. */
   portalStep: z.number().int().min(1).max(PORTAL_STEP_COUNT).optional(),
-  /** What happened or what is needed, in words the Organization can act on. */
+  /** DGII's or the portal's own words for the error that stopped it, when it gave any. */
   message: z.string().optional(),
+  /** What the Organization can do about it (`blocked`). */
+  hint: z.enum(AUTOMATION_HINTS).optional(),
+  /** When BillingSoft checks the portal again on its own (`waiting`). */
+  nextCheckAt: z.iso.datetime().optional(),
+  /** When the automation last changed. */
+  updatedAt: z.iso.datetime().optional(),
 });
 export type AutomationProgress = z.infer<typeof automationProgressSchema>;
 
@@ -230,6 +299,8 @@ export const certificationStateSchema = z.object({
   mode: certificationModeSchema,
   /** Whether BillingSoft holds the password of the Organization's DGII certification portal account. */
   hasPortalPassword: z.boolean(),
+  /** Where the automated mode stands (`idle` while the Organization has not started it). */
+  automation: automationProgressSchema,
   /** Whether it has a certificate that can sign now. */
   certificateReady: z.boolean(),
   stages: z.array(
@@ -251,8 +322,6 @@ export const certificationStateSchema = z.object({
     softwareVersion: z.string(),
     receptionUrl: z.string(),
     approvalUrl: z.string(),
-    /** BillingSoft's own RNC, which DGII's form asks for as the provider of the software. */
-    providerRnc: z.string().optional(),
   }),
 });
 export type CertificationState = z.infer<typeof certificationStateSchema>;

@@ -1,67 +1,279 @@
 'use client';
 
-import type { AutomationProgress, CertificationState } from '@billingsoft/shared';
-import { Loader2 } from 'lucide-react';
+import {
+  CERTIFICATION_STAGES,
+  PORTAL_STEP_COUNT,
+  PORTAL_STEP_STAGES,
+  type AutomationProgress,
+  type CertificationState,
+} from '@billingsoft/shared';
+import { AlertTriangle, CheckCircle2, Clock, KeyRound, Loader2, PauseCircle } from 'lucide-react';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { useState, type FormEvent } from 'react';
 import { FormError, FormField } from '@/components/auth/form-parts';
 import { OfvGuide } from '@/components/tenant/certification/ofv-guide';
+import {
+  StageList,
+  StageProgress,
+  type StageItem,
+} from '@/components/tenant/certification/stage-list';
 import { SwitchMode } from '@/components/tenant/certification/switch-mode';
 import { useSetCertification } from '@/components/tenant/certification/use-certification';
-import { useStepLoop } from '@/components/tenant/certification/use-step-loop';
 import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogTrigger } from '@/components/ui/dialog';
 import { api } from '@/lib/api';
 import { CERTIFICATE_PATH } from '@/lib/tenant-routes';
+import { useMoment } from '@/lib/use-moment';
 import { useSubmit } from '@/lib/use-submit';
 
-const POLL_INTERVAL_MS = 15_000;
+/**
+ * The stages, as far as DGII's portal is: the stages whose portal steps are behind the current one
+ * are done. Before BillingSoft has signed in, the Organization is still on the requirements.
+ */
+function automatedStages({ automation }: CertificationState): StageItem[] {
+  const step = automation.portalStep;
+  return CERTIFICATION_STAGES.map((stage) => {
+    const steps: readonly number[] = PORTAL_STEP_STAGES[stage];
+    if (automation.phase === 'complete') return { stage, status: 'done' };
+    if (step === undefined)
+      return { stage, status: stage === 'requirements' ? 'current' : 'upcoming' };
+    if (steps.includes(step)) return { stage, status: 'current' };
+    return { stage, status: steps.every((other) => other < step) ? 'done' : 'upcoming' };
+  });
+}
+
+/** What the automation is doing or did last, in a sentence. */
+function useActivityText() {
+  const t = useTranslations('tenant.certification.automated.run');
+  return ({ phase, activity, portalStep }: AutomationProgress) => {
+    if (activity === 'step_not_automated') {
+      return t('activity.step_not_automated', { step: portalStep ?? 0 });
+    }
+    if (activity === 'portal_unreachable' && phase === 'blocked') {
+      return t('activity.portal_unreachable_blocked');
+    }
+    if (phase === 'idle' && activity !== 'password_rejected') {
+      return activity ? t('phase.paused') : t('phase.idle');
+    }
+    return activity ? t(`activity.${activity}`) : t(`phase.${phase}`);
+  };
+}
 
 /**
  * The fully automated certification: after the Organization asks DGII to become an issuer and
  * creates its portal password, BillingSoft signs in to DGII's certification portal, reads the step
- * it is at and does the rest, saying what it needs when it cannot go on.
+ * it is at and does the rest in the background, saying at every moment what it is doing.
  */
 export function AutomatedView({ state }: { state: CertificationState }) {
-  const t = useTranslations('tenant.certification.automated');
+  const t = useTranslations('tenant.certification');
+  const activityText = useActivityText();
+  const stages = automatedStages(state);
+  const { automation } = state;
+  const complete = automation.phase === 'complete';
+
   return (
-    <div className="flex max-w-3xl flex-col gap-6">
-      <p className="text-muted-foreground">{t('description')}</p>
-      {!state.certificateReady && (
-        <p
-          role="alert"
-          className="rounded-lg border border-destructive/40 bg-destructive/5 p-3 text-sm"
-        >
-          {t('noCertificate')}{' '}
-          <Link href={CERTIFICATE_PATH} className="text-primary-deep underline underline-offset-4">
-            {t('uploadCertificate')}
-          </Link>
-        </p>
+    <div className="grid gap-6 lg:grid-cols-[17rem_1fr]">
+      <nav aria-label={t('stepper.label')} className="flex flex-col gap-3">
+        <StageProgress stages={stages} />
+        <StageList stages={stages} detail={activityText(automation)} />
+      </nav>
+      <section className="flex min-w-0 max-w-3xl flex-col gap-5">
+        {!state.certificateReady && !complete && (
+          <p
+            role="alert"
+            className="rounded-lg border border-destructive/40 bg-destructive/5 p-3 text-sm"
+          >
+            {t('automated.noCertificate')}{' '}
+            <Link
+              href={CERTIFICATE_PATH}
+              className="text-primary-deep underline underline-offset-4"
+            >
+              {t('automated.uploadCertificate')}
+            </Link>
+          </p>
+        )}
+        {automation.phase === 'needs_password' ? (
+          <>
+            {automation.activity === 'password_rejected' && (
+              <p
+                role="alert"
+                className="rounded-lg border border-destructive/40 bg-destructive/5 p-3 text-sm"
+              >
+                {t('automated.run.activity.password_rejected')}
+              </p>
+            )}
+            <OfvGuide />
+            <section
+              aria-labelledby="portal-password"
+              className="flex flex-col gap-3 rounded-xl border bg-card p-4"
+            >
+              <h3 id="portal-password" className="font-semibold">
+                {t('automated.password.heading')}
+              </h3>
+              <PortalPasswordForm />
+            </section>
+          </>
+        ) : (
+          <>
+            <AutomationStatus state={state} stages={stages} />
+            {!complete && <PortalPasswordCard />}
+          </>
+        )}
+        {!complete && <SwitchMode current="automated" />}
+      </section>
+    </div>
+  );
+}
+
+/** Where the automation is, what it is doing, and the way to start, pause or retry it. */
+function AutomationStatus({ state, stages }: { state: CertificationState; stages: StageItem[] }) {
+  const t = useTranslations('tenant.certification');
+  const moment = useMoment();
+  const activityText = useActivityText();
+  const setCertification = useSetCertification();
+  const { automation } = state;
+  const { submit, pending, error } = useSubmit(async (action: 'start' | 'pause') => {
+    setCertification(
+      action === 'start'
+        ? await api.startCertificationAutomation()
+        : await api.pauseCertificationAutomation(),
+    );
+  });
+  const current = stages.find(({ status }) => status === 'current')?.stage;
+  const active = automation.phase === 'running' || automation.phase === 'waiting';
+  const Icon = {
+    idle: PauseCircle,
+    needs_password: KeyRound,
+    running: Loader2,
+    waiting: Clock,
+    blocked: AlertTriangle,
+    complete: CheckCircle2,
+  }[automation.phase];
+
+  return (
+    <section
+      aria-labelledby="automation-status"
+      className="flex flex-col gap-4 rounded-xl border bg-card p-5"
+    >
+      <div className="flex flex-col gap-1">
+        <h2 id="automation-status" className="text-xl font-semibold tracking-tight">
+          {current ? t(`stages.${current}.title`) : t('automated.run.finishedHeading')}
+        </h2>
+        {automation.portalStep && (
+          <p className="text-sm text-muted-foreground">
+            {t('automated.run.portalStep', {
+              step: automation.portalStep,
+              total: PORTAL_STEP_COUNT,
+            })}
+          </p>
+        )}
+      </div>
+      <div
+        role="status"
+        className={`flex items-start gap-3 rounded-lg border p-3 text-sm ${
+          automation.phase === 'blocked'
+            ? 'border-destructive/40 bg-destructive/5'
+            : automation.phase === 'complete'
+              ? 'border-success/40 bg-success/5'
+              : 'bg-muted/30'
+        }`}
+      >
+        <Icon
+          aria-hidden
+          className={`mt-0.5 size-5 shrink-0 ${automation.phase === 'running' ? 'animate-spin' : ''}`}
+        />
+        <div className="flex flex-col gap-1">
+          <p className="font-medium">{activityText(automation)}</p>
+          {automation.phase === 'blocked' && automation.message && (
+            <p className="whitespace-pre-line text-muted-foreground">
+              {automation.activity === 'application_rejected' && `${t('automated.run.dgiiSaid')} `}
+              {automation.message}
+            </p>
+          )}
+          {automation.phase === 'blocked' && automation.hint && (
+            <p>{t(`automated.run.hint.${automation.hint}`)}</p>
+          )}
+          {automation.nextCheckAt && (
+            <p className="text-muted-foreground">
+              {t('automated.run.nextCheck', {
+                time: moment(automation.nextCheckAt, { time: true }),
+              })}
+            </p>
+          )}
+          {automation.updatedAt && (
+            <p className="text-xs text-muted-foreground">
+              {t('automated.run.updated', { time: moment(automation.updatedAt, { time: true }) })}
+            </p>
+          )}
+        </div>
+      </div>
+      {automation.phase !== 'complete' && (
+        <div className="flex flex-wrap gap-3">
+          {active ? (
+            <Button
+              type="button"
+              variant="outline"
+              disabled={pending}
+              onClick={() => void submit('pause')}
+            >
+              {t('automated.run.pause')}
+            </Button>
+          ) : (
+            <Button
+              type="button"
+              disabled={pending || !state.certificateReady}
+              onClick={() => void submit('start')}
+            >
+              {pending && <Loader2 className="animate-spin" aria-hidden />}
+              {automation.phase === 'blocked'
+                ? t('automated.run.retry')
+                : automation.activity
+                  ? t('automated.run.continue')
+                  : t('automated.run.start')}
+            </Button>
+          )}
+        </div>
       )}
-      {state.hasPortalPassword ? (
-        <>
-          <AutomationRunner />
-          <PortalPasswordForm replacing />
-        </>
-      ) : (
-        <>
-          <OfvGuide />
-          <PortalPasswordForm />
-        </>
-      )}
-      <SwitchMode current="automated" />
+      <p className="text-xs text-muted-foreground">{t('automated.run.background')}</p>
+      <FormError error={error} />
+    </section>
+  );
+}
+
+/** The portal password, kept: changing it is rare, so it is done in a modal. */
+function PortalPasswordCard() {
+  const t = useTranslations('tenant.certification.automated.password');
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-muted/30 p-4 text-sm">
+      <p className="flex items-center gap-2">
+        <KeyRound aria-hidden className="size-4" />
+        {t('kept')}
+      </p>
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogTrigger asChild>
+          <Button type="button" variant="outline" size="sm">
+            {t('change')}
+          </Button>
+        </DialogTrigger>
+        <DialogContent title={t('replaceHeading')} description={t('hint')} closeLabel={t('close')}>
+          <PortalPasswordForm onSaved={() => setOpen(false)} />
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
 
 /** The password of DGII's certification portal, which BillingSoft keeps encrypted to sign in with. */
-function PortalPasswordForm({ replacing = false }: { replacing?: boolean }) {
+function PortalPasswordForm({ onSaved }: { onSaved?: () => void }) {
   const t = useTranslations('tenant.certification.automated.password');
   const setCertification = useSetCertification();
   const [password, setPassword] = useState('');
   const { submit, pending, error, fieldErrors } = useSubmit(async () => {
     setCertification(await api.saveCertificationPortalPassword(password));
     setPassword('');
+    onSaved?.();
   });
 
   return (
@@ -70,11 +282,10 @@ function PortalPasswordForm({ replacing = false }: { replacing?: boolean }) {
         event.preventDefault();
         void submit();
       }}
-      className="flex flex-col gap-3 rounded-xl border bg-card p-4"
+      className="flex flex-col gap-3"
       noValidate
     >
-      <h3 className="font-semibold">{replacing ? t('replaceHeading') : t('heading')}</h3>
-      <p className="text-sm text-muted-foreground">{t('hint')}</p>
+      {!onSaved && <p className="text-sm text-muted-foreground">{t('hint')}</p>}
       <FormField
         label={t('label')}
         type="password"
@@ -87,57 +298,9 @@ function PortalPasswordForm({ replacing = false }: { replacing?: boolean }) {
       <p className="text-xs text-muted-foreground">{t('consent')}</p>
       <Button type="submit" className="self-start" disabled={pending}>
         {pending && <Loader2 className="animate-spin" aria-hidden />}
-        {replacing ? t('replace') : t('save')}
+        {onSaved ? t('replace') : t('save')}
       </Button>
       <FormError error={error} />
     </form>
-  );
-}
-
-/** Runs the automation step by step, showing where DGII's portal is and what BillingSoft did. */
-function AutomationRunner() {
-  const t = useTranslations('tenant.certification.automated.run');
-  const [progress, setProgress] = useState<AutomationProgress>();
-  const loop = useStepLoop<AutomationProgress>({
-    step: () => api.advanceCertificationAutomation(),
-    show: setProgress,
-    finished: ({ phase }) => phase !== 'working' && phase !== 'waiting',
-    waiting: ({ phase }) => phase === 'waiting',
-    pollIntervalMs: POLL_INTERVAL_MS,
-  });
-
-  return (
-    <section
-      aria-labelledby="automation-run"
-      className="flex flex-col gap-3 rounded-xl border bg-card p-4"
-    >
-      <h3 id="automation-run" className="font-semibold">
-        {t('heading')}
-      </h3>
-      {progress && (
-        <div role="status" className="flex flex-col gap-1 text-sm">
-          <p className="font-medium">{t(`phase.${progress.phase}`)}</p>
-          {progress.portalStep && (
-            <p className="text-muted-foreground">
-              {t('portalStep', { step: progress.portalStep })}
-            </p>
-          )}
-          {progress.message && <p>{progress.message}</p>}
-        </div>
-      )}
-      <div className="flex gap-3">
-        {loop.running ? (
-          <Button type="button" variant="outline" onClick={loop.pause}>
-            <Loader2 className="animate-spin" aria-hidden />
-            {t('pause')}
-          </Button>
-        ) : (
-          <Button type="button" onClick={loop.run}>
-            {progress ? t('continue') : t('start')}
-          </Button>
-        )}
-      </div>
-      <FormError error={loop.error} />
-    </section>
   );
 }

@@ -1,5 +1,4 @@
 import {
-  automationProgressSchema,
   certificationStateSchema,
   setProgressSchema,
   signedFileResponseSchema,
@@ -96,21 +95,31 @@ describe('the wizard’s actions', () => {
     expect(certificationStateSchema.parse(switched.body).mode).toBe('guided');
   });
 
-  it('keeps the portal password without ever answering it, and asks for it before automating', async () => {
+  it('keeps the portal password without ever answering it, and starts and pauses the automation', async () => {
     const { admin } = await setup();
     await admin.post('/certification/start', { mode: 'automated' });
 
-    const progress = await admin.post('/certification/automation/advance');
-    expect(automationProgressSchema.parse(progress.body).phase).toBe('needs_password');
-
-    const kept = await admin.put('/certification/automation/password', {
-      password: 'Portal-Clave-1',
-    });
-    expect(certificationStateSchema.parse(kept.body).hasPortalPassword).toBe(true);
-    expect(JSON.stringify(kept.body)).not.toContain('Portal-Clave-1');
+    expect((await admin.post('/certification/automation/start')).status).toBe(409);
     expect((await admin.put('/certification/automation/password', { password: '' })).status).toBe(
       400,
     );
+    const kept = await admin.put('/certification/automation/password', {
+      password: 'Portal-Clave-1',
+    });
+    const withPassword = certificationStateSchema.parse(kept.body);
+    expect(withPassword.hasPortalPassword).toBe(true);
+    expect(withPassword.automation.phase).toBe('idle');
+    expect(JSON.stringify(kept.body)).not.toContain('Portal-Clave-1');
+
+    const started = certificationStateSchema.parse(
+      (await admin.post('/certification/automation/start')).body,
+    );
+    expect(started.automation).toMatchObject({ phase: 'running', activity: 'starting' });
+
+    const paused = certificationStateSchema.parse(
+      (await admin.post('/certification/automation/pause')).body,
+    );
+    expect(paused.automation.phase).toBe('idle');
   });
 
   it('answers 409 to a confirmation before the start, and 404 to a step that does not exist', async () => {

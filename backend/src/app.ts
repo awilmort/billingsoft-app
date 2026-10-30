@@ -35,6 +35,7 @@ import { v1Router } from './modules/api/v1.routes';
 import { createAnnulments } from './modules/sequences/annulment.service';
 import { certificationRouter, isSetUpload } from './modules/certification/certification.routes';
 import { createCertification } from './modules/certification/certification.service';
+import { createCertificationAutomation } from './modules/certification/certificationAutomation';
 import { createPortalClient } from './modules/certification/portalClient';
 import { createSimulation } from './modules/certification/simulation';
 import { createOnboarding } from './modules/onboarding/onboarding.service';
@@ -199,9 +200,13 @@ export function createApp(
     clients: dgiiClients,
     sequences,
     simulation: createSimulation({ invoicing, transmission }),
+    logger,
+    now,
+  });
+  const certificationAutomation = createCertificationAutomation({
     portal: createPortalClient({ fetch: dependencies.fetch }),
     secrets: totpSecrets,
-    providerRnc: config.DGII_DIRECTORY_RNC,
+    custody: certificateCustody,
     logger,
     now,
   });
@@ -308,7 +313,7 @@ export function createApp(
         requireAuth,
         tenantFromSession,
         requirePermission('billing.certification.manage'),
-        certificationRouter(certification),
+        certificationRouter(certification, certificationAutomation),
       );
       router.use(
         '/dashboard',

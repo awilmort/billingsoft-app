@@ -1,7 +1,7 @@
 import { ECF_TYPES, SIMULATION_REQUIREMENTS } from '@billingsoft/shared';
 import type { Types } from 'mongoose';
 import { pino } from 'pino';
-import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { TestClock } from '../../../test/app';
 import type { TestP12 } from '../../../test/certificates';
 import {
@@ -21,7 +21,6 @@ import { verifiesXmlSignature } from '../../../test/xmlSignature';
 import { xlsxOf } from '../../../test/xlsx';
 import { runWithTenant } from '../../tenancy/tenantContext';
 import { AppError } from '../../lib/errors';
-import { createSecretBox } from '../../lib/secretBox';
 import {
   createCertificateCustody,
   type CertificateCustody,
@@ -36,12 +35,6 @@ import type { SequenceDocument } from '../sequences/sequences.service';
 import { createTransmission } from '../transmission/transmission.service';
 import { createCertification, type Certification } from './certification.service';
 import { Certification as CertificationRecord, SetDocument } from './certification.model';
-import {
-  PortalAuthError,
-  PortalError,
-  type PortalClient,
-  type PortalSession,
-} from './portalClient';
 import { createSimulation } from './simulation';
 
 useTestDatabase();
@@ -60,10 +53,6 @@ let sequences: ReturnType<typeof issuingServices>['sequences'];
 let organizationId: Types.ObjectId;
 let certificate: TestP12;
 let userId: Types.ObjectId;
-let secrets: ReturnType<typeof createSecretBox>;
-/** What DGII's certification portal does next: the session `signIn` yields, or the error it throws. */
-let portal: { signIn: Mock<PortalClient['signIn']> };
-let portalSession: { [K in keyof PortalSession]: Mock<PortalSession[K]> };
 
 beforeEach(async () => {
   clock = new TestClock(new Date('2026-10-28T20:00:00Z'));
@@ -86,26 +75,12 @@ beforeEach(async () => {
     logger,
     now: clock.now,
   });
-  secrets = createSecretBox(Buffer.alloc(32, 7).toString('base64'));
-  portalSession = {
-    currentStep: vi.fn<PortalSession['currentStep']>().mockResolvedValue(1),
-    exportApplication: vi
-      .fn<PortalSession['exportApplication']>()
-      .mockResolvedValue(
-        `<?xml version="1.0"?><Postulacion><RNCContribuyente>${RNC}</RNCContribuyente></Postulacion>`,
-      ),
-    submitApplication: vi.fn<PortalSession['submitApplication']>().mockResolvedValue(undefined),
-  };
-  portal = { signIn: vi.fn<PortalClient['signIn']>().mockResolvedValue(portalSession) };
   certification = createCertification({
     ecfSigning: createEcfSigning({ custody, now: clock.now }),
     custody,
     clients,
     sequences,
     simulation: createSimulation({ invoicing, transmission }),
-    portal,
-    secrets,
-    providerRnc: '131918794',
     logger,
     now: clock.now,
   });
@@ -156,7 +131,6 @@ describe('state, before the Organization starts', () => {
         softwareVersion: '1',
         receptionUrl: 'https://api.billingsoft.net/fe/recepcion/api/ecf',
         approvalUrl: 'https://api.billingsoft.net/fe/aprobacioncomercial/api/ecf',
-        providerRnc: '131918794',
       },
     });
     expect(current.stages[0]).toMatchObject({ stage: 'requirements', status: 'current' });
@@ -244,8 +218,12 @@ describe('start', () => {
 });
 
 describe('the way of completing the certification', () => {
-  it('is guided before the Organization chooses', async () => {
-    expect(await state()).toMatchObject({ mode: 'guided', hasPortalPassword: false });
+  it('is guided before the Organization chooses, with no automation', async () => {
+    expect(await state()).toMatchObject({
+      mode: 'guided',
+      hasPortalPassword: false,
+      automation: { phase: 'needs_password' },
+    });
   });
 
   it.each(['guided', 'automated'] as const)(
@@ -279,178 +257,25 @@ describe('the way of completing the certification', () => {
     ).toBe(true);
   });
 
+  it('stops the automation when the Organization goes back to the wizard', async () => {
+    await start('automated');
+    await inTenant(() =>
+      CertificationRecord.updateOne(
+        {},
+        { 'automation.phase': 'waiting', 'automation.nextRunAt': clock.now() },
+      ),
+    );
+
+    await inTenant(() => certification.setMode('guided'));
+
+    const stored = await inTenant(() => CertificationRecord.findOne());
+    expect(stored!.automation.phase).toBe('idle');
+  });
+
   it('cannot be switched before starting', async () => {
     const error = await rejection(inTenant(() => certification.setMode('automated')));
 
     expect(error.status).toBe(409);
-  });
-});
-
-describe('savePortalPassword', () => {
-  const stored = () => CertificationRecord.findOne().select('+portalPassword');
-
-  it('keeps the password sealed, and says so without revealing it', async () => {
-    await start('automated');
-
-    await inTenant(() => certification.savePortalPassword('Portal-Clave-1'));
-
-    expect((await state()).hasPortalPassword).toBe(true);
-    const sealed = (await inTenant(stored))!.portalPassword!;
-    expect(sealed).not.toContain('Portal-Clave-1');
-    expect(secrets.decrypt(sealed)).toBe('Portal-Clave-1');
-    expect(JSON.stringify(await state())).not.toContain('Portal-Clave-1');
-  });
-
-  it('replaces the password kept', async () => {
-    await start('automated');
-    await inTenant(() => certification.savePortalPassword('first-1A-pass'));
-
-    await inTenant(() => certification.savePortalPassword('second-2B-pass'));
-
-    expect(secrets.decrypt((await inTenant(stored))!.portalPassword!)).toBe('second-2B-pass');
-  });
-
-  it('cannot be kept before starting', async () => {
-    const error = await rejection(inTenant(() => certification.savePortalPassword('x')));
-
-    expect(error.status).toBe(409);
-  });
-});
-
-describe('advanceAutomation', () => {
-  const automate = () => inTenant(() => certification.advanceAutomation(ACTOR));
-  const startAutomated = async () => {
-    await start('automated');
-    await inTenant(() => certification.savePortalPassword('Portal-Clave-1'));
-  };
-
-  it('refuses until the Organization started, and chose the automated way', async () => {
-    expect((await rejection(automate())).status).toBe(409);
-    await start('guided');
-    expect((await rejection(automate())).status).toBe(409);
-  });
-
-  it('asks for the portal password when it has none', async () => {
-    await start('automated');
-
-    expect(await automate()).toEqual({ phase: 'needs_password' });
-    expect(portal.signIn).not.toHaveBeenCalled();
-  });
-
-  it('signs in to the portal as the Organization, with the password it kept', async () => {
-    await startAutomated();
-
-    await automate();
-
-    expect(portal.signIn).toHaveBeenCalledWith(RNC, 'Portal-Clave-1');
-  });
-
-  it('at step 1, generates the application, signs it with the certificate and uploads it', async () => {
-    await startAutomated();
-
-    const progress = await automate();
-
-    expect(progress).toMatchObject({ phase: 'working', portalStep: 1 });
-    expect(portalSession.exportApplication).toHaveBeenCalledWith({
-      name: 'BillingSoft',
-      version: '1',
-      receptionUrl: 'https://api.billingsoft.net/fe/recepcion/api/ecf',
-      approvalUrl: 'https://api.billingsoft.net/fe/aprobacioncomercial/api/ecf',
-      provider: { rnc: '131918794' },
-    });
-    const uploaded = portalSession.submitApplication.mock.calls[0]![0];
-    expect(verifiesXmlSignature(uploaded, certificate.certificateDer)).toBe(true);
-  });
-
-  it('does not upload the application again while DGII processes it', async () => {
-    await startAutomated();
-    await automate();
-
-    const progress = await automate();
-
-    expect(progress).toMatchObject({ phase: 'waiting', portalStep: 1 });
-    expect(portalSession.submitApplication).toHaveBeenCalledTimes(1);
-  });
-
-  it('uploads the application again when the portal stays at step 1 for too long', async () => {
-    await startAutomated();
-    await automate();
-    clock.advance(6 * 60_000);
-
-    const progress = await automate();
-
-    expect(progress.phase).toBe('working');
-    expect(portalSession.submitApplication).toHaveBeenCalledTimes(2);
-  });
-
-  it('says what it cannot do yet at a later step, and leaves the portal alone', async () => {
-    await startAutomated();
-    portalSession.currentStep.mockResolvedValue(2);
-
-    const progress = await automate();
-
-    expect(progress).toMatchObject({ phase: 'blocked', portalStep: 2 });
-    expect(progress.message).toContain('paso 2');
-    expect(portalSession.exportApplication).not.toHaveBeenCalled();
-  });
-
-  it('is complete when the portal is at its last step', async () => {
-    await startAutomated();
-    portalSession.currentStep.mockResolvedValue(15);
-
-    expect(await automate()).toEqual({ phase: 'complete', portalStep: 15 });
-    // The password is no longer needed, so it is not kept.
-    expect((await state()).hasPortalPassword).toBe(false);
-  });
-
-  it('forgets a password the portal refuses, and asks for the right one', async () => {
-    await startAutomated();
-    portal.signIn.mockRejectedValue(new PortalAuthError('La DGII no aceptó la contraseña.'));
-
-    const progress = await automate();
-
-    expect(progress).toEqual({
-      phase: 'needs_password',
-      message: 'La DGII no aceptó la contraseña.',
-    });
-    expect((await state()).hasPortalPassword).toBe(false);
-  });
-
-  it('keeps the password when the portal fails for another reason, and says why', async () => {
-    await startAutomated();
-    portalSession.exportApplication.mockRejectedValue(
-      new PortalError('El portal no generó el archivo: Representante desactualizado'),
-    );
-
-    const progress = await automate();
-
-    expect(progress).toEqual({
-      phase: 'blocked',
-      message: 'El portal no generó el archivo: Representante desactualizado',
-    });
-    expect((await state()).hasPortalPassword).toBe(true);
-    expect(portalSession.submitApplication).not.toHaveBeenCalled();
-  });
-
-  it('answers a portal that cannot be reached as a DGII error', async () => {
-    await startAutomated();
-    portal.signIn.mockRejectedValue(new TypeError('fetch failed'));
-
-    const error = await rejection(automate());
-
-    expect(error.status).toBe(502);
-  });
-
-  it('does not upload a file that is not the Organization’s', async () => {
-    await startAutomated();
-    portalSession.exportApplication.mockResolvedValue(
-      '<?xml version="1.0"?><Postulacion><RNCContribuyente>101000002</RNCContribuyente></Postulacion>',
-    );
-
-    const error = await rejection(automate());
-
-    expect(error.status).toBe(400);
-    expect(portalSession.submitApplication).not.toHaveBeenCalled();
   });
 });
 

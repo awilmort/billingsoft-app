@@ -3,6 +3,8 @@ import {
   createPortalClient,
   PortalAuthError,
   PortalError,
+  PortalExportError,
+  PortalUnavailableError,
   type PortalSoftware,
 } from './portalClient';
 
@@ -10,10 +12,15 @@ const ROOT = '/certecf/portalcertificacion';
 const SOFTWARE: PortalSoftware = {
   name: 'BillingSoft',
   version: '1',
-  receptionUrl: 'https://api.example/recepcion',
-  approvalUrl: 'https://api.example/aprobacion',
-  provider: { rnc: '131000001' },
+  receptionHost: 'recepcion.example.com',
+  approvalHost: 'aprobacion.example.com',
 };
+
+/** The application XML as the portal generates it from what it was sent. */
+const exportedXml = (software = SOFTWARE) =>
+  `\uFEFF<?xml version="1.0"?><SolicitudRegistroEmisor><NombreSoftware>${software.name}</NombreSoftware>` +
+  `<UrlRecepcion>https://${software.receptionHost}/fe/recepcion/api/ecf</UrlRecepcion>` +
+  `<UrlAprobacionComercial>https://${software.approvalHost}/fe/aprobacioncomercial/api/ecf</UrlAprobacionComercial></SolicitudRegistroEmisor>`;
 
 const token = '<input name="__RequestVerificationToken" type="hidden" value="tok-1" />';
 const loginPage = `<form action="${ROOT}/Login/SignIn" method="post">${token}</form>`;
@@ -38,6 +45,8 @@ const exportForm = `
     <input name="Software.UrlRecepcion" value="" />
     <input name="Software.UrlAprobacionComercial" value="" />
     <input name="Software.Proveedor.RNCProveedor" value="" />
+    <input name="Software.Proveedor.RazonSocialProveedor" value="" />
+    <input name="Software.Proveedor.NombreComercialProveedor" value="" />
     ${token}
   </form>`;
 const uploadForm = `
@@ -58,10 +67,17 @@ interface Sent {
 function fakePortal({
   password = 'right',
   postulacion = flow(1) + exportForm + uploadForm,
-  exportResponse = new Response('<?xml version="1.0"?><SolicitudRegistroEmisor/>'),
-}: { password?: string; postulacion?: string; exportResponse?: Response } = {}) {
+  exportResponse = new Response(exportedXml()),
+  postulacionStatus = 200,
+}: {
+  password?: string;
+  postulacion?: string;
+  exportResponse?: Response;
+  postulacionStatus?: number;
+} = {}) {
   const sent: Sent[] = [];
   let signedIn = false;
+  let expired = false;
   const html = (body: string) => new Response(body, { headers: { 'content-type': 'text/html' } });
   const fetcher = (input: string | URL | Request, init: RequestInit = {}) => {
     const url = new URL(input);
@@ -91,7 +107,9 @@ function fakePortal({
         );
       case `${ROOT}/Postulacion`:
         return Promise.resolve(
-          cookie.includes('session=ok') ? html(postulacion) : redirect(`${ROOT}/Login`),
+          cookie.includes('session=ok') && !expired
+            ? new Response(postulacion, { status: postulacionStatus })
+            : redirect(`${ROOT}/Login`),
         );
       case `${ROOT}/Postulacion/Exportar`:
         return Promise.resolve(exportResponse);
@@ -101,7 +119,14 @@ function fakePortal({
         return Promise.resolve(new Response('no', { status: 404 }));
     }
   };
-  return { fetcher: fetcher, sent };
+  return {
+    fetcher,
+    sent,
+    /** DGII ends the session, as it does after a while. */
+    expireSession: () => {
+      expired = true;
+    },
+  };
 }
 
 const clientOf = (portal: ReturnType<typeof fakePortal>) =>
@@ -133,23 +158,70 @@ describe('createPortalClient', () => {
     });
   });
 
-  describe('currentStep', () => {
+  describe('status', () => {
     it.each([1, 2, 15])('reads step %i from the portal’s progress bar', async (step) => {
       const portal = fakePortal({ postulacion: flow(step) });
       const session = await clientOf(portal).signIn('131000001', 'right');
-      expect(await session.currentStep()).toBe(step);
+      expect(await session.status()).toEqual({ step, logs: [] });
+    });
+
+    it('reads the messages the portal logged during the step', async () => {
+      const logs = `<div id="tblLogs"><table>
+        <thead><tr><th>Fecha</th><th>Mensaje</th></tr></thead>
+        <tbody><tr><td>30/10/2026 9:15</td><td>
+          Error en estructura XML falta la etiqueta (RazonSocialProveedor) y su valor correspondiente
+        </td></tr></tbody></table></div>`;
+      const portal = fakePortal({ postulacion: flow(1) + logs });
+      const session = await clientOf(portal).signIn('131000001', 'right');
+
+      expect((await session.status()).logs).toEqual([
+        '30/10/2026 9:15 — Error en estructura XML falta la etiqueta (RazonSocialProveedor) y su valor correspondiente',
+      ]);
+    });
+
+    it('reads no messages when the portal says there are none', async () => {
+      const logs = '<div id="tblLogs"><h4>No existen mensajes.</h4></div>';
+      const portal = fakePortal({ postulacion: flow(1) + logs });
+      const session = await clientOf(portal).signIn('131000001', 'right');
+
+      expect((await session.status()).logs).toEqual([]);
     });
 
     it('fails when the progress bar is not the one it knows', async () => {
       const portal = fakePortal({ postulacion: flow(3, 12) });
       const session = await clientOf(portal).signIn('131000001', 'right');
-      await expect(session.currentStep()).rejects.toBeInstanceOf(PortalError);
+      await expect(session.status()).rejects.toBeInstanceOf(PortalError);
     });
 
     it('fails when no step is current', async () => {
       const portal = fakePortal({ postulacion: flow(0) });
       const session = await clientOf(portal).signIn('131000001', 'right');
-      await expect(session.currentStep()).rejects.toBeInstanceOf(PortalError);
+      await expect(session.status()).rejects.toBeInstanceOf(PortalError);
+    });
+
+    it('says the portal is unavailable when it fails on its side', async () => {
+      const portal = fakePortal({ postulacionStatus: 503 });
+      const session = await clientOf(portal).signIn('131000001', 'right');
+      await expect(session.status()).rejects.toBeInstanceOf(PortalUnavailableError);
+    });
+  });
+
+  describe('when the portal ends the session', () => {
+    it('says it is unavailable, not that the password is wrong', async () => {
+      const portal = fakePortal();
+      const session = await clientOf(portal).signIn('131000001', 'right');
+      portal.expireSession();
+
+      await expect(session.status()).rejects.toBeInstanceOf(PortalUnavailableError);
+    });
+  });
+
+  describe('when the portal cannot be reached', () => {
+    it('says it is unavailable, so the attempt can be repeated later', async () => {
+      const fetcher = (() => Promise.reject(new TypeError('fetch failed'))) as typeof fetch;
+      await expect(createPortalClient({ fetch: fetcher }).signIn('1', 'x')).rejects.toBeInstanceOf(
+        PortalUnavailableError,
+      );
     });
   });
 
@@ -159,31 +231,57 @@ describe('createPortalClient', () => {
       const session = await clientOf(portal).signIn('131000001', 'right');
       const xml = await session.exportApplication(SOFTWARE);
 
-      expect(xml).toContain('<SolicitudRegistroEmisor/>');
+      expect(xml.startsWith('<?xml')).toBe(true);
       const post = portal.sent.find(({ path }) => path.endsWith('/Postulacion/Exportar'))!;
       const form = post.body as FormData;
       expect(form.get('PostulacionID')).toBe('77');
       expect(form.get('Contribuyente.RazonSocial')).toBe('ACME SRL');
-      expect(form.get('Software.TipoDesarrollo')).toBe('0');
+      expect(form.get('Software.TipoDesarrollo')).toBe('1');
       expect(form.get('Software.NombreSoftware')).toBe('BillingSoft');
       expect(form.get('Software.VersionSoftware')).toBe('1');
-      expect(form.get('Software.UrlRecepcion')).toBe(SOFTWARE.receptionUrl);
-      expect(form.get('Software.UrlAprobacionComercial')).toBe(SOFTWARE.approvalUrl);
-      expect(form.get('Software.Proveedor.RNCProveedor')).toBe('131000001');
+      expect(form.get('Software.UrlRecepcion')).toBe('recepcion.example.com');
+      expect(form.get('Software.UrlAprobacionComercial')).toBe('aprobacion.example.com');
+      // The software is the Organization's own: no provider is named.
+      expect(form.get('Software.Proveedor.RNCProveedor')).toBe('');
       expect(form.get('__RequestVerificationToken')).toBe('tok-1');
       // The disabled field is not sent, as in a browser: only its hidden twin.
       expect(form.getAll('GrupoComprobante')).toHaveLength(1);
     });
 
-    it('reports the portal’s reason when it answers a page instead of the file', async () => {
+    it('reports the errors the portal shows when it answers a page instead of the file', async () => {
       const portal = fakePortal({
-        exportResponse: new Response('<div class="alert">Representante desactualizado</div>'),
+        exportResponse: new Response(`
+          <div class="alert alert-info">Etapa en la que podrá visualizar su registro previo</div>
+          <div hidden><div class="alert alert-danger">Plantilla oculta</div></div>
+          <div class="alert alert-danger">Representante desactualizado</div>`),
       });
       const session = await clientOf(portal).signIn('131000001', 'right');
-      await expect(session.exportApplication(SOFTWARE)).rejects.toThrow(
-        'Representante desactualizado',
+      const error = await session.exportApplication(SOFTWARE).catch((err: unknown) => err);
+
+      expect(error).toBeInstanceOf(PortalError);
+      expect((error as Error).message).toBe(
+        'El portal no generó el archivo de la postulación: Representante desactualizado',
       );
     });
+
+    it.each([
+      ['the software’s name', { ...SOFTWARE, name: '' }, '«BillingSoft»'],
+      [
+        'a service’s host',
+        { ...SOFTWARE, receptionHost: 'otro.example' },
+        '«recepcion.example.com»',
+      ],
+    ])(
+      'refuses a file that lost %s, before it can be uploaded',
+      async (_case, generated, missing) => {
+        const portal = fakePortal({ exportResponse: new Response(exportedXml(generated)) });
+        const session = await clientOf(portal).signIn('131000001', 'right');
+        const error = await session.exportApplication(SOFTWARE).catch((err: unknown) => err);
+
+        expect(error).toBeInstanceOf(PortalExportError);
+        expect((error as Error).message).toContain(missing);
+      },
+    );
 
     it('fails when the page has no form to generate the file', async () => {
       const portal = fakePortal({ postulacion: flow(1) });

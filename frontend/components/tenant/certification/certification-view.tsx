@@ -1,7 +1,6 @@
 'use client';
 
 import type { CertificationStage, CertificationState } from '@billingsoft/shared';
-import { Check } from 'lucide-react';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
@@ -9,6 +8,7 @@ import { PageHeader } from '@/components/shell/page-header';
 import { QueryStatus } from '@/components/tenant/billing/loading';
 import { AutomatedView } from '@/components/tenant/certification/automated-view';
 import { ModeCards } from '@/components/tenant/certification/mode-cards';
+import { StageList, StageProgress } from '@/components/tenant/certification/stage-list';
 import { StagePanel } from '@/components/tenant/certification/stage-panels';
 import { SwitchMode } from '@/components/tenant/certification/switch-mode';
 import { MarkStageDone } from '@/components/tenant/certification/wizard-parts';
@@ -27,7 +27,10 @@ export function CertificationView() {
 
   return (
     <div className="flex flex-col gap-6">
-      <PageHeader title={t('title')} description={t('description')} />
+      <PageHeader
+        title={t('title')}
+        description={t(`descriptions.${descriptionOf(certification.data)}`)}
+      />
       {!certification.data && (
         <QueryStatus isPending={certification.isPending} error={certification.error} />
       )}
@@ -43,6 +46,12 @@ export function CertificationView() {
         ))}
     </div>
   );
+}
+
+/** What the page says the certification is: the way chosen, or both before choosing. */
+function descriptionOf(state: CertificationState | undefined) {
+  if (!state?.started) return 'choose';
+  return state.mode;
 }
 
 /** Before the Organization starts: what the process is, and what starting changes. */
@@ -95,18 +104,14 @@ function Wizard({ state }: { state: CertificationState }) {
   const shown =
     chosen && chosen.current === current ? chosen.stage : (current ?? state.stages.at(-1)!.stage);
   const choose = (stage: CertificationStage) => setChosen({ stage, current });
-  const doneCount = state.stages.filter(({ status }) => status === 'done').length;
+  const allDone = state.stages.every(({ status }) => status === 'done');
 
   const shownStage = state.stages.find(({ stage }) => stage === shown)!;
 
   return (
     <div className="grid gap-6 lg:grid-cols-[17rem_1fr]">
       <nav aria-label={t('stepper.label')} className="flex flex-col gap-3">
-        <p className="text-sm text-muted-foreground" role="status">
-          {doneCount === state.stages.length
-            ? t('stepper.allDone')
-            : t('stepper.progress', { done: doneCount, total: state.stages.length })}
-        </p>
+        <StageProgress stages={state.stages} />
         <label className="flex flex-col gap-1 text-sm lg:hidden">
           <span className="font-medium">{t('stepper.jump')}</span>
           <select
@@ -121,35 +126,12 @@ function Wizard({ state }: { state: CertificationState }) {
             ))}
           </select>
         </label>
-        <ol className="hidden flex-col gap-1 lg:flex">
-          {state.stages.map(({ stage, status }, index) => (
-            <li key={stage}>
-              <button
-                type="button"
-                onClick={() => choose(stage)}
-                aria-current={stage === shown ? 'step' : undefined}
-                className={`flex w-full items-center gap-3 rounded-lg border px-3 py-2 text-left text-sm transition-colors hover:bg-muted ${
-                  stage === shown ? 'border-primary bg-muted font-medium' : 'border-transparent'
-                } ${status === 'upcoming' ? 'text-muted-foreground' : ''}`}
-              >
-                <span
-                  aria-hidden
-                  className={`flex size-6 shrink-0 items-center justify-center rounded-full border text-xs ${
-                    status === 'done'
-                      ? 'border-success bg-success text-white'
-                      : status === 'current'
-                        ? 'border-primary text-primary'
-                        : ''
-                  }`}
-                >
-                  {status === 'done' ? <Check className="size-3.5" /> : index + 1}
-                </span>
-                <span className="flex-1">{t(`stages.${stage}.title`)}</span>
-                <span className="sr-only">{t(`stepper.${status}`)}</span>
-              </button>
-            </li>
-          ))}
-        </ol>
+        <StageList
+          stages={state.stages}
+          selected={shown}
+          onSelect={choose}
+          className="hidden lg:flex"
+        />
       </nav>
       <section aria-labelledby="stage-title" className="flex min-w-0 flex-col gap-5">
         <div className="flex flex-col gap-1">
@@ -167,7 +149,7 @@ function Wizard({ state }: { state: CertificationState }) {
         {(shownStage.status !== 'done' || shownStage.markedComplete) && (
           <MarkStageDone stage={shown} marked={shownStage.markedComplete} />
         )}
-        {doneCount < state.stages.length && <SwitchMode current="guided" />}
+        {!allDone && <SwitchMode current="guided" />}
       </section>
     </div>
   );

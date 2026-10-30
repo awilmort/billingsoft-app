@@ -73,9 +73,6 @@ function ApplicationPanel({ state }: Props) {
     [t('values.softwareVersion'), forms.softwareVersion],
     [t('values.receptionUrl'), hostOf(forms.receptionUrl)],
     [t('values.approvalUrl'), hostOf(forms.approvalUrl)],
-    ...(forms.providerRnc
-      ? ([[t('values.providerRnc'), forms.providerRnc]] as [string, string][])
-      : []),
   ];
   return (
     <Steps>
