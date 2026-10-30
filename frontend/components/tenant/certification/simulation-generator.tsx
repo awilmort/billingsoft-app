@@ -5,21 +5,12 @@ import { useQueryClient } from '@tanstack/react-query';
 import { CheckCircle2, Loader2, Pause, Play, RotateCcw } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { FormError } from '@/components/auth/form-parts';
+import { KindRows, totalsOf } from '@/components/tenant/certification/kind-progress';
 import { POLL_INTERVAL_MS } from '@/components/tenant/certification/set-panel';
 import { CERTIFICATION_QUERY_KEY } from '@/components/tenant/certification/use-certification';
 import { useStepLoop } from '@/components/tenant/certification/use-step-loop';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { api } from '@/lib/api';
-
-const STATUS_BADGES = {
-  pending: 'neutral',
-  in_process: 'warning',
-  rejected: 'destructive',
-  complete: 'success',
-} as const;
-
-type Requirement = SimulationProgress['requirements'][number];
 
 /**
  * Stage 4, the simulation: BillingSoft issues and sends every document DGII asks for, kind by
@@ -48,11 +39,7 @@ export function SimulationGenerator({
   });
 
   const { phase, requirements } = progress;
-  const total = requirements.reduce((sum, { required }) => sum + required, 0);
-  const accepted = requirements.reduce(
-    (sum, { accepted, required }) => sum + Math.min(accepted, required),
-    0,
-  );
+  const { accepted, total } = totalsOf(requirements);
   const started = accepted > 0 || requirements.some(({ status }) => status !== 'pending');
 
   return (
@@ -77,11 +64,7 @@ export function SimulationGenerator({
           {t('blocked')}
         </p>
       )}
-      <ul className="flex flex-col divide-y text-sm">
-        {requirements.map((requirement) => (
-          <RequirementRow key={requirement.id} requirement={requirement} />
-        ))}
-      </ul>
+      <KindRows rows={requirements} />
       {phase !== 'complete' && (
         <div className="flex flex-wrap items-center gap-3">
           {running ? (
@@ -108,38 +91,5 @@ export function SimulationGenerator({
       )}
       <FormError error={error} />
     </div>
-  );
-}
-
-function RequirementRow({ requirement }: { requirement: Requirement }) {
-  const t = useTranslations('tenant.certification.panels.simulation');
-  const kinds = useTranslations('tenant.certification.kinds');
-  const { id, accepted, required, status, messages } = requirement;
-  return (
-    <li className="flex flex-col gap-1 py-2">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="text-foreground">{kinds(id)}</span>
-        <span className="inline-flex items-center gap-2">
-          {t('count', { accepted, required })}
-          <Badge variant={STATUS_BADGES[status]}>
-            {status === 'in_process' && <Loader2 className="size-3 animate-spin" aria-hidden />}
-            {t(`status.${status}`)}
-          </Badge>
-        </span>
-      </div>
-      <progress
-        className="h-1.5 w-full"
-        max={required}
-        value={Math.min(accepted, required)}
-        aria-label={t('countLabel', { kind: kinds(id), accepted, required })}
-      />
-      {messages.length > 0 && (
-        <ul className="text-xs text-muted-foreground">
-          {messages.map((message) => (
-            <li key={message}>{message}</li>
-          ))}
-        </ul>
-      )}
-    </li>
   );
 }

@@ -1,5 +1,10 @@
-import type { SetProgress } from '@billingsoft/shared';
-import type { Types } from 'mongoose';
+import {
+  SIMULATION_REQUIREMENTS,
+  type SetProgress,
+  type SimulationProgress,
+  type SimulationRequirementId,
+} from '@billingsoft/shared';
+import { Types } from 'mongoose';
 import { pino } from 'pino';
 import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import { TestClock } from '../../../test/app';
@@ -28,6 +33,7 @@ import {
   PortalUnavailableError,
   type PortalClient,
   type PortalSession,
+  type PortalStatus,
 } from './portalClient';
 
 useTestDatabase();
@@ -65,6 +71,8 @@ let waits: number[];
 const inTenant = <T>(work: () => Promise<T>) => runWithTenant(organizationId, work);
 const stored = () =>
   inTenant(async () => (await Certification.findOne().select('+portalPassword'))!);
+/** When the next run is due, as the job sees it. */
+const nextRun = async () => (await stored()).automation.nextRunAt?.toISOString();
 const storedActivity = async () => (await stored()).automation.activity ?? undefined;
 const progress = async () => {
   const certification = await stored();
@@ -116,6 +124,18 @@ beforeEach(async () => {
       return progressOf('ready');
     }),
     advance: vi.fn<CertificationSets['advance']>(() => Promise.resolve(validating)),
+    advanceSimulation: vi.fn<CertificationSets['advanceSimulation']>(() =>
+      Promise.resolve(simulationOf('waiting')),
+    ),
+    simulationProgress: vi.fn<CertificationSets['simulationProgress']>(() =>
+      Promise.resolve(simulationOf('ready')),
+    ),
+    pendingSimulationInvoices: vi.fn<CertificationSets['pendingSimulationInvoices']>(() =>
+      Promise.resolve([]),
+    ),
+    simulationInvoiceUploaded: vi.fn<CertificationSets['simulationInvoiceUploaded']>(() =>
+      Promise.resolve(),
+    ),
   };
   portal = {
     sessionFor: vi.fn<PortalClient['sessionFor']>(async () => {
@@ -143,6 +163,24 @@ const progressOf = (
   phase: SetProgress['phase'],
   documents: SetProgress['documents'] = [],
 ): SetProgress => ({ phase, documents });
+
+/** The simulation as the engine reports it; `kinds` says what differs from DGII having asked nothing yet. */
+const simulationOf = (
+  phase: SimulationProgress['phase'],
+  kinds: Partial<
+    Record<SimulationRequirementId, Partial<SimulationProgress['requirements'][number]>>
+  > = {},
+): SimulationProgress => ({
+  phase,
+  requirements: SIMULATION_REQUIREMENTS.map(({ id, required }) => ({
+    id,
+    required,
+    accepted: phase === 'complete' ? required : 0,
+    status: phase === 'complete' ? 'complete' : 'pending',
+    messages: [],
+    ...kinds[id],
+  })),
+});
 
 /** A set DGII is still validating a document of. */
 const validating = progressOf('sending', [
@@ -257,8 +295,8 @@ describe('runDue, at step 1', () => {
       phase: 'waiting',
       activity: 'awaiting_review',
       portalStep: 1,
-      nextCheckAt: new Date(clock.now().getTime() + MINUTE).toISOString(),
     });
+    expect(await nextRun()).toBe(new Date(clock.now().getTime() + MINUTE).toISOString());
   });
 
   it('says what it does for the step, not that it signs in or reads the portal', async () => {
@@ -427,7 +465,7 @@ describe('runDue, at step 1', () => {
 
 describe('runDue, at other steps', () => {
   it('stops at a step it does not automate yet, saying which', async () => {
-    session.status.mockResolvedValue({ step: 4, logs: [] });
+    session.status.mockResolvedValue({ step: 5, logs: [] });
     await started();
 
     await runDue();
@@ -435,7 +473,7 @@ describe('runDue, at other steps', () => {
     expect(await progress()).toMatchObject({
       phase: 'blocked',
       activity: 'step_not_automated',
-      portalStep: 4,
+      portalStep: 5,
     });
     expect(session.exportApplication).not.toHaveBeenCalled();
   });
@@ -494,15 +532,13 @@ describe('runDue, when something fails', () => {
     expect(await progress()).toMatchObject({
       phase: 'waiting',
       activity: 'portal_unreachable',
-      nextCheckAt: new Date(clock.now().getTime() + 30_000).toISOString(),
     });
+    expect(await nextRun()).toBe(new Date(clock.now().getTime() + 30_000).toISOString());
     clock.advance(30_000);
     await runDue();
 
     expect(portal.sessionFor).toHaveBeenCalledTimes(2);
-    expect((await progress()).nextCheckAt).toBe(
-      new Date(clock.now().getTime() + 60_000).toISOString(),
-    );
+    expect(await nextRun()).toBe(new Date(clock.now().getTime() + 60_000).toISOString());
   });
 
   it('tells the Organization once the portal failed too many times in a row', async () => {
@@ -824,8 +860,8 @@ describe('runDue, at the tests (steps 2 and 3)', () => {
         await runDue();
 
         expect(session.uploadConsumerInvoice.mock.calls).toEqual([
-          [`${RNC}E320000000002.xml`, '<signed E320000000002/>'],
-          [`${RNC}E320000000001.xml`, '<signed E320000000001/>'],
+          ['tests', `${RNC}E320000000002.xml`, '<signed E320000000002/>'],
+          ['tests', `${RNC}E320000000001.xml`, '<signed E320000000001/>'],
         ]);
         expect(await consumerStatuses()).toEqual(['in_process', 'in_process']);
         expect(shownDuring.uploadConsumerInvoice).toBe('uploading_consumer_invoices');
@@ -893,8 +929,8 @@ describe('runDue, at the tests (steps 2 and 3)', () => {
         expect(await progress()).toMatchObject({
           phase: 'waiting',
           activity: 'awaiting_review',
-          nextCheckAt: new Date(clock.now().getTime() + 15_000).toISOString(),
         });
+        expect(await nextRun()).toBe(new Date(clock.now().getTime() + 15_000).toISOString());
       });
     });
   });
@@ -911,5 +947,177 @@ describe('runDue, at the tests (steps 2 and 3)', () => {
     expect(sets.advance).toHaveBeenCalledWith('approvals');
     expect(session.uploadConsumerInvoice).not.toHaveBeenCalled();
     expect(await progress()).toMatchObject({ phase: 'waiting', activity: 'awaiting_review' });
+  });
+});
+
+describe('runDue, at the simulation (step 4)', () => {
+  const atStep4 = (status: Partial<PortalStatus> = {}) =>
+    session.status.mockResolvedValue({ step: 4, logs: [], ...status });
+  const SIMULATION_INVOICES = ['E320000000021', 'E320000000022'].map((encf) => ({
+    id: new Types.ObjectId(),
+    fileName: `${RNC}${encf}.xml`,
+    xml: `<signed ${encf}/>`,
+  }));
+
+  beforeEach(async () => {
+    atStep4();
+    await started();
+  });
+
+  it('sends the simulation step after step in one run, waiting only while DGII validates', async () => {
+    sets.advanceSimulation
+      .mockResolvedValueOnce(simulationOf('ready'))
+      .mockResolvedValueOnce(simulationOf('waiting'))
+      .mockResolvedValueOnce(simulationOf('ready'))
+      .mockResolvedValueOnce(simulationOf('complete'));
+
+    await runDue();
+
+    expect(sets.advanceSimulation).toHaveBeenCalledTimes(4);
+    expect(sets.advanceSimulation).toHaveBeenCalledWith(expect.any(Boolean), ACTOR, {});
+    expect(waits).toEqual([2_000]);
+    expect(session.status).toHaveBeenCalledTimes(1);
+    expect(await progress()).toMatchObject({ phase: 'waiting', activity: 'awaiting_review' });
+  });
+
+  it('hands a simulation it could not finish to the next run, which goes on at once', async () => {
+    await runDue();
+
+    expect(sets.advanceSimulation.mock.calls.length).toBeGreaterThan(10);
+    expect(await progress()).toMatchObject({
+      phase: 'running',
+      activity: 'sending_test_set',
+      portalStep: 4,
+    });
+    expect(await nextRun()).toBe(clock.now().toISOString());
+  });
+
+  it('retries the kinds DGII rejected only with the first step after the Organization started it', async () => {
+    sets.advanceSimulation.mockResolvedValue(simulationOf('complete'));
+    sets.advanceSimulation.mockResolvedValueOnce(simulationOf('ready'));
+
+    await runDue();
+
+    expect(sets.advanceSimulation.mock.calls.map(([retry]) => retry)).toEqual([true, false]);
+  });
+
+  it('does not retry anything when it goes on by itself', async () => {
+    await runDue();
+    sets.advanceSimulation.mockClear();
+    sets.advanceSimulation.mockResolvedValue(simulationOf('complete'));
+
+    await runDue();
+
+    expect(sets.advanceSimulation.mock.calls.map(([retry]) => retry)).toEqual([false]);
+  });
+
+  it('issues again what the portal does not count of what was accepted', async () => {
+    atStep4({ simulationAccepted: { '31': 1, '32_large': 2 } });
+    sets.simulationProgress.mockResolvedValue(
+      simulationOf('ready', {
+        '31': { accepted: 4 },
+        '32_large': { accepted: 2 },
+        '33': { accepted: 1 },
+      }),
+    );
+    sets.advanceSimulation.mockResolvedValue(simulationOf('complete'));
+
+    await runDue();
+
+    // The kinds the portal does not report are left as the engine counts them.
+    expect(sets.advanceSimulation).toHaveBeenCalledWith(true, ACTOR, { '31': 3, '32_large': 0 });
+  });
+
+  it('counts what it issued itself when the portal shows no counts', async () => {
+    sets.advanceSimulation.mockResolvedValue(simulationOf('complete'));
+
+    await runDue();
+
+    expect(sets.simulationProgress).not.toHaveBeenCalled();
+    expect(sets.advanceSimulation).toHaveBeenCalledWith(true, ACTOR, {});
+  });
+
+  it('stops on a kind DGII rejected, with its reasons, for the Organization to start again', async () => {
+    sets.advanceSimulation.mockResolvedValue(
+      simulationOf('blocked', {
+        '41': { status: 'rejected', messages: ['102 RNC comprador no existe'] },
+      }),
+    );
+
+    await runDue();
+
+    expect(await progress()).toMatchObject({
+      phase: 'blocked',
+      activity: 'test_set_rejected',
+      message: 'e-CF 41: 102 RNC comprador no existe',
+      hint: 'support',
+    });
+    expect(session.uploadConsumerInvoice).not.toHaveBeenCalled();
+  });
+
+  it('names the kinds that are not a plain e-CF type', async () => {
+    sets.advanceSimulation.mockResolvedValue(
+      simulationOf('blocked', { '32_summary': { status: 'rejected', messages: ['x'] } }),
+    );
+
+    await runDue();
+
+    expect((await progress()).message).toBe('Resumen de factura de consumo 32: x');
+  });
+
+  describe('once DGII accepted the simulation', () => {
+    beforeEach(() => {
+      sets.advanceSimulation.mockResolvedValue(simulationOf('complete'));
+    });
+
+    it('uploads the consumer invoices to the portal as the simulation’s, once each, in order', async () => {
+      sets.pendingSimulationInvoices.mockResolvedValue(SIMULATION_INVOICES);
+
+      await runDue();
+
+      expect(session.uploadConsumerInvoice.mock.calls).toEqual(
+        SIMULATION_INVOICES.map(({ fileName, xml }) => ['simulation', fileName, xml]),
+      );
+      expect(sets.simulationInvoiceUploaded.mock.calls).toEqual(
+        SIMULATION_INVOICES.map(({ id }) => [id]),
+      );
+      expect(shownDuring.uploadConsumerInvoice).toBe('uploading_consumer_invoices');
+      expect(await progress()).toMatchObject({ phase: 'waiting', activity: 'awaiting_review' });
+    });
+
+    it('waits for the portal to move on when there is nothing more to upload', async () => {
+      await runDue();
+
+      expect(session.uploadConsumerInvoice).not.toHaveBeenCalled();
+      expect(await progress()).toMatchObject({ phase: 'waiting', activity: 'awaiting_review' });
+      expect(await nextRun()).toBe(new Date(clock.now().getTime() + 15_000).toISOString());
+    });
+
+    it('stops when the portal logs an error after the invoices were uploaded', async () => {
+      sets.pendingSimulationInvoices.mockResolvedValueOnce(SIMULATION_INVOICES);
+      await runDue();
+      clock.advance(MINUTE);
+      atStep4({ logs: [INFORMATION, REPRESENTATIVE] });
+
+      await runDue();
+
+      expect(await progress()).toMatchObject({
+        phase: 'blocked',
+        activity: 'test_set_rejected',
+        message: REPRESENTATIVE,
+        hint: 'representative',
+      });
+    });
+
+    it('ignores what the portal logged before the invoices were uploaded', async () => {
+      atStep4({ logs: [REPRESENTATIVE] });
+      sets.pendingSimulationInvoices.mockResolvedValueOnce(SIMULATION_INVOICES);
+      await runDue();
+      clock.advance(MINUTE);
+
+      await runDue();
+
+      expect(await progress()).toMatchObject({ phase: 'waiting', activity: 'awaiting_review' });
+    });
   });
 });

@@ -38,7 +38,7 @@ import {
   unsignedEcfs,
 } from './dataSets';
 import { nextAction, perform, phaseOf, type SetClient, type SetItem } from './setSubmission';
-import type { Simulation } from './simulation';
+import type { NotCounted, Simulation } from './simulation';
 import { automationProgressOf } from './certificationAutomation';
 import { createPortalFileSigning, type PortalFileKind } from './portalFiles';
 import { readWorkbook, type SheetRow } from './workbook';
@@ -494,16 +494,20 @@ export function createCertification({
 
   /**
    * Takes the next step of generating the simulation (stage 4) as `actor`, and says where it
-   * stands. `retry`: the kinds DGII rejected are tried again. Call it again until it is `complete`
-   * or `blocked`.
+   * stands. `retry`: the kinds DGII rejected are tried again. `notCounted`: accepted documents
+   * DGII does not count, which are issued again. Call it again until it is `complete` or `blocked`.
    */
-  async function advanceSimulation(retry: boolean, actor: string): Promise<SimulationProgress> {
+  async function advanceSimulation(
+    retry: boolean,
+    actor: string,
+    notCounted?: NotCounted,
+  ): Promise<SimulationProgress> {
     await requireStarted();
     if ((await currentEnvironment()) !== 'certecf') {
       throw conflict('La simulación se envía al ambiente de certificación de la DGII.');
     }
     try {
-      return await simulation.advance(retry, actor);
+      return await simulation.advance(retry, actor, notCounted);
     } catch (err) {
       throw toAppError(err);
     }
@@ -526,6 +530,9 @@ export function createCertification({
     importSet,
     advance,
     advanceSimulation,
+    simulationProgress: simulation.progress,
+    pendingSimulationInvoices: simulation.pendingConsumerInvoices,
+    simulationInvoiceUploaded: simulation.consumerInvoiceUploaded,
     documentFile,
   };
 }

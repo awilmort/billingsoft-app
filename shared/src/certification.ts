@@ -104,7 +104,7 @@ export const PORTAL_STEP_STAGES = {
  * - `needs_password`: BillingSoft has no valid password for the portal.
  * - `running`: BillingSoft is working in the portal now (`activity` says on what).
  * - `waiting`: DGII has to answer, or the portal could not be reached; BillingSoft checks again on
- *   its own at `nextCheckAt`.
+ *   its own.
  * - `blocked`: DGII refused something, or the step needs the Organization: `message` says what. It
  *   goes on when the Organization retries.
  * - `complete`: DGII's portal shows the certification finished.
@@ -169,7 +169,6 @@ export const automationProgressSchema = z.object({
   /** What the Organization can do about it (`blocked`). */
   hint: z.enum(AUTOMATION_HINTS).optional(),
   /** When BillingSoft checks the portal again on its own (`waiting`). */
-  nextCheckAt: z.iso.datetime().optional(),
   /** When the automation last changed. */
   updatedAt: z.iso.datetime().optional(),
 });

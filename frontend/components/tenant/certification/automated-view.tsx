@@ -2,11 +2,10 @@
 
 import {
   CERTIFICATION_STAGES,
-  PORTAL_STEP_COUNT,
   PORTAL_STEP_STAGES,
   type CertificationState,
 } from '@billingsoft/shared';
-import { AlertTriangle, CheckCircle2, Clock, KeyRound, Loader2, PauseCircle } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, KeyRound, Loader2, PauseCircle } from 'lucide-react';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { useState, type FormEvent } from 'react';
@@ -17,6 +16,12 @@ import {
   StageProgress,
   type StageItem,
 } from '@/components/tenant/certification/stage-list';
+import {
+  KindRows,
+  setKindRows,
+  totalsOf,
+  type KindRow,
+} from '@/components/tenant/certification/kind-progress';
 import { SwitchMode } from '@/components/tenant/certification/switch-mode';
 import { useSetCertification } from '@/components/tenant/certification/use-certification';
 import { Button } from '@/components/ui/button';
@@ -25,6 +30,9 @@ import { api } from '@/lib/api';
 import { CERTIFICATE_PATH } from '@/lib/tenant-routes';
 import { useMoment } from '@/lib/use-moment';
 import { useSubmit } from '@/lib/use-submit';
+
+/** The portal step whose tests are the simulation, not one of the two test sets. */
+const SIMULATION_PORTAL_STEP = 4;
 
 /**
  * The stages, as far as DGII's portal is: the stages whose portal steps are behind the current one
@@ -42,29 +50,27 @@ function automatedStages({ automation }: CertificationState): StageItem[] {
   });
 }
 
-/** The documents DGII has accepted, of those BillingSoft sends to its services for the step's tests. */
-function testsAccepted({ automation, dataSet, approvalSet }: CertificationState) {
-  const sent = (automation.portalStep === 3 ? approvalSet : dataSet)?.documents.filter(
-    ({ kind }) => kind !== 'consumer',
-  );
-  return {
-    done:
-      sent?.filter(({ status }) => status === 'accepted' || status === 'conditionally_accepted')
-        .length ?? 0,
-    total: sent?.length ?? 0,
-  };
+/** The kinds of document DGII asks for at the step's tests, with how many it accepted of each. */
+function testRows({ automation, dataSet, approvalSet, simulation }: CertificationState): KindRow[] {
+  switch (automation.portalStep) {
+    case 2:
+      return setKindRows(dataSet);
+    case 3:
+      return setKindRows(approvalSet);
+    case SIMULATION_PORTAL_STEP:
+      return simulation.requirements;
+    default:
+      return [];
+  }
 }
 
 /** What the automation is doing or did last, in a sentence. */
 function useActivityText() {
   const t = useTranslations('tenant.certification.automated.run');
   return (state: CertificationState) => {
-    const { phase, activity, portalStep } = state.automation;
+    const { phase, activity } = state.automation;
     if (activity === 'sending_test_set')
-      return t('activity.sending_test_set', testsAccepted(state));
-    if (activity === 'step_not_automated') {
-      return t('activity.step_not_automated', { step: portalStep ?? 0 });
-    }
+      return t('activity.sending_test_set', totalsOf(testRows(state)));
     if (activity === 'portal_unreachable' && phase === 'blocked') {
       return t('activity.portal_unreachable_blocked');
     }
@@ -161,7 +167,7 @@ function AutomationStatus({ state, stages }: { state: CertificationState; stages
     idle: PauseCircle,
     needs_password: KeyRound,
     running: Loader2,
-    waiting: Clock,
+    waiting: Loader2,
     blocked: AlertTriangle,
     complete: CheckCircle2,
   }[automation.phase];
@@ -175,14 +181,6 @@ function AutomationStatus({ state, stages }: { state: CertificationState; stages
         <h2 id="automation-status" className="text-xl font-semibold tracking-tight">
           {current ? t(`stages.${current}.title`) : t('automated.run.finishedHeading')}
         </h2>
-        {automation.portalStep && (
-          <p className="text-sm text-muted-foreground">
-            {t('automated.run.portalStep', {
-              step: automation.portalStep,
-              total: PORTAL_STEP_COUNT,
-            })}
-          </p>
-        )}
       </div>
       <div
         role="status"
@@ -194,10 +192,7 @@ function AutomationStatus({ state, stages }: { state: CertificationState; stages
               : 'bg-muted/30'
         }`}
       >
-        <Icon
-          aria-hidden
-          className={`mt-0.5 size-5 shrink-0 ${automation.phase === 'running' ? 'animate-spin' : ''}`}
-        />
+        <Icon aria-hidden className={`mt-0.5 size-5 shrink-0 ${active ? 'animate-spin' : ''}`} />
         <div className="flex flex-col gap-1">
           <p className="font-medium">{activityText(state)}</p>
           {automation.phase === 'blocked' && automation.message && (
@@ -211,13 +206,6 @@ function AutomationStatus({ state, stages }: { state: CertificationState; stages
           {automation.phase === 'blocked' && automation.hint && (
             <p>{t(`automated.run.hint.${automation.hint}`)}</p>
           )}
-          {automation.nextCheckAt && (
-            <p className="text-muted-foreground">
-              {t('automated.run.nextCheck', {
-                time: moment(automation.nextCheckAt, { time: true }),
-              })}
-            </p>
-          )}
           {automation.updatedAt && (
             <p className="text-xs text-muted-foreground">
               {t('automated.run.updated', { time: moment(automation.updatedAt, { time: true }) })}
@@ -225,6 +213,7 @@ function AutomationStatus({ state, stages }: { state: CertificationState; stages
           )}
         </div>
       </div>
+      {automation.phase !== 'complete' && <TestsProgress rows={testRows(state)} />}
       {automation.phase !== 'complete' && (
         <div className="flex flex-wrap gap-3">
           {active ? (
@@ -255,6 +244,27 @@ function AutomationStatus({ state, stages }: { state: CertificationState; stages
       <p className="text-xs text-muted-foreground">{t('automated.run.background')}</p>
       <FormError error={error} />
     </section>
+  );
+}
+
+/** What DGII accepted of the tests of the step, kind by kind: what the Organization waits for. */
+function TestsProgress({ rows }: { rows: KindRow[] }) {
+  const t = useTranslations('tenant.certification.automated.run');
+  if (rows.length === 0) return null;
+  const { accepted, total } = totalsOf(rows);
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="flex flex-col gap-1">
+        <p className="text-sm font-medium">{t('accepted', { accepted, total })}</p>
+        <progress
+          className="h-2 w-full"
+          max={total}
+          value={accepted}
+          aria-label={t('accepted', { accepted, total })}
+        />
+      </div>
+      <KindRows rows={rows} />
+    </div>
   );
 }
 

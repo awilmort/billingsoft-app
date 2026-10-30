@@ -778,6 +778,67 @@ describe('advanceSimulation', () => {
     expect(dgii.callsTo('recepcionfc')).toHaveLength(2);
   });
 
+  it('issues again what DGII says it does not count, until its count is whole', async () => {
+    await generateAll();
+    // DGII restarted the tests: it counts none of the four invoices it had accepted.
+    const notCounted = { '31': 4 } as const;
+
+    let progress = await inTenant(() => certification.advanceSimulation(false, ACTOR, notCounted));
+    expect(progress.phase).toBe('ready');
+    expect(progress.requirements.find(({ id }) => id === '31')).toMatchObject({ accepted: 0 });
+    for (let calls = 0; progress.phase !== 'complete'; calls++) {
+      if (calls > 100) throw new Error('The simulation never finished');
+      progress = await inTenant(() => certification.advanceSimulation(false, ACTOR, notCounted));
+    }
+
+    const invoices = await inTenant(() => EcfDocument.countDocuments({ documentType: '31' }));
+    expect(invoices).toBe(8);
+  });
+
+  describe('the consumer invoices DGII asks for once their summaries are accepted', () => {
+    const pending = () => inTenant(() => certification.pendingSimulationInvoices());
+
+    it('has none until DGII accepted the summaries', async () => {
+      expect(await pending()).toEqual([]);
+    });
+
+    it('gives the full signed e-CF of each, once, in the order issued', async () => {
+      await generateAll();
+
+      const invoices = await pending();
+
+      expect(invoices).toHaveLength(4);
+      for (const { fileName, xml } of invoices) {
+        expect(fileName).toMatch(new RegExp(`^${RNC}E32\\d{10}\\.xml$`));
+        expect(verifiesXmlSignature(xml, certificate.certificateDer)).toBe(true);
+        expect(xml).toContain('<ECF');
+      }
+      await inTenant(() => certification.simulationInvoiceUploaded(invoices[0]!.id));
+      await inTenant(() => certification.simulationInvoiceUploaded(invoices[0]!.id));
+      expect((await pending()).map(({ id }) => String(id))).toEqual(
+        invoices.slice(1).map(({ id }) => String(id)),
+      );
+    });
+
+    it('gives the latest when DGII restarted the tests and they were issued again', async () => {
+      await generateAll();
+      const first = await pending();
+      const notCounted = { '32_summary': 4 } as const;
+      let progress = await inTenant(() =>
+        certification.advanceSimulation(false, ACTOR, notCounted),
+      );
+      for (let calls = 0; progress.phase !== 'complete'; calls++) {
+        if (calls > 100) throw new Error('The simulation never finished');
+        progress = await inTenant(() => certification.advanceSimulation(false, ACTOR, notCounted));
+      }
+
+      const latest = await pending();
+
+      expect(latest).toHaveLength(4);
+      expect(latest.map(({ id }) => String(id))).not.toEqual(first.map(({ id }) => String(id)));
+    });
+  });
+
   it('says why DGII did not take a document', async () => {
     dgii.refuseNext = { service: 'recepcion', status: 400, body: 'Token inválido' };
 

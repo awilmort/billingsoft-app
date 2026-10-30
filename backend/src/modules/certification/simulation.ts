@@ -108,6 +108,20 @@ function phaseOf(requirements: Requirement[]): SimulationProgress['phase'] {
   return 'blocked';
 }
 
+/**
+ * How many accepted documents of each kind DGII does not count (the automated certification reads
+ * DGII's own count, which drops when DGII restarts the tests after a rejection): those are issued
+ * again.
+ */
+export type NotCounted = Partial<Record<SimulationRequirementId, number>>;
+
+/** A small consumer invoice of the simulation, as DGII's portal asks for it after its summary. */
+export interface SimulationInvoice {
+  id: Types.ObjectId;
+  fileName: string;
+  xml: string;
+}
+
 export interface SimulationDependencies {
   invoicing: Pick<Invoicing, 'issueApiDocument'>;
   transmission: Pick<Transmission, 'refresh'>;
@@ -115,7 +129,7 @@ export interface SimulationDependencies {
 
 export function createSimulation({ invoicing, transmission }: SimulationDependencies) {
   /** What the Organization's documents at `certecf` say of each requirement. */
-  async function facts(): Promise<RequirementFacts[]> {
+  async function facts(notCounted: NotCounted): Promise<RequirementFacts[]> {
     const retried = new Set(
       ((await Certification.findOne())?.retriedRejections ?? []).map((id) => String(id)),
     );
@@ -144,7 +158,7 @@ export function createSimulation({ invoicing, transmission }: SimulationDependen
       return {
         id,
         required,
-        accepted: accepted.length,
+        accepted: Math.max(0, accepted.length - (notCounted[id] ?? 0)),
         inProcess: own.filter(({ status }) => status === 'in_process').length,
         issued: own.length,
         latestAccepted: accepted.at(-1)?._id,
@@ -185,13 +199,13 @@ export function createSimulation({ invoicing, transmission }: SimulationDependen
   }
 
   /** Where the simulation stands. */
-  async function progress(): Promise<SimulationProgress> {
-    return progressOf(requirementsOf(await facts()));
+  async function progress(notCounted: NotCounted = {}): Promise<SimulationProgress> {
+    return progressOf(requirementsOf(await facts(notCounted)));
   }
 
   /** Retries each kind DGII rejected: its next document is issued once more. */
   async function retryRejected(): Promise<void> {
-    const rejected = requirementsOf(await facts()).flatMap(({ status, rejected }) =>
+    const rejected = requirementsOf(await facts({})).flatMap(({ status, rejected }) =>
       status === 'rejected' && rejected ? [rejected.documentId] : [],
     );
     if (rejected.length === 0) return;
@@ -308,9 +322,13 @@ export function createSimulation({ invoicing, transmission }: SimulationDependen
    * is `complete` or `blocked`. Two calls at once may issue one document more than DGII asks for,
    * which only counts twice. Expects the Organization's certification started.
    */
-  async function advance(retry: boolean, actor: string): Promise<SimulationProgress> {
+  async function advance(
+    retry: boolean,
+    actor: string,
+    notCounted: NotCounted = {},
+  ): Promise<SimulationProgress> {
     if (retry) await retryRejected();
-    const requirements = requirementsOf(await facts());
+    const requirements = requirementsOf(await facts(notCounted));
     const next = requirements.find(({ issuable }) => issuable);
     if (next) {
       await issue(next, actor);
@@ -322,10 +340,34 @@ export function createSimulation({ invoicing, transmission }: SimulationDependen
       }).sort({ nextPollAt: 1 });
       if (waiting) await transmission.refresh(waiting.documentId);
     }
-    return progress();
+    return progress(notCounted);
   }
 
-  return { progress, advance };
+  /**
+   * The full e-CFs of the consumer invoices DGII accepted the summary of that the portal still has
+   * to be given, in the order issued: the latest, as many as the simulation asks for.
+   */
+  async function pendingConsumerInvoices(): Promise<SimulationInvoice[]> {
+    const uploaded = (await Certification.findOne())?.uploadedSimulationInvoices ?? [];
+    const { required } = SIMULATION_REQUIREMENTS.find(({ id }) => id === '32_summary')!;
+    const invoices = await EcfDocument.find({
+      environment: 'certecf',
+      status: { $in: ACCEPTED_STATUSES },
+      summaryXml: { $type: 'string', $ne: '' },
+    })
+      .sort({ createdAt: 1, _id: 1 })
+      .select('fileName xml');
+    return invoices
+      .map(({ _id, fileName, xml }) => ({ id: _id, fileName, xml }))
+      .slice(-required)
+      .filter(({ id }) => !uploaded.some((done) => done.equals(id)));
+  }
+
+  async function consumerInvoiceUploaded(id: Types.ObjectId): Promise<void> {
+    await Certification.updateOne({}, { $addToSet: { uploadedSimulationInvoices: id } });
+  }
+
+  return { progress, advance, pendingConsumerInvoices, consumerInvoiceUploaded };
 }
 
 export type Simulation = ReturnType<typeof createSimulation>;

@@ -1,4 +1,9 @@
-import { PORTAL_STEP_COUNT, type CertificationSet } from '@billingsoft/shared';
+import {
+  PORTAL_STEP_COUNT,
+  simulationRequirementIdSchema,
+  type CertificationSet,
+  type SimulationRequirementId,
+} from '@billingsoft/shared';
 import * as cheerio from 'cheerio/slim';
 import { REQUEST_TIMEOUT_MS } from '../dgii/http';
 
@@ -50,6 +55,11 @@ export interface PortalStatus {
    * durante esta etapa"): where DGII says why it refused a file.
    */
   logs: string[];
+  /**
+   * Step 4: how many documents of each kind the portal counts as accepted ("Estado actual de las
+   * pruebas de simulación"). It is DGII's own count, which drops when DGII restarts the tests.
+   */
+  simulationAccepted?: Partial<Record<SimulationRequirementId, number>>;
 }
 
 /** One signed-in session; everything an Organization's automation does in the portal goes through it. */
@@ -64,8 +74,15 @@ export interface PortalSession {
    * pruebas"). Every account's set is its own: the e-NCFs DGII accepts are the ones in it.
    */
   downloadTestSet(set: CertificationSet): Promise<Uint8Array>;
-  /** Step 2: uploads the full e-CF of a consumer invoice under DOP 250,000, signed. */
-  uploadConsumerInvoice(fileName: string, signedXml: string): Promise<void>;
+  /**
+   * Steps 2 (`tests`) and 4 (`simulation`): uploads the full e-CF of a consumer invoice under
+   * DOP 250,000, signed, once DGII accepted its summary.
+   */
+  uploadConsumerInvoice(
+    step: ConsumerInvoiceStep,
+    fileName: string,
+    signedXml: string,
+  ): Promise<void>;
 }
 
 export interface PortalClient {
@@ -114,8 +131,43 @@ const TEST_SET_DOWNLOAD: Record<CertificationSet, string> = {
   approvals: `${PORTAL_ROOT}/Postulacion/DescargarSetDatosACECF`,
 };
 
-/** What the portal's button for the consumer invoices of step 2 calls. */
-const CONSUMER_INVOICE_UPLOAD = `${PORTAL_ROOT}/Postulacion/GuardarFacturaConsumo`;
+export type ConsumerInvoiceStep = 'tests' | 'simulation';
+
+/** What the portal's buttons for the consumer invoices of steps 2 and 4 call, and the field each reads. */
+const CONSUMER_INVOICE_UPLOADS: Record<ConsumerInvoiceStep, { path: string; field: string }> = {
+  tests: {
+    path: `${PORTAL_ROOT}/Postulacion/GuardarFacturaConsumo`,
+    field: 'uploadArchivoFactura',
+  },
+  simulation: {
+    path: `${PORTAL_ROOT}/Postulacion/GuardarFacturaConsumoSimulacion`,
+    field: 'uploadArchivoFacturaSimulacion',
+  },
+};
+
+/** The portal's counter of one kind of the simulation: `labelContadorEstadoPrueba` + `31`, `32RFCE`… */
+const SIMULATION_COUNTER = /^labelContadorEstadoPrueba(\d+(?:RFCE)?)$/;
+const SIMULATION_COUNTER_KINDS: Record<string, string> = {
+  '32': '32_large',
+  '32RFCE': '32_summary',
+};
+
+/** What the portal counts as accepted of each kind of the simulation, if its page has the counters. */
+function simulationAccepted($: cheerio.CheerioAPI): PortalStatus['simulationAccepted'] {
+  const accepted: Partial<Record<SimulationRequirementId, number>> = {};
+  $('[id^="labelContadorEstadoPrueba"]').each((_, element) => {
+    const suffix = SIMULATION_COUNTER.exec(element.attribs.id ?? '')?.[1];
+    if (!suffix) return;
+    const kind = simulationRequirementIdSchema.safeParse(
+      SIMULATION_COUNTER_KINDS[suffix] ?? suffix,
+    );
+    const done = /^(\d+)\s*\//.exec(
+      collapse($(element).find('.statusNumbers').first().text()),
+    )?.[1];
+    if (kind.success && done !== undefined) accepted[kind.data] = Number(done);
+  });
+  return Object.keys(accepted).length > 0 ? accepted : undefined;
+}
 
 const FORMS = {
   export: 'form[action$="/Postulacion/Exportar"]',
@@ -277,7 +329,7 @@ export function createPortalClient({ fetch: fetcher = fetch }: { fetch?: typeof 
               .join(' — '),
           )
           .filter(Boolean);
-        return { step: index + 1, logs };
+        return { step: index + 1, logs, simulationAccepted: simulationAccepted($) };
       },
 
       async exportApplication(software) {
@@ -354,10 +406,11 @@ export function createPortalClient({ fetch: fetcher = fetch }: { fetch?: typeof 
         return bytes;
       },
 
-      async uploadConsumerInvoice(fileName, signedXml) {
+      async uploadConsumerInvoice(step, fileName, signedXml) {
+        const { path, field } = CONSUMER_INVOICE_UPLOADS[step];
         const body = new FormData();
-        body.append('uploadArchivoFactura', new Blob([signedXml], { type: 'text/xml' }), fileName);
-        const { response } = await signedIn(CONSUMER_INVOICE_UPLOAD, { method: 'POST', body });
+        body.append(field, new Blob([signedXml], { type: 'text/xml' }), fileName);
+        const { response } = await signedIn(path, { method: 'POST', body });
         if (!response.ok) {
           throw new PortalError(
             `El portal no aceptó la factura de consumo ${fileName} (${response.status}).`,

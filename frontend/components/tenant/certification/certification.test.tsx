@@ -765,7 +765,7 @@ describe('the automated certification', () => {
     expect(items[4]).toContain('En curso');
     expect(items.slice(5).every((item) => item.includes('Pendiente'))).toBe(true);
     expect(screen.getByText('4 de 8 etapas completadas')).toBeDefined();
-    expect(screen.getByText('Paso 4 de 15 del portal de la DGII')).toBeDefined();
+    expect(screen.queryByText(/del portal de la DGII/)).toBeNull();
   });
 
   it('shows DGII’s words and what to do about it when it stopped, and retries after the fix', async () => {
@@ -819,24 +819,22 @@ describe('the automated certification', () => {
     expect(screen.queryByRole('button', { name: 'Reintentar' })).toBeNull();
   });
 
-  it('says when it will check the portal again while DGII reviews', async () => {
+  it('says it is processing, not that it waits, while DGII reviews what was sent', async () => {
     stubApi({
       '/api/certification': {
         status: 200,
-        body: automated({
-          phase: 'waiting',
-          activity: 'awaiting_review',
-          portalStep: 1,
-          nextCheckAt: '2026-10-30T16:05:00.000Z',
-        }),
+        body: automated({ phase: 'waiting', activity: 'awaiting_review', portalStep: 1 }),
       },
     });
     renderAsTenantPage(<CertificationView />);
 
     expect(
-      await screen.findByText(/Esperando a que la DGII lo revise/, { selector: 'p' }),
+      await screen.findByText('En proceso. Verificando los resultados ante la DGII...', {
+        selector: 'p',
+      }),
     ).toBeDefined();
-    expect(screen.getByText(/Próxima consulta al portal: .*12:05/)).toBeDefined();
+    expect(screen.queryByText(/Próxima consulta/)).toBeNull();
+    expect(screen.queryByText(/Esperando/)).toBeNull();
   });
 
   it('pauses the work', async () => {
@@ -893,7 +891,106 @@ describe('the automated certification', () => {
         'Enviando los comprobantes de prueba a la DGII (1 de 3 aceptados)…',
       ),
     ).not.toHaveLength(0);
-    expect(screen.getByText('Paso 2 de 15 del portal de la DGII')).toBeDefined();
+    expect(screen.queryByText(/del portal de la DGII/)).toBeNull();
+  });
+
+  it('shows the tests by kind of document, with how many DGII accepted of each', async () => {
+    const document = (
+      key: string,
+      type: string,
+      status: 'accepted' | 'in_process' | 'ready' | 'rejected',
+      kind: 'ecf' | 'rfce' | 'consumer' = 'ecf',
+      messages: string[] = [],
+    ) => ({ key, kind, type, status, messages });
+    stubApi({
+      '/api/certification': {
+        status: 200,
+        body: automated(
+          { phase: 'running', activity: 'sending_test_set', portalStep: 2 },
+          {
+            dataSet: {
+              phase: 'sending',
+              documents: [
+                document('E310000000001', '31', 'accepted'),
+                document('E310000000002', '31', 'in_process'),
+                document('E410000000001', '41', 'rejected', 'ecf', ['102 RNC no existe']),
+                document('E320000000011', '32', 'ready', 'rfce'),
+                document('E320000000012', '32', 'ready', 'consumer'),
+              ],
+            },
+          },
+        ),
+      },
+    });
+    renderAsTenantPage(<CertificationView />);
+
+    expect(await screen.findByText('1 de 4 comprobantes aceptados por la DGII')).toBeDefined();
+    const rows = screen.getAllByRole('listitem').map((item) => item.textContent);
+    expect(rows.find((row) => row?.includes('Factura de crédito fiscal (31)'))).toContain(
+      '1 de 2En proceso',
+    );
+    expect(rows.find((row) => row?.includes('Compras (41)'))).toContain('0 de 1Rechazado');
+    expect(rows.find((row) => row?.includes('Compras (41)'))).toContain(
+      'E410000000001: 102 RNC no existe',
+    );
+    expect(rows.find((row) => row?.includes('menor de RD$250,000 (32)'))).toContain(
+      '0 de 1Pendiente',
+    );
+    // The small consumer invoice is uploaded, not sent to DGII's services: it is not a row.
+    expect(rows.filter((row) => row?.includes('(32)'))).toHaveLength(1);
+  });
+
+  it('shows the simulation kind by kind while BillingSoft issues it', async () => {
+    const simulation = simulationAt('ready', (id) =>
+      id === '31'
+        ? { accepted: 4, status: 'complete' }
+        : id === '33'
+          ? { status: 'in_process' }
+          : {},
+    );
+    stubApi({
+      '/api/certification': {
+        status: 200,
+        body: automated(
+          { phase: 'running', activity: 'sending_test_set', portalStep: 4 },
+          { simulation },
+        ),
+      },
+    });
+    renderAsTenantPage(<CertificationView />);
+
+    expect(await screen.findByText('4 de 25 comprobantes aceptados por la DGII')).toBeDefined();
+    const rows = screen.getAllByRole('listitem').map((item) => item.textContent);
+    expect(rows.find((row) => row?.includes('Factura de crédito fiscal (31)'))).toContain(
+      '4 de 4Completo',
+    );
+    expect(rows.find((row) => row?.includes('Nota de débito (33)'))).toContain('0 de 1En proceso');
+    expect(rows.find((row) => row?.includes('Pagos al exterior (47)'))).toContain(
+      '0 de 2Pendiente',
+    );
+    expect(screen.getAllByRole('progressbar').length).toBeGreaterThan(11);
+  });
+
+  it('counts what DGII accepted of the simulation while it sends it', async () => {
+    const simulation = simulationAt('ready', (id) =>
+      id === '31' ? { accepted: 4 } : id === '32_large' ? { accepted: 1 } : {},
+    );
+    stubApi({
+      '/api/certification': {
+        status: 200,
+        body: automated(
+          { phase: 'running', activity: 'sending_test_set', portalStep: 4 },
+          { simulation },
+        ),
+      },
+    });
+    renderAsTenantPage(<CertificationView />);
+
+    expect(
+      await screen.findAllByText(
+        'Enviando los comprobantes de prueba a la DGII (5 de 25 aceptados)…',
+      ),
+    ).not.toHaveLength(0);
   });
 
   it.each([
@@ -936,7 +1033,7 @@ describe('the automated certification', () => {
     expect(screen.getByRole('button', { name: 'Reintentar' })).toBeDefined();
   });
 
-  it('says which portal step it does not automate yet', async () => {
+  it('says when it does not automate the stage yet', async () => {
     stubApi({
       '/api/certification': {
         status: 200,
@@ -945,9 +1042,7 @@ describe('the automated certification', () => {
     });
     renderAsTenantPage(<CertificationView />);
 
-    expect(
-      await screen.findAllByText(/todavía no automatiza el paso 4 del portal/),
-    ).not.toHaveLength(0);
+    expect(await screen.findAllByText(/todavía no automatiza esta etapa/)).not.toHaveLength(0);
   });
 
   it('changes the kept password in a modal', async () => {

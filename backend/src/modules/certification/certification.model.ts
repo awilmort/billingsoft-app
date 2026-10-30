@@ -107,6 +107,11 @@ const certificationSchema = new Schema(
      * document DGII rejected is issued again only once that document is among them.
      */
     retriedRejections: { type: [Schema.Types.ObjectId], default: [] },
+    /**
+     * The simulation's consumer invoices (under DOP 250,000) the automated certification already
+     * uploaded to DGII's portal: it asks for each once, after DGII accepted their summaries.
+     */
+    uploadedSimulationInvoices: { type: [Schema.Types.ObjectId], default: [] },
   },
   { timestamps: true },
 );

@@ -138,6 +138,7 @@ function fakePortal({
       case `${ROOT}/Postulacion/Guardar`:
         return Promise.resolve(html('<h1>Recibido</h1>'));
       case `${ROOT}/Postulacion/GuardarFacturaConsumo`:
+      case `${ROOT}/Postulacion/GuardarFacturaConsumoSimulacion`:
         return Promise.resolve(
           holdsSession(cookie)
             ? new Response('{}', { status: consumerUploadStatus })
@@ -213,6 +214,38 @@ describe('createPortalClient', () => {
       expect((await session.status()).logs).toEqual([
         '30/10/2026 9:15 — Error en estructura XML falta la etiqueta (RazonSocialProveedor) y su valor correspondiente',
       ]);
+    });
+
+    it('reads how many documents of each kind the portal counts in the simulation', async () => {
+      const counter = (id: string, text: string) =>
+        `<p id="labelContadorEstadoPrueba${id}"><b class="statusNumbers">${text}</b> Comprobantes.</p>`;
+      const portal = fakePortal({
+        postulacion:
+          flow(4) +
+          counter('31', '4/4') +
+          counter('32', '1/2') +
+          counter('34', '0/2') +
+          counter('47', '2/2') +
+          counter('32RFCE', '3/4'),
+      });
+      const session = await clientOf(portal).sessionFor('131000001', 'right');
+
+      expect((await session.status()).simulationAccepted).toEqual({
+        '31': 4,
+        '32_large': 1,
+        '34': 0,
+        '47': 2,
+        '32_summary': 3,
+      });
+    });
+
+    it('reads no simulation count from the pages of other steps', async () => {
+      const dataTests =
+        '<p id="labelContadorEstadoPrueba"><b class="statusNumbers">5/21</b> Aceptados</p>';
+      const portal = fakePortal({ postulacion: flow(2) + dataTests });
+      const session = await clientOf(portal).sessionFor('131000001', 'right');
+
+      expect((await session.status()).simulationAccepted).toBeUndefined();
     });
 
     it('reads no messages when the portal says there are none', async () => {
@@ -306,7 +339,7 @@ describe('createPortalClient', () => {
       const session = await clientOf(portal).sessionFor('131000001', 'right');
       portal.endSession();
 
-      await session.uploadConsumerInvoice('E320000000013.xml', '<ECF/>');
+      await session.uploadConsumerInvoice('tests', 'E320000000013.xml', '<ECF/>');
 
       const uploads = portal.sent.filter(({ path }) => path.endsWith('/GuardarFacturaConsumo'));
       expect(uploads).toHaveLength(2);
@@ -473,7 +506,7 @@ describe('createPortalClient', () => {
       const portal = fakePortal();
       const session = await clientOf(portal).sessionFor('131000001', 'right');
 
-      await session.uploadConsumerInvoice('131000001E320000000001.xml', '<signed/>');
+      await session.uploadConsumerInvoice('tests', '131000001E320000000001.xml', '<signed/>');
 
       const post = portal.sent.at(-1)!;
       expect(post).toMatchObject({
@@ -485,21 +518,39 @@ describe('createPortalClient', () => {
       expect(await file.text()).toBe('<signed/>');
     });
 
+    it('uploads a simulation invoice as the `uploadArchivoFacturaSimulacion` file of its own route', async () => {
+      const portal = fakePortal();
+      const session = await clientOf(portal).sessionFor('131000001', 'right');
+
+      await session.uploadConsumerInvoice('simulation', '131000001E320000000021.xml', '<signed/>');
+
+      const post = portal.sent.at(-1)!;
+      expect(post).toMatchObject({
+        method: 'POST',
+        path: `${ROOT}/Postulacion/GuardarFacturaConsumoSimulacion`,
+      });
+      const form = post.body as FormData;
+      expect(form.get('uploadArchivoFactura')).toBeNull();
+      const file = form.get('uploadArchivoFacturaSimulacion') as File;
+      expect(file.name).toBe('131000001E320000000021.xml');
+      expect(await file.text()).toBe('<signed/>');
+    });
+
     it('treats the portal ending the session as unavailable', async () => {
       const portal = fakePortal();
       const session = await clientOf(portal).sessionFor('131000001', 'right');
       portal.expireSession();
-      await expect(session.uploadConsumerInvoice('a.xml', '<signed/>')).rejects.toBeInstanceOf(
-        PortalUnavailableError,
-      );
+      await expect(
+        session.uploadConsumerInvoice('tests', 'a.xml', '<signed/>'),
+      ).rejects.toBeInstanceOf(PortalUnavailableError);
     });
 
     it('fails when the portal does not accept the invoice', async () => {
       const portal = fakePortal({ consumerUploadStatus: 400 });
       const session = await clientOf(portal).sessionFor('131000001', 'right');
-      await expect(session.uploadConsumerInvoice('a.xml', '<signed/>')).rejects.toBeInstanceOf(
-        PortalError,
-      );
+      await expect(
+        session.uploadConsumerInvoice('tests', 'a.xml', '<signed/>'),
+      ).rejects.toBeInstanceOf(PortalError);
     });
   });
 });

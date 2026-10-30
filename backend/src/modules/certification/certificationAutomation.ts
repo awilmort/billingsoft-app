@@ -8,6 +8,8 @@ import {
   type AutomationProgress,
   type CertificationSet,
   type SetProgress,
+  type SimulationProgress,
+  type SimulationRequirementId,
 } from '@billingsoft/shared';
 import { AppError } from '../../lib/errors';
 import type { Logger } from '../../lib/logger';
@@ -20,13 +22,16 @@ import { XmlSigningError } from '../dgii/xmlSignature';
 import { currentEnvironment } from '../organizations/environment';
 import { Organization } from '../organizations/organization.model';
 import { Certification, SetDocument, type CertificationAttributes } from './certification.model';
+import type { NotCounted, SimulationInvoice } from './simulation';
 import {
   PortalAuthError,
   PortalError,
   PortalExportError,
   PortalUnavailableError,
+  type ConsumerInvoiceStep,
   type PortalClient,
   type PortalSession,
+  type PortalStatus,
 } from './portalClient';
 import { createPortalFileSigning } from './portalFiles';
 import { meaningOf } from './portalMessages';
@@ -72,6 +77,24 @@ const ACTIVE_PHASES = ['running', 'waiting'] as const;
 /** The tests of each portal step that has them: the set BillingSoft sends to DGII's services. */
 const TEST_SET_OF_STEP: Partial<Record<number, CertificationSet>> = { 2: 'data', 3: 'approvals' };
 
+/** The portal step of the simulation: the documents issued as the Organization's own. */
+const SIMULATION_STEP = 4;
+
+/** A consumer invoice for the portal, and what to record once it was uploaded. */
+interface InvoiceToUpload {
+  fileName: string;
+  xml: string;
+  uploaded(): Promise<void>;
+}
+
+/** How a kind of the simulation is named in what the Organization is told. */
+const kindLabel = (id: SimulationRequirementId) =>
+  id === '32_large'
+    ? 'e-CF 32 de RD$ 250,000 o más'
+    : id === '32_summary'
+      ? 'Resumen de factura de consumo 32'
+      : `e-CF ${id}`;
+
 /** Who the automation signs for: whoever started it. */
 const requestedBy = (automation: StoredAutomation) =>
   automation.requestedBy ?? 'system:certification-automation';
@@ -92,8 +115,6 @@ export function automationProgressOf(
     portalStep: automation?.portalStep ?? undefined,
     message: automation?.message ?? undefined,
     hint: automation?.hint ?? undefined,
-    nextCheckAt:
-      phase === 'waiting' && automation?.nextRunAt ? automation.nextRunAt.toISOString() : undefined,
     updatedAt: automation?.updatedAt?.toISOString(),
   };
 }
@@ -102,6 +123,14 @@ export function automationProgressOf(
 export interface CertificationSets {
   importSet(set: CertificationSet, xlsx: Uint8Array, actor: string): Promise<SetProgress>;
   advance(set: CertificationSet): Promise<SetProgress>;
+  advanceSimulation(
+    retry: boolean,
+    actor: string,
+    notCounted?: NotCounted,
+  ): Promise<SimulationProgress>;
+  simulationProgress(): Promise<SimulationProgress>;
+  pendingSimulationInvoices(): Promise<SimulationInvoice[]>;
+  simulationInvoiceUploaded(id: SimulationInvoice['id']): Promise<void>;
 }
 
 export interface CertificationAutomationDependencies {
@@ -307,25 +336,24 @@ export function createCertificationAutomation({
   }
 
   /**
-   * Uploads the consumer invoices of the data set to the portal, which asks for them once DGII has
-   * accepted their summaries; then DGII's answer is the first error the portal logs. Nothing is
-   * said while it has none. Starting again after an error takes what it said as answered.
+   * Uploads consumer invoices to the portal, which asks for them once DGII has accepted their
+   * summaries; then DGII's answer is the first error the portal logs. Nothing is said while it has
+   * none. Starting again after an error takes what it said as answered.
    */
-  async function consumerInvoices(
+  async function uploadInvoices(
+    step: ConsumerInvoiceStep,
     session: PortalSession,
+    pending: InvoiceToUpload[],
     logs: string[],
     automation: StoredAutomation,
     restarted: boolean,
   ): Promise<Outcome | undefined> {
-    const pending = await SetDocument.find({ set: 'data', kind: 'consumer', status: 'ready' }).sort(
-      { createdAt: 1, _id: 1 },
-    );
     if (pending.length > 0) {
       await doing('uploading_consumer_invoices');
       await record({ logsBefore: logs });
       for (const invoice of pending) {
-        await session.uploadConsumerInvoice(invoice.fileName, invoice.xml);
-        await SetDocument.updateOne({ _id: invoice._id }, { status: 'in_process' });
+        await session.uploadConsumerInvoice(step, invoice.fileName, invoice.xml);
+        await invoice.uploaded();
       }
       return {
         phase: 'waiting',
@@ -347,18 +375,37 @@ export function createCertificationAutomation({
     };
   }
 
+  /** The consumer invoices of the data set the portal has not been given. */
+  async function dataSetInvoices(): Promise<InvoiceToUpload[]> {
+    const invoices = await SetDocument.find({
+      set: 'data',
+      kind: 'consumer',
+      status: 'ready',
+    }).sort({ createdAt: 1, _id: 1 });
+    return invoices.map(({ _id, fileName, xml }) => ({
+      fileName,
+      xml,
+      uploaded: async () => {
+        await SetDocument.updateOne({ _id }, { status: 'in_process' });
+      },
+    }));
+  }
+
   /**
-   * Sends `set` the way the wizard's page does: one step after another (each sends a document or
-   * asks for DGII's verdict on one), pausing a moment only while DGII is validating, until the set
-   * is done or stopped, the run has had its time, or the automation was paused.
+   * Keeps taking `step`s the way the wizard's page does: one after another (each sends a document
+   * or asks for DGII's verdict on one), pausing a moment only while DGII is validating, until it
+   * is finished, the run has had its time, or the automation was paused.
    */
-  async function send(set: CertificationSet): Promise<SetProgress> {
+  async function keepGoing<T>(
+    step: () => Promise<T>,
+    outlook: (progress: T) => 'finished' | 'validating' | 'sending',
+  ): Promise<T> {
     const until = now().getTime() + SENDING_RUN_MS;
     for (;;) {
-      const progress = await sets.advance(set);
+      const progress = await step();
+      const next = outlook(progress);
       if (
-        progress.phase === 'complete' ||
-        progress.phase === 'blocked' ||
+        next === 'finished' ||
         now().getTime() >= until ||
         !(await Certification.exists({
           mode: 'automated',
@@ -367,11 +414,20 @@ export function createCertificationAutomation({
       ) {
         return progress;
       }
-      if (progress.documents.some(({ status }) => status === 'in_process')) {
-        await wait(VERDICT_POLL_INTERVAL_MS);
-      }
+      if (next === 'validating') await wait(VERDICT_POLL_INTERVAL_MS);
     }
   }
+
+  const send = (set: CertificationSet) =>
+    keepGoing(
+      () => sets.advance(set),
+      ({ phase, documents }) =>
+        phase === 'complete' || phase === 'blocked'
+          ? 'finished'
+          : documents.some(({ status }) => status === 'in_process')
+            ? 'validating'
+            : 'sending',
+    );
 
   /**
    * Steps 2 and 3: the tests. BillingSoft builds and signs the documents from the set DGII made
@@ -404,9 +460,96 @@ export function createCertificationAutomation({
       return { phase: 'running', activity: 'sending_test_set', runAgainInMs: 0 };
     }
     const consumer =
-      set === 'data' ? await consumerInvoices(session, logs, automation, restarted) : undefined;
+      set === 'data'
+        ? await uploadInvoices(
+            'tests',
+            session,
+            await dataSetInvoices(),
+            logs,
+            automation,
+            restarted,
+          )
+        : undefined;
     return (
       consumer ?? {
+        phase: 'waiting',
+        activity: 'awaiting_review',
+        runAgainInMs: TESTS_REVIEW_CHECK_INTERVAL_MS,
+      }
+    );
+  }
+
+  /**
+   * The accepted documents of each kind of the simulation that DGII's portal does not count: when
+   * DGII restarts the tests after a rejection its count drops, and what it no longer counts is
+   * issued again. Worked out once per run, from the count the run began with.
+   */
+  async function uncounted(counted: PortalStatus['simulationAccepted']): Promise<NotCounted> {
+    if (!counted) return {};
+    const { requirements } = await sets.simulationProgress();
+    return Object.fromEntries(
+      requirements.flatMap(({ id, accepted }) =>
+        counted[id] === undefined ? [] : [[id, Math.max(0, accepted - counted[id])]],
+      ),
+    );
+  }
+
+  /** The first kind of the simulation DGII rejected, with its reasons. */
+  const rejectionOf = ({ requirements }: SimulationProgress) => {
+    const { id, messages } = requirements.find(({ status }) => status === 'rejected')!;
+    return [`${kindLabel(id)}:`, ...messages].join(' ');
+  };
+
+  /**
+   * Step 4: the simulation. BillingSoft issues the documents DGII asks for as the Organization's
+   * own (the wizard's engine, which the portal's own count keeps honest), sends them one after
+   * another, and uploads the consumer invoices when their summaries are accepted. A kind DGII
+   * rejects stops it; it goes on, issuing that kind again, when the Organization starts again.
+   */
+  async function simulation(
+    session: PortalSession,
+    status: PortalStatus,
+    automation: StoredAutomation,
+    restarted: boolean,
+  ): Promise<Outcome> {
+    const actor = requestedBy(automation);
+    const notCounted = await uncounted(status.simulationAccepted);
+    let retry = restarted;
+    const progress = await keepGoing(
+      async () => {
+        const next = await sets.advanceSimulation(retry, actor, notCounted);
+        retry = false;
+        return next;
+      },
+      ({ phase }) =>
+        phase === 'complete' || phase === 'blocked'
+          ? 'finished'
+          : phase === 'waiting'
+            ? 'validating'
+            : 'sending',
+    );
+    if (progress.phase === 'blocked') {
+      const message = rejectionOf(progress);
+      return { phase: 'blocked', activity: 'test_set_rejected', message, hint: hintFor(message) };
+    }
+    if (progress.phase !== 'complete') {
+      return { phase: 'running', activity: 'sending_test_set', runAgainInMs: 0 };
+    }
+    const pending = (await sets.pendingSimulationInvoices()).map(({ id, fileName, xml }) => ({
+      fileName,
+      xml,
+      uploaded: () => sets.simulationInvoiceUploaded(id),
+    }));
+    const upload = await uploadInvoices(
+      'simulation',
+      session,
+      pending,
+      status.logs,
+      automation,
+      restarted,
+    );
+    return (
+      upload ?? {
         phase: 'waiting',
         activity: 'awaiting_review',
         runAgainInMs: TESTS_REVIEW_CHECK_INTERVAL_MS,
@@ -432,7 +575,8 @@ export function createCertificationAutomation({
       organization.rnc,
       secrets.decrypt(certification.portalPassword),
     );
-    const { step: portalStep, logs } = await session.status();
+    const status = await session.status();
+    const { step: portalStep, logs } = status;
     await record({ portalStep });
 
     if (portalStep === PORTAL_STEP_COUNT) {
@@ -441,8 +585,11 @@ export function createCertificationAutomation({
       return { phase: 'complete', activity: 'finished' };
     }
     if (portalStep === 1) return application(session, logs, automation);
+    // Starting (or retrying) is what the Organization does to go on after an error it was told.
+    const restarted = automation.activity === 'starting';
     const set = TEST_SET_OF_STEP[portalStep];
-    if (set) return tests(set, session, logs, automation, automation.activity === 'starting');
+    if (set) return tests(set, session, logs, automation, restarted);
+    if (portalStep === SIMULATION_STEP) return simulation(session, status, automation, restarted);
     return { phase: 'blocked', activity: 'step_not_automated' };
   }
 
