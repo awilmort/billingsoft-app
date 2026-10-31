@@ -999,6 +999,11 @@ describe('the automated certification', () => {
       'Descargando el set de pruebas de la DGII y firmando los comprobantes con su certificado…',
     ],
     ['uploading_consumer_invoices', 'Subiendo al portal las facturas de consumo firmadas…'],
+    [
+      'generating_printed',
+      'Generando las representaciones impresas (PDF) de los comprobantes de la simulación…',
+    ],
+    ['uploading_printed', 'Enviando las representaciones impresas a la DGII…'],
   ] as const)('says what it does when it is %s', async (activity, text) => {
     stubApi({
       '/api/certification': {
@@ -1031,6 +1036,29 @@ describe('the automated certification', () => {
     ).toBeDefined();
     expect(screen.getAllByText('La DGII no aceptó lo enviado en las pruebas.')).not.toHaveLength(0);
     expect(screen.getByRole('button', { name: 'Reintentar' })).toBeDefined();
+  });
+
+  it('shows DGII’s words when it did not accept the printed representations', async () => {
+    stubApi({
+      '/api/certification': {
+        status: 200,
+        body: automated({
+          phase: 'blocked',
+          activity: 'printed_rejected',
+          portalStep: 5,
+          message: 'El QR de la representación impresa no es válido',
+          hint: 'support',
+        }),
+      },
+    });
+    renderAsTenantPage(<CertificationView />);
+
+    expect(
+      await screen.findByText(/La DGII indicó: El QR de la representación impresa no es válido/),
+    ).toBeDefined();
+    expect(
+      screen.getAllByText('La DGII no aceptó las representaciones impresas.'),
+    ).not.toHaveLength(0);
   });
 
   it('says when it does not automate the stage yet', async () => {

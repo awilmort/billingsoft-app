@@ -788,21 +788,38 @@ describe('advanceSimulation', () => {
     expect(dgii.callsTo('recepcionfc')).toHaveLength(2);
   });
 
-  it('issues again what DGII says it does not count, until its count is whole', async () => {
-    await generateAll();
-    // DGII restarted the tests: it counts none of the four invoices it had accepted.
-    const notCounted = { '31': 4 } as const;
+  it('issues again what DGII stopped counting when it rejected a document', async () => {
+    rejectSummaries();
 
-    let progress = await inTenant(() => certification.advanceSimulation(false, ACTOR, notCounted));
-    expect(progress.phase).toBe('ready');
-    expect(progress.requirements.find(({ id }) => id === '31')).toMatchObject({ accepted: 0 });
-    for (let calls = 0; progress.phase !== 'complete'; calls++) {
-      if (calls > 100) throw new Error('The simulation never finished');
-      progress = await inTenant(() => certification.advanceSimulation(false, ACTOR, notCounted));
-    }
+    const { progress } = await generateAll();
 
+    // The summaries, issued last, were rejected: DGII restarted the tests, so everything issued
+    // before them was issued again, and only that counts.
+    expect(progress.phase).toBe('blocked');
+    expect(
+      progress.requirements
+        .filter(({ id }) => id !== '32_summary')
+        .every(({ status, accepted, required }) => status === 'complete' && accepted === required),
+    ).toBe(true);
     const invoices = await inTenant(() => EcfDocument.countDocuments({ documentType: '31' }));
     expect(invoices).toBe(8);
+  });
+
+  it('counts none of what was accepted before a rejection, while the kinds are issued again', async () => {
+    await generateAll();
+    const sevens = await inTenant(() =>
+      EcfDocument.find({ documentType: '47' }).sort({ createdAt: 1, _id: 1 }),
+    );
+    await inTenant(() =>
+      EcfDocument.updateOne({ _id: sevens.at(-1)!._id }, { status: 'rejected' }),
+    );
+
+    const { requirements } = (await state()).simulation;
+
+    // Every document accepted before the rejected one no longer counts; those after it do.
+    expect(requirements.find(({ id }) => id === '31')).toMatchObject({ accepted: 0 });
+    expect(requirements.find(({ id }) => id === '47')).toMatchObject({ accepted: 0 });
+    expect(requirements.find(({ id }) => id === '32_summary')).toMatchObject({ accepted: 4 });
   });
 
   describe('the consumer invoices DGII asks for once their summaries are accepted', () => {
@@ -830,22 +847,49 @@ describe('advanceSimulation', () => {
       );
     });
 
-    it('gives the latest when DGII restarted the tests and they were issued again', async () => {
+    it('gives only the accepted ones when a rejection made them be issued again', async () => {
+      rejectSummaries();
       await generateAll();
-      const first = await pending();
-      const notCounted = { '32_summary': 4 } as const;
-      let progress = await inTenant(() =>
-        certification.advanceSimulation(false, ACTOR, notCounted),
-      );
-      for (let calls = 0; progress.phase !== 'complete'; calls++) {
-        if (calls > 100) throw new Error('The simulation never finished');
-        progress = await inTenant(() => certification.advanceSimulation(false, ACTOR, notCounted));
+      dgii.rfceAnswer = { codigo: 1, estado: 'Aceptado', mensajes: [], secuenciaUtilizada: true };
+      await generateAll(true);
+
+      const invoices = await pending();
+
+      expect(invoices).toHaveLength(4);
+    });
+  });
+
+  describe('the printed representations DGII asks for after the simulation (step 5)', () => {
+    const printed = () => inTenant(() => certification.simulationPrintedRepresentations());
+
+    it('renders a PDF of the latest accepted document of each kind, within the portal’s 10 MB', async () => {
+      await generateAll();
+
+      const files = await printed();
+
+      expect(files.map(({ id }) => id)).toEqual(SIMULATION_REQUIREMENTS.map(({ id }) => id));
+      for (const { fileName, pdf } of files) {
+        expect(fileName).toMatch(new RegExp(`^${RNC}E\\d{2}\\d{10}\\.pdf$`));
+        expect(pdf.subarray(0, 5).toString()).toBe('%PDF-');
       }
+      const size = files.reduce((sum, { pdf }) => sum + pdf.length, 0);
+      expect(size).toBeLessThan(10 * 1024 * 1024);
+      const latest = await inTenant(() =>
+        EcfDocument.find({ documentType: '45' }).sort({ createdAt: -1, _id: -1 }),
+      );
+      expect(files.find(({ id }) => id === '45')!.fileName).toBe(
+        latest[0]!.fileName.replace('.xml', '.pdf'),
+      );
+    });
 
-      const latest = await pending();
+    it('refuses while a kind has no accepted document', async () => {
+      rejectSummaries();
+      await generateAll();
 
-      expect(latest).toHaveLength(4);
-      expect(latest.map(({ id }) => String(id))).not.toEqual(first.map(({ id }) => String(id)));
+      const error = await rejection(printed());
+
+      expect(error.status).toBe(409);
+      expect(error.message).toContain('comprobante aceptado');
     });
   });
 

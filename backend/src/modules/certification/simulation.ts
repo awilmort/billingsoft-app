@@ -13,6 +13,7 @@ import Big from 'big.js';
 import type { Types } from 'mongoose';
 import { AppError } from '../../lib/errors';
 import type { Invoicing } from '../documents/invoicing.service';
+import { renderDocumentPdf } from '../documents/documentPdf';
 import { EcfDocument } from '../documents/ecfDocument.model';
 import { issuedContent } from '../documents/issuedContent';
 import { currentOrganizationId } from '../../tenancy/tenantContext';
@@ -34,8 +35,10 @@ import { messagesOf } from './setSubmission';
  * and send each type, not for particular ones. The notes (33, 34) modify one of the Organization's
  * accepted invoices (31).
  *
- * A kind DGII rejects stops (issuing it again would most likely be rejected again) until the
- * Organization asks to retry, which tries each rejected kind once more.
+ * DGII restarts the tests whenever it rejects a document: what it had accepted before no longer
+ * counts, so neither does it here (`facts`). A kind DGII rejects stops (issuing it again would
+ * most likely be rejected again) until the Organization asks to retry, which tries each rejected
+ * kind once more.
  */
 
 const ACCEPTED_STATUSES: DocumentStatus[] = ['accepted', 'conditionally_accepted'];
@@ -237,18 +240,18 @@ function phaseOf(requirements: Requirement[]): SimulationProgress['phase'] {
   return 'blocked';
 }
 
-/**
- * How many accepted documents of each kind DGII does not count (the automated certification reads
- * DGII's own count, which drops when DGII restarts the tests after a rejection): those are issued
- * again.
- */
-export type NotCounted = Partial<Record<SimulationRequirementId, number>>;
-
 /** A small consumer invoice of the simulation, as DGII's portal asks for it after its summary. */
 export interface SimulationInvoice {
   id: Types.ObjectId;
   fileName: string;
   xml: string;
+}
+
+/** The printed representation (PDF) of the document of a kind that DGII's portal asks for at step 5. */
+export interface PrintedRepresentation {
+  id: SimulationRequirementId;
+  fileName: string;
+  pdf: Buffer;
 }
 
 export interface SimulationDependencies {
@@ -258,7 +261,7 @@ export interface SimulationDependencies {
 
 export function createSimulation({ invoicing, transmission }: SimulationDependencies) {
   /** What the Organization's documents at `certecf` say of each requirement. */
-  async function facts(notCounted: NotCounted): Promise<RequirementFacts[]> {
+  async function facts(): Promise<RequirementFacts[]> {
     const retried = new Set(
       ((await Certification.findOne())?.retriedRejections ?? []).map((id) => String(id)),
     );
@@ -278,16 +281,23 @@ export function createSimulation({ invoicing, transmission }: SimulationDependen
         },
       },
     ]);
+    // DGII restarts the tests when it rejects a document: only what was issued after the latest
+    // rejection counts as accepted.
+    const counted = documents.slice(
+      documents.findLastIndex(({ status }) => status === 'rejected') + 1,
+    );
+    const kindOf = (list: typeof documents, id: SimulationRequirementId) =>
+      list.filter((document) => requirementOf(document.documentType, document.summary) === id);
     return SIMULATION_REQUIREMENTS.map(({ id, required }) => {
-      const own = documents.filter(
-        (document) => requirementOf(document.documentType, document.summary) === id,
+      const own = kindOf(documents, id);
+      const accepted = kindOf(counted, id).filter(({ status }) =>
+        ACCEPTED_STATUSES.includes(status),
       );
-      const accepted = own.filter(({ status }) => ACCEPTED_STATUSES.includes(status));
       const latest = own.at(-1);
       return {
         id,
         required,
-        accepted: Math.max(0, accepted.length - (notCounted[id] ?? 0)),
+        accepted: accepted.length,
         inProcess: own.filter(({ status }) => status === 'in_process').length,
         latestAccepted: accepted.at(-1)?._id,
         rejected:
@@ -327,13 +337,13 @@ export function createSimulation({ invoicing, transmission }: SimulationDependen
   }
 
   /** Where the simulation stands. */
-  async function progress(notCounted: NotCounted = {}): Promise<SimulationProgress> {
-    return progressOf(requirementsOf(await facts(notCounted)));
+  async function progress(): Promise<SimulationProgress> {
+    return progressOf(requirementsOf(await facts()));
   }
 
   /** Retries each kind DGII rejected: its next document is issued once more. */
   async function retryRejected(): Promise<void> {
-    const rejected = requirementsOf(await facts({})).flatMap(({ status, rejected }) =>
+    const rejected = requirementsOf(await facts()).flatMap(({ status, rejected }) =>
       status === 'rejected' && rejected ? [rejected.documentId] : [],
     );
     if (rejected.length === 0) return;
@@ -430,13 +440,9 @@ export function createSimulation({ invoicing, transmission }: SimulationDependen
    * is `complete` or `blocked`. Two calls at once may issue one document more than DGII asks for,
    * which only counts twice. Expects the Organization's certification started.
    */
-  async function advance(
-    retry: boolean,
-    actor: string,
-    notCounted: NotCounted = {},
-  ): Promise<SimulationProgress> {
+  async function advance(retry: boolean, actor: string): Promise<SimulationProgress> {
     if (retry) await retryRejected();
-    const requirements = requirementsOf(await facts(notCounted));
+    const requirements = requirementsOf(await facts());
     const next = requirements.find(({ issuable }) => issuable);
     if (next) {
       await issue(next, actor);
@@ -448,7 +454,7 @@ export function createSimulation({ invoicing, transmission }: SimulationDependen
       }).sort({ nextPollAt: 1 });
       if (waiting) await transmission.refresh(waiting.documentId);
     }
-    return progress(notCounted);
+    return progress();
   }
 
   /**
@@ -475,7 +481,38 @@ export function createSimulation({ invoicing, transmission }: SimulationDependen
     await Certification.updateOne({}, { $addToSet: { uploadedSimulationInvoices: id } });
   }
 
-  return { progress, advance, pendingConsumerInvoices, consumerInvoiceUploaded };
+  /**
+   * The printed representations DGII asks for after the simulation (step 5): one for each kind, of
+   * the latest document it accepted, since DGII wants them for the e-CFs of the simulation.
+   */
+  async function printedRepresentations(): Promise<PrintedRepresentation[]> {
+    const requirements = requirementsOf(await facts());
+    return Promise.all(
+      requirements.map(async ({ id, latestAccepted }) => {
+        const document = latestAccepted && (await EcfDocument.findById(latestAccepted));
+        if (!document) {
+          throw new AppError(
+            409,
+            'CONFLICT',
+            'La simulación todavía no tiene un comprobante aceptado de cada tipo.',
+          );
+        }
+        return {
+          id,
+          fileName: document.fileName.replace(/\.xml$/, '.pdf'),
+          pdf: await renderDocumentPdf(document),
+        };
+      }),
+    );
+  }
+
+  return {
+    progress,
+    advance,
+    pendingConsumerInvoices,
+    consumerInvoiceUploaded,
+    printedRepresentations,
+  };
 }
 
 export type Simulation = ReturnType<typeof createSimulation>;

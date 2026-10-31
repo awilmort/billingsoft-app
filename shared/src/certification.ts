@@ -13,7 +13,7 @@ import { dgiiEnvironmentSchema } from './dgii';
  * - `application`: 1, the Postulación.
  * - `data_tests`: 2, the test e-CFs from DGII's data set.
  * - `approval_tests`: 3, the commercial approvals from DGII's data set.
- * - `simulation`: 4, documents issued like real operations (generated from DGII's data set).
+ * - `simulation`: 4, documents issued like real operations (a sample sale of each type DGII asks).
  * - `printed`: 5 and 6, their printed representations.
  * - `communication`: 7 to 11, DGII calling the Organization's reception and approval URLs.
  * - `production`: 12 to 15, production URLs, sworn declaration, final check.
@@ -135,6 +135,9 @@ export const AUTOMATION_ACTIVITIES = [
   'sending_test_set',
   'uploading_consumer_invoices',
   'test_set_rejected',
+  'generating_printed',
+  'uploading_printed',
+  'printed_rejected',
   'step_not_automated',
   'password_rejected',
   'portal_unreachable',

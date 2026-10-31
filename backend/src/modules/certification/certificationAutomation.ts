@@ -22,7 +22,7 @@ import { XmlSigningError } from '../dgii/xmlSignature';
 import { currentEnvironment } from '../organizations/environment';
 import { Organization } from '../organizations/organization.model';
 import { Certification, SetDocument, type CertificationAttributes } from './certification.model';
-import type { NotCounted, SimulationInvoice } from './simulation';
+import type { PrintedRepresentation, SimulationInvoice } from './simulation';
 import {
   PortalAuthError,
   PortalError,
@@ -31,7 +31,6 @@ import {
   type ConsumerInvoiceStep,
   type PortalClient,
   type PortalSession,
-  type PortalStatus,
 } from './portalClient';
 import { createPortalFileSigning } from './portalFiles';
 import { meaningOf } from './portalMessages';
@@ -79,6 +78,9 @@ const TEST_SET_OF_STEP: Partial<Record<number, CertificationSet>> = { 2: 'data',
 
 /** The portal step of the simulation: the documents issued as the Organization's own. */
 const SIMULATION_STEP = 4;
+/** The portal steps of the simulation's printed representations: sending them, DGII validating them. */
+const PRINTED_STEP = 5;
+const PRINTED_VALIDATION_STEP = 6;
 
 /** A consumer invoice for the portal, and what to record once it was uploaded. */
 interface InvoiceToUpload {
@@ -123,13 +125,9 @@ export function automationProgressOf(
 export interface CertificationSets {
   importSet(set: CertificationSet, xlsx: Uint8Array, actor: string): Promise<SetProgress>;
   advance(set: CertificationSet): Promise<SetProgress>;
-  advanceSimulation(
-    retry: boolean,
-    actor: string,
-    notCounted?: NotCounted,
-  ): Promise<SimulationProgress>;
-  simulationProgress(): Promise<SimulationProgress>;
+  advanceSimulation(retry: boolean, actor: string): Promise<SimulationProgress>;
   pendingSimulationInvoices(): Promise<SimulationInvoice[]>;
+  simulationPrintedRepresentations(): Promise<PrintedRepresentation[]>;
   simulationInvoiceUploaded(id: SimulationInvoice['id']): Promise<void>;
 }
 
@@ -217,6 +215,7 @@ export function createCertificationAutomation({
     const { automation } = certification;
     if (automation.phase === 'blocked') {
       automation.applicationSubmittedAt = undefined;
+      automation.printedSubmittedAt = undefined;
       automation.logsBefore = undefined;
       automation.applicationAttempts = 0;
     }
@@ -479,21 +478,6 @@ export function createCertificationAutomation({
     );
   }
 
-  /**
-   * The accepted documents of each kind of the simulation that DGII's portal does not count: when
-   * DGII restarts the tests after a rejection its count drops, and what it no longer counts is
-   * issued again. Worked out once per run, from the count the run began with.
-   */
-  async function uncounted(counted: PortalStatus['simulationAccepted']): Promise<NotCounted> {
-    if (!counted) return {};
-    const { requirements } = await sets.simulationProgress();
-    return Object.fromEntries(
-      requirements.flatMap(({ id, accepted }) =>
-        counted[id] === undefined ? [] : [[id, Math.max(0, accepted - counted[id])]],
-      ),
-    );
-  }
-
   /** The first kind of the simulation DGII rejected, with its reasons. */
   const rejectionOf = ({ requirements }: SimulationProgress) => {
     const { id, messages } = requirements.find(({ status }) => status === 'rejected')!;
@@ -502,22 +486,21 @@ export function createCertificationAutomation({
 
   /**
    * Step 4: the simulation. BillingSoft issues the documents DGII asks for as the Organization's
-   * own (the wizard's engine, which the portal's own count keeps honest), sends them one after
+   * own (the wizard's engine), sends them one after
    * another, and uploads the consumer invoices when their summaries are accepted. A kind DGII
    * rejects stops it; it goes on, issuing that kind again, when the Organization starts again.
    */
   async function simulation(
     session: PortalSession,
-    status: PortalStatus,
+    logs: string[],
     automation: StoredAutomation,
     restarted: boolean,
   ): Promise<Outcome> {
     const actor = requestedBy(automation);
-    const notCounted = await uncounted(status.simulationAccepted);
     let retry = restarted;
     const progress = await keepGoing(
       async () => {
-        const next = await sets.advanceSimulation(retry, actor, notCounted);
+        const next = await sets.advanceSimulation(retry, actor);
         retry = false;
         return next;
       },
@@ -544,7 +527,7 @@ export function createCertificationAutomation({
       'simulation',
       session,
       pending,
-      status.logs,
+      logs,
       automation,
       restarted,
     );
@@ -555,6 +538,47 @@ export function createCertificationAutomation({
         runAgainInMs: TESTS_REVIEW_CHECK_INTERVAL_MS,
       }
     );
+  }
+
+  /**
+   * Step 5: the printed representations of the simulation's e-CFs, rendered as PDFs from the
+   * documents DGII accepted and uploaded together; then DGII validates them (step 6). DGII's answer
+   * is the first error it logs for the step after the upload: a print it found wrong (its QR, its
+   * format) is not something BillingSoft can tell how to fix, so it stops, and goes on when the
+   * Organization starts again.
+   */
+  async function printedRepresentations(
+    session: PortalSession,
+    logs: string[],
+    automation: StoredAutomation,
+  ): Promise<Outcome> {
+    if (automation.printedSubmittedAt) {
+      const refusal = refusalAfter(logs, automation.logsBefore);
+      if (!refusal) {
+        return {
+          phase: 'waiting',
+          activity: 'awaiting_review',
+          runAgainInMs: TESTS_REVIEW_CHECK_INTERVAL_MS,
+        };
+      }
+      return {
+        phase: 'blocked',
+        activity: 'printed_rejected',
+        message: refusal.log,
+        hint: hintFor(refusal.log),
+      };
+    }
+
+    await doing('generating_printed');
+    const files = await sets.simulationPrintedRepresentations();
+    await doing('uploading_printed');
+    await session.uploadPrintedRepresentations(files);
+    await record({ printedSubmittedAt: now(), logsBefore: logs });
+    return {
+      phase: 'waiting',
+      activity: 'awaiting_review',
+      runAgainInMs: TESTS_REVIEW_CHECK_INTERVAL_MS,
+    };
   }
 
   /**
@@ -589,7 +613,15 @@ export function createCertificationAutomation({
     const restarted = automation.activity === 'starting';
     const set = TEST_SET_OF_STEP[portalStep];
     if (set) return tests(set, session, logs, automation, restarted);
-    if (portalStep === SIMULATION_STEP) return simulation(session, status, automation, restarted);
+    if (portalStep === SIMULATION_STEP) return simulation(session, logs, automation, restarted);
+    if (portalStep === PRINTED_STEP) return printedRepresentations(session, logs, automation);
+    if (portalStep === PRINTED_VALIDATION_STEP) {
+      return {
+        phase: 'waiting',
+        activity: 'awaiting_review',
+        runAgainInMs: REVIEW_CHECK_INTERVAL_MS,
+      };
+    }
     return { phase: 'blocked', activity: 'step_not_automated' };
   }
 

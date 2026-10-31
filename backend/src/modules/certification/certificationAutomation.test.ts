@@ -117,6 +117,9 @@ beforeEach(async () => {
     uploadConsumerInvoice: vi.fn<PortalSession['uploadConsumerInvoice']>(async () => {
       await showing('uploadConsumerInvoice')();
     }),
+    uploadPrintedRepresentations: vi.fn<PortalSession['uploadPrintedRepresentations']>(async () => {
+      await showing('uploadPrintedRepresentations')();
+    }),
   };
   sets = {
     importSet: vi.fn<CertificationSets['importSet']>(async () => {
@@ -127,14 +130,14 @@ beforeEach(async () => {
     advanceSimulation: vi.fn<CertificationSets['advanceSimulation']>(() =>
       Promise.resolve(simulationOf('waiting')),
     ),
-    simulationProgress: vi.fn<CertificationSets['simulationProgress']>(() =>
-      Promise.resolve(simulationOf('ready')),
-    ),
     pendingSimulationInvoices: vi.fn<CertificationSets['pendingSimulationInvoices']>(() =>
       Promise.resolve([]),
     ),
     simulationInvoiceUploaded: vi.fn<CertificationSets['simulationInvoiceUploaded']>(() =>
       Promise.resolve(),
+    ),
+    simulationPrintedRepresentations: vi.fn<CertificationSets['simulationPrintedRepresentations']>(
+      () => Promise.resolve(PRINTED),
     ),
   };
   portal = {
@@ -186,6 +189,13 @@ const simulationOf = (
 const validating = progressOf('sending', [
   { key: 'E310000000001', kind: 'ecf', type: '31', status: 'in_process', messages: [] },
 ]);
+
+/** The printed representations of the simulation, as the engine renders them. */
+const PRINTED = SIMULATION_REQUIREMENTS.map(({ id }) => ({
+  id,
+  fileName: `${RNC}E${id}.pdf`,
+  pdf: Buffer.from(`%PDF ${id}`),
+}));
 
 const savePassword = (password = 'Portal-Clave-1') =>
   inTenant(() => automation.savePortalPassword(password));
@@ -465,7 +475,7 @@ describe('runDue, at step 1', () => {
 
 describe('runDue, at other steps', () => {
   it('stops at a step it does not automate yet, saying which', async () => {
-    session.status.mockResolvedValue({ step: 5, logs: [] });
+    session.status.mockResolvedValue({ step: 7, logs: [] });
     await started();
 
     await runDue();
@@ -473,7 +483,7 @@ describe('runDue, at other steps', () => {
     expect(await progress()).toMatchObject({
       phase: 'blocked',
       activity: 'step_not_automated',
-      portalStep: 5,
+      portalStep: 7,
     });
     expect(session.exportApplication).not.toHaveBeenCalled();
   });
@@ -974,7 +984,7 @@ describe('runDue, at the simulation (step 4)', () => {
     await runDue();
 
     expect(sets.advanceSimulation).toHaveBeenCalledTimes(4);
-    expect(sets.advanceSimulation).toHaveBeenCalledWith(expect.any(Boolean), ACTOR, {});
+    expect(sets.advanceSimulation).toHaveBeenCalledWith(expect.any(Boolean), ACTOR);
     expect(waits).toEqual([2_000]);
     expect(session.status).toHaveBeenCalledTimes(1);
     expect(await progress()).toMatchObject({ phase: 'waiting', activity: 'awaiting_review' });
@@ -1009,32 +1019,6 @@ describe('runDue, at the simulation (step 4)', () => {
     await runDue();
 
     expect(sets.advanceSimulation.mock.calls.map(([retry]) => retry)).toEqual([false]);
-  });
-
-  it('issues again what the portal does not count of what was accepted', async () => {
-    atStep4({ simulationAccepted: { '31': 1, '32_large': 2 } });
-    sets.simulationProgress.mockResolvedValue(
-      simulationOf('ready', {
-        '31': { accepted: 4 },
-        '32_large': { accepted: 2 },
-        '33': { accepted: 1 },
-      }),
-    );
-    sets.advanceSimulation.mockResolvedValue(simulationOf('complete'));
-
-    await runDue();
-
-    // The kinds the portal does not report are left as the engine counts them.
-    expect(sets.advanceSimulation).toHaveBeenCalledWith(true, ACTOR, { '31': 3, '32_large': 0 });
-  });
-
-  it('counts what it issued itself when the portal shows no counts', async () => {
-    sets.advanceSimulation.mockResolvedValue(simulationOf('complete'));
-
-    await runDue();
-
-    expect(sets.simulationProgress).not.toHaveBeenCalled();
-    expect(sets.advanceSimulation).toHaveBeenCalledWith(true, ACTOR, {});
   });
 
   it('stops on a kind DGII rejected, with its reasons, for the Organization to start again', async () => {
@@ -1119,5 +1103,137 @@ describe('runDue, at the simulation (step 4)', () => {
 
       expect(await progress()).toMatchObject({ phase: 'waiting', activity: 'awaiting_review' });
     });
+  });
+});
+
+describe('runDue, at the printed representations (steps 5 and 6)', () => {
+  const atStep = (step: number, logs: string[] = []) =>
+    session.status.mockResolvedValue({ step, logs });
+  const SIGNATURE_REFUSED =
+    '30/10/2026 10:02 — Error: el QR de la representación impresa no es válido';
+
+  it('renders the prints, uploads them together and waits for DGII’s validation', async () => {
+    atStep(5, [INFORMATION]);
+    await started();
+
+    await runDue();
+
+    expect(session.uploadPrintedRepresentations).toHaveBeenCalledWith(PRINTED);
+    expect(shownDuring.uploadPrintedRepresentations).toBe('uploading_printed');
+    expect(await progress()).toMatchObject({
+      phase: 'waiting',
+      activity: 'awaiting_review',
+      portalStep: 5,
+    });
+    const { automation: saved } = await stored();
+    expect(saved.printedSubmittedAt).toEqual(clock.now());
+    expect(saved.logsBefore).toEqual([INFORMATION]);
+    expect(await nextRun()).toBe(new Date(clock.now().getTime() + 15_000).toISOString());
+  });
+
+  it('uploads them once, however many times it checks the portal', async () => {
+    atStep(5);
+    await started();
+    await runDue();
+    clock.advance(MINUTE);
+
+    await runDue();
+
+    expect(session.uploadPrintedRepresentations).toHaveBeenCalledTimes(1);
+    expect(sets.simulationPrintedRepresentations).toHaveBeenCalledTimes(1);
+    expect(await progress()).toMatchObject({ phase: 'waiting', activity: 'awaiting_review' });
+  });
+
+  it('does not mind the step’s messages from before it uploaded', async () => {
+    atStep(5, [INFORMATION, SIGNATURE_REFUSED]);
+    await started();
+    await runDue();
+    clock.advance(MINUTE);
+
+    await runDue();
+
+    expect(await progress()).toMatchObject({ phase: 'waiting', activity: 'awaiting_review' });
+  });
+
+  it('stops on an error DGII logs for what was uploaded, with its words', async () => {
+    atStep(5);
+    await started();
+    await runDue();
+    clock.advance(MINUTE);
+    atStep(5, [SIGNATURE_REFUSED]);
+
+    await runDue();
+
+    expect(await progress()).toMatchObject({
+      phase: 'blocked',
+      activity: 'printed_rejected',
+      message: SIGNATURE_REFUSED,
+      hint: 'unknown',
+    });
+  });
+
+  it('uploads them again when the Organization starts again after DGII refused them', async () => {
+    atStep(5);
+    await started();
+    await runDue();
+    clock.advance(MINUTE);
+    atStep(5, [SIGNATURE_REFUSED]);
+    await runDue();
+
+    await start();
+    atStep(5, [SIGNATURE_REFUSED]);
+    await runDue();
+
+    expect(session.uploadPrintedRepresentations).toHaveBeenCalledTimes(2);
+    expect(await progress()).toMatchObject({ phase: 'waiting', activity: 'awaiting_review' });
+  });
+
+  it('waits while DGII validates them (step 6)', async () => {
+    atStep(6);
+    await started();
+
+    await runDue();
+
+    expect(session.uploadPrintedRepresentations).not.toHaveBeenCalled();
+    expect(await progress()).toMatchObject({
+      phase: 'waiting',
+      activity: 'awaiting_review',
+      portalStep: 6,
+    });
+    expect(await nextRun()).toBe(new Date(clock.now().getTime() + MINUTE).toISOString());
+  });
+
+  it('stops on what the portal says when it does not take the files', async () => {
+    atStep(5);
+    session.uploadPrintedRepresentations.mockRejectedValue(
+      new PortalError('El portal no aceptó las representaciones impresas (400).'),
+    );
+    await started();
+
+    await runDue();
+
+    expect(await progress()).toMatchObject({
+      phase: 'blocked',
+      activity: 'portal_error',
+      message: 'El portal no aceptó las representaciones impresas (400).',
+    });
+    expect((await stored()).automation.printedSubmittedAt).toBeUndefined();
+  });
+
+  it('stops, for support, when a kind has no accepted document to print', async () => {
+    atStep(5);
+    sets.simulationPrintedRepresentations.mockRejectedValue(
+      new AppError(
+        409,
+        'CONFLICT',
+        'La simulación todavía no tiene un comprobante aceptado de cada tipo.',
+      ),
+    );
+    await started();
+
+    await runDue();
+
+    expect(session.uploadPrintedRepresentations).not.toHaveBeenCalled();
+    expect(await progress()).toMatchObject({ phase: 'blocked', hint: 'support' });
   });
 });

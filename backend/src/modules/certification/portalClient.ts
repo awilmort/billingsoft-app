@@ -1,6 +1,5 @@
 import {
   PORTAL_STEP_COUNT,
-  simulationRequirementIdSchema,
   type CertificationSet,
   type SimulationRequirementId,
 } from '@billingsoft/shared';
@@ -55,11 +54,13 @@ export interface PortalStatus {
    * durante esta etapa"): where DGII says why it refused a file.
    */
   logs: string[];
-  /**
-   * Step 4: how many documents of each kind the portal counts as accepted ("Estado actual de las
-   * pruebas de simulación"). It is DGII's own count, which drops when DGII restarts the tests.
-   */
-  simulationAccepted?: Partial<Record<SimulationRequirementId, number>>;
+}
+
+/** The printed representation of the latest document the simulation has of a kind, as a PDF. */
+export interface PrintedFile {
+  id: SimulationRequirementId;
+  fileName: string;
+  pdf: Uint8Array;
 }
 
 /** One signed-in session; everything an Organization's automation does in the portal goes through it. */
@@ -83,6 +84,11 @@ export interface PortalSession {
     fileName: string,
     signedXml: string,
   ): Promise<void>;
+  /**
+   * Step 5: uploads the printed representations (PDF) of the simulation's e-CFs, all at once: the
+   * portal asks for one of each kind in a single form.
+   */
+  uploadPrintedRepresentations(files: PrintedFile[]): Promise<void>;
 }
 
 export interface PortalClient {
@@ -145,33 +151,21 @@ const CONSUMER_INVOICE_UPLOADS: Record<ConsumerInvoiceStep, { path: string; fiel
   },
 };
 
-/** The portal's counter of one kind of the simulation: `labelContadorEstadoPrueba` + `31`, `32RFCE`… */
-const SIMULATION_COUNTER = /^labelContadorEstadoPrueba(\d+(?:RFCE)?)$/;
-const SIMULATION_COUNTER_KINDS: Record<string, string> = {
-  '32': '32_large',
-  '32RFCE': '32_summary',
-};
+/** What the portal's form for the printed representations of step 5 posts to. */
+const PRINTED_UPLOAD = `${PORTAL_ROOT}/Postulacion/CargarRepresentacionesImpresas`;
 
-/** What the portal counts as accepted of each kind of the simulation, if its page has the counters. */
-function simulationAccepted($: cheerio.CheerioAPI): PortalStatus['simulationAccepted'] {
-  const accepted: Partial<Record<SimulationRequirementId, number>> = {};
-  $('[id^="labelContadorEstadoPrueba"]').each((_, element) => {
-    const suffix = SIMULATION_COUNTER.exec(element.attribs.id ?? '')?.[1];
-    if (!suffix) return;
-    const kind = simulationRequirementIdSchema.safeParse(
-      SIMULATION_COUNTER_KINDS[suffix] ?? suffix,
-    );
-    const done = /^(\d+)\s*\//.exec(
-      collapse($(element).find('.statusNumbers').first().text()),
-    )?.[1];
-    if (kind.success && done !== undefined) accepted[kind.data] = Number(done);
-  });
-  return Object.keys(accepted).length > 0 ? accepted : undefined;
-}
+/** The file each kind has in that form: `ECF_` + the type, the two consumer invoices told apart. */
+const printedField = (id: SimulationRequirementId) =>
+  id === '32_large'
+    ? 'ECF_32 Mayor_o_Igual_250mil'
+    : id === '32_summary'
+      ? 'ECF_32 Menor_250mil'
+      : `ECF_${id}`;
 
 const FORMS = {
   export: 'form[action$="/Postulacion/Exportar"]',
   upload: 'form[action$="/Postulacion/Guardar"]',
+  printed: `form[action$="${PRINTED_UPLOAD.slice(PORTAL_ROOT.length)}"]`,
 } as const;
 
 const collapse = (text: string) => text.replace(/\s+/g, ' ').trim();
@@ -329,7 +323,7 @@ export function createPortalClient({ fetch: fetcher = fetch }: { fetch?: typeof 
               .join(' — '),
           )
           .filter(Boolean);
-        return { step: index + 1, logs, simulationAccepted: simulationAccepted($) };
+        return { step: index + 1, logs };
       },
 
       async exportApplication(software) {
@@ -414,6 +408,24 @@ export function createPortalClient({ fetch: fetcher = fetch }: { fetch?: typeof 
         if (!response.ok) {
           throw new PortalError(
             `El portal no aceptó la factura de consumo ${fileName} (${response.status}).`,
+          );
+        }
+      },
+
+      async uploadPrintedRepresentations(files) {
+        const $ = await page(`${PORTAL_ROOT}/Postulacion`);
+        if ($(FORMS.printed).length === 0) {
+          throw new PortalError('El portal no ofrece enviar las representaciones impresas.');
+        }
+        const body = new FormData();
+        for (const [name, value] of formFields($, FORMS.printed)) body.append(name, value);
+        for (const { id, fileName, pdf } of files) {
+          body.append(printedField(id), new Blob([pdf], { type: 'application/pdf' }), fileName);
+        }
+        const { response } = await signedIn(PRINTED_UPLOAD, { method: 'POST', body });
+        if (!response.ok) {
+          throw new PortalError(
+            `El portal no aceptó las representaciones impresas (${response.status}).`,
           );
         }
       },

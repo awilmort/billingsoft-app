@@ -198,7 +198,8 @@ function AutomationStatus({ state, stages }: { state: CertificationState; stages
           {automation.phase === 'blocked' && automation.message && (
             <p className="whitespace-pre-line text-muted-foreground">
               {(automation.activity === 'application_rejected' ||
-                automation.activity === 'test_set_rejected') &&
+                automation.activity === 'test_set_rejected' ||
+                automation.activity === 'printed_rejected') &&
                 `${t('automated.run.dgiiSaid')} `}
               {automation.message}
             </p>

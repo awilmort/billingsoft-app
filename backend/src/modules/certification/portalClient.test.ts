@@ -56,6 +56,14 @@ const uploadForm = `
     ${token}
   </form>`;
 
+const printedForm = `
+  <form enctype="multipart/form-data" action="${ROOT}/Postulacion/CargarRepresentacionesImpresas" method="post">
+    <input name="ECF_31" type="file" accept="application/pdf" required />
+    <input name="ECF_32 Mayor_o_Igual_250mil" type="file" accept="application/pdf" required />
+    <input name="ECF_32 Menor_250mil" type="file" accept="application/pdf" required />
+    ${token}
+  </form>`;
+
 /** The first bytes of any .xlsx: it is a zip. */
 const XLSX_BYTES = new Uint8Array([0x50, 0x4b, 0x03, 0x04, 1, 2, 3]);
 
@@ -80,6 +88,7 @@ function fakePortal({
   postulacionStatus = 200,
   postulacionBroken = false,
   consumerUploadStatus = 200,
+  printedUploadStatus = 200,
   testSet = new Response(XLSX_BYTES),
 }: {
   password?: string;
@@ -89,6 +98,7 @@ function fakePortal({
   /** The page's body fails half way, as when DGII's connection drops. */
   postulacionBroken?: boolean;
   consumerUploadStatus?: number;
+  printedUploadStatus?: number;
   testSet?: Response;
 } = {}) {
   const sent: Sent[] = [];
@@ -142,6 +152,12 @@ function fakePortal({
         return Promise.resolve(
           holdsSession(cookie)
             ? new Response('{}', { status: consumerUploadStatus })
+            : redirect(`${ROOT}/Login`),
+        );
+      case `${ROOT}/Postulacion/CargarRepresentacionesImpresas`:
+        return Promise.resolve(
+          holdsSession(cookie)
+            ? new Response('<h1>Recibido</h1>', { status: printedUploadStatus })
             : redirect(`${ROOT}/Login`),
         );
       case `${ROOT}/Postulacion/DescargarSetDatos`:
@@ -214,38 +230,6 @@ describe('createPortalClient', () => {
       expect((await session.status()).logs).toEqual([
         '30/10/2026 9:15 — Error en estructura XML falta la etiqueta (RazonSocialProveedor) y su valor correspondiente',
       ]);
-    });
-
-    it('reads how many documents of each kind the portal counts in the simulation', async () => {
-      const counter = (id: string, text: string) =>
-        `<p id="labelContadorEstadoPrueba${id}"><b class="statusNumbers">${text}</b> Comprobantes.</p>`;
-      const portal = fakePortal({
-        postulacion:
-          flow(4) +
-          counter('31', '4/4') +
-          counter('32', '1/2') +
-          counter('34', '0/2') +
-          counter('47', '2/2') +
-          counter('32RFCE', '3/4'),
-      });
-      const session = await clientOf(portal).sessionFor('131000001', 'right');
-
-      expect((await session.status()).simulationAccepted).toEqual({
-        '31': 4,
-        '32_large': 1,
-        '34': 0,
-        '47': 2,
-        '32_summary': 3,
-      });
-    });
-
-    it('reads no simulation count from the pages of other steps', async () => {
-      const dataTests =
-        '<p id="labelContadorEstadoPrueba"><b class="statusNumbers">5/21</b> Aceptados</p>';
-      const portal = fakePortal({ postulacion: flow(2) + dataTests });
-      const session = await clientOf(portal).sessionFor('131000001', 'right');
-
-      expect((await session.status()).simulationAccepted).toBeUndefined();
     });
 
     it('reads no messages when the portal says there are none', async () => {
@@ -551,6 +535,113 @@ describe('createPortalClient', () => {
       await expect(
         session.uploadConsumerInvoice('tests', 'a.xml', '<signed/>'),
       ).rejects.toBeInstanceOf(PortalError);
+    });
+  });
+  describe('uploadPrintedRepresentations', () => {
+    const PRINTS = [
+      { id: '31', fileName: '131000001E310000000001.pdf', pdf: new Uint8Array([0x25, 0x50, 1]) },
+      {
+        id: '32_large',
+        fileName: '131000001E320000000002.pdf',
+        pdf: new Uint8Array([0x25, 0x50, 2]),
+      },
+      {
+        id: '32_summary',
+        fileName: '131000001E320000000003.pdf',
+        pdf: new Uint8Array([0x25, 0x50, 3]),
+      },
+    ] as const;
+    const portalAtStep5 = (options: Parameters<typeof fakePortal>[0] = {}) =>
+      fakePortal({ postulacion: flow(5) + printedForm, ...options });
+
+    it('posts the portal’s own form with one PDF per kind under the name the portal gives it', async () => {
+      const portal = portalAtStep5();
+      const session = await clientOf(portal).sessionFor('131000001', 'right');
+
+      await session.uploadPrintedRepresentations([...PRINTS]);
+
+      const post = portal.sent.at(-1)!;
+      expect(post).toMatchObject({
+        method: 'POST',
+        path: `${ROOT}/Postulacion/CargarRepresentacionesImpresas`,
+      });
+      const form = post.body as FormData;
+      expect(form.get('__RequestVerificationToken')).toBe('tok-1');
+      const names = [
+        ['ECF_31', PRINTS[0]],
+        ['ECF_32 Mayor_o_Igual_250mil', PRINTS[1]],
+        ['ECF_32 Menor_250mil', PRINTS[2]],
+      ] as const;
+      for (const [field, print] of names) {
+        const file = form.get(field) as File;
+        expect(file.name).toBe(print.fileName);
+        expect(file.type).toBe('application/pdf');
+        expect(new Uint8Array(await file.arrayBuffer())).toEqual(print.pdf);
+      }
+    });
+
+    it('names the other kinds ECF_ and their type', async () => {
+      const form = `<form action="${ROOT}/Postulacion/CargarRepresentacionesImpresas">${token}</form>`;
+      const portal = fakePortal({ postulacion: flow(5) + form });
+      const session = await clientOf(portal).sessionFor('131000001', 'right');
+
+      await session.uploadPrintedRepresentations(
+        (['33', '34', '41', '43', '44', '45', '46', '47'] as const).map((id) => ({
+          id,
+          fileName: `${id}.pdf`,
+          pdf: new Uint8Array([1]),
+        })),
+      );
+
+      const sent = (portal.sent.at(-1)!.body as FormData).keys();
+      expect([...sent].filter((name) => name.startsWith('ECF_'))).toEqual(
+        ['33', '34', '41', '43', '44', '45', '46', '47'].map((type) => `ECF_${type}`),
+      );
+    });
+
+    it('fails when the portal does not offer the form (it is not at that step)', async () => {
+      const portal = fakePortal({ postulacion: flow(4) });
+      const session = await clientOf(portal).sessionFor('131000001', 'right');
+
+      await expect(session.uploadPrintedRepresentations([...PRINTS])).rejects.toBeInstanceOf(
+        PortalError,
+      );
+      expect(portal.sent.some(({ path }) => path.endsWith('/CargarRepresentacionesImpresas'))).toBe(
+        false,
+      );
+    });
+
+    it('signs in again when the portal ended the session, and posts once', async () => {
+      const portal = portalAtStep5();
+      const session = await clientOf(portal).sessionFor('131000001', 'right');
+      portal.endSession();
+
+      await session.uploadPrintedRepresentations([...PRINTS]);
+
+      expect(portal.signIns()).toBe(2);
+      const posts = portal.sent.filter(({ path }) =>
+        path.endsWith('/CargarRepresentacionesImpresas'),
+      );
+      expect(posts).toHaveLength(1);
+    });
+
+    it('treats the portal ending the session for good as unavailable', async () => {
+      const portal = portalAtStep5();
+      const session = await clientOf(portal).sessionFor('131000001', 'right');
+      portal.expireSession();
+
+      await expect(session.uploadPrintedRepresentations([...PRINTS])).rejects.toBeInstanceOf(
+        PortalUnavailableError,
+      );
+    });
+
+    it('fails when the portal does not accept the files', async () => {
+      const portal = portalAtStep5({ printedUploadStatus: 400 });
+      const session = await clientOf(portal).sessionFor('131000001', 'right');
+
+      await expect(session.uploadPrintedRepresentations([...PRINTS])).rejects.toBeInstanceOf(
+        PortalError,
+      );
     });
   });
 });

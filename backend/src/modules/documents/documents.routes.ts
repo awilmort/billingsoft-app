@@ -21,13 +21,12 @@ import { sendFiscalFile, setFiscalFileHeaders } from '../../lib/fiscalFiles';
 import { pageSchema, pageWindow } from '../../lib/pagination';
 import { containsPattern } from '../../lib/search';
 import { parseQuery, validateBody } from '../../middleware/validate';
-import { renderPdf } from '../printing/pdf';
 import { BuyerApproval } from '../receiving/buyerApproval.model';
-import { printedDocument } from '../printing/printedDocument';
 import { currentOrganizationId } from '../../tenancy/tenantContext';
 import { requirePermission } from '../roles/permissions';
 import { DgiiSubmission } from '../transmission/dgiiSubmission.model';
 import type { DocumentEvents } from './documentEvents';
+import { renderDocumentPdf } from './documentPdf';
 import { EcfDocument, type EcfDocumentAttributes } from './ecfDocument.model';
 import type { Invoicing } from './invoicing.service';
 import { issuedContent } from './issuedContent';
@@ -129,17 +128,12 @@ export function sendDocumentXml(res: Response, document: StoredDocument): void {
 
 /** Answers a document's printed representation (PDF), rendered from its signed XML. */
 export async function sendDocumentPdf(res: Response, document: StoredDocument): Promise<void> {
-  const printed = printedDocument(document.xml, {
-    environment: document.environment,
-    summarized: !!document.summaryXml,
-    contingency: !!document.contingencyId,
-  });
   const fileName = document.fileName.replace(/\.xml$/, '.pdf');
   sendFiscalFile(
     res,
     'application/pdf',
     `inline; filename="${fileName}"`,
-    await renderPdf(printed),
+    await renderDocumentPdf(document),
   );
 }
 
