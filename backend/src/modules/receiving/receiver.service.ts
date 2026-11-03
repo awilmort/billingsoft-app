@@ -210,24 +210,33 @@ export function createPeerReceiver({ custody, logger, now, events }: PeerReceive
       if (err instanceof PeerXmlError) return { outcome: 'refused', message: err.message };
       throw err;
     }
-    if (!verifiedSigner(xml)) {
-      return { outcome: 'refused', message: 'La firma de la aprobación comercial no es válida.' };
-    }
+    // A refusal says nothing to a person reading the logs but its status, so the log says why and
+    // which document it was about.
+    const refuse = (message: string): ApprovalAnswer => {
+      logger.info(
+        {
+          audit: 'peer_approval_refused',
+          issuerRnc: acecf.issuerRnc,
+          buyerRnc: acecf.buyerRnc,
+          encf: acecf.encf,
+          reason: message,
+        },
+        'Commercial approval refused',
+      );
+      return { outcome: 'refused', message };
+    };
+    if (!verifiedSigner(xml)) return refuse('La firma de la aprobación comercial no es válida.');
     const organizationId = await activeOrganizationId(acecf.issuerRnc);
-    if (!organizationId) return { outcome: 'refused', message: NOT_HERE };
+    if (!organizationId) return refuse(NOT_HERE);
 
     return runWithTenant(organizationId, async (): Promise<ApprovalAnswer> => {
       const document = await EcfDocument.findOne({ encf: acecf.encf });
-      if (!document) {
-        return {
-          outcome: 'refused',
-          message: 'Factura no encontrada para esta aprobación comercial.',
-        };
-      }
+      if (!document) return refuse('Factura no encontrada para esta aprobación comercial.');
       const problem = mismatch(acecf, document);
-      if (problem) return { outcome: 'refused', message: problem };
+      if (problem) return refuse(problem);
 
       const earlier = await earlierDecision(document._id, acecf.decision);
+      if (earlier?.outcome === 'refused') return refuse(earlier.message);
       if (earlier) return earlier;
       try {
         await BuyerApproval.create({
@@ -244,7 +253,8 @@ export function createPeerReceiver({ custody, logger, now, events }: PeerReceive
       } catch (err) {
         // Two sendings at once: the first one recorded is the decision.
         if (!isDuplicateKey(err)) throw err;
-        return (await earlierDecision(document._id, acecf.decision))!;
+        const first = (await earlierDecision(document._id, acecf.decision))!;
+        return first.outcome === 'refused' ? refuse(first.message) : first;
       }
       logger.info(
         {

@@ -24,6 +24,7 @@ import type { AcecfInput } from './acecf';
 import { BuyerApproval } from './buyerApproval.model';
 import { MAX_PEER_XML_BYTES } from './peer.routes';
 import { ReceivedDocument } from './receivedDocument.model';
+import { createPeerReceiver } from './receiver.service';
 
 useTestDatabase();
 
@@ -417,6 +418,83 @@ describe('POST /fe/aprobacioncomercial/api/ecf', () => {
 
       expect(res.status).toBe(400);
       expect(res.text).toBe('El XML no es un ACECF.');
+    });
+  });
+
+  describe('logs why it refused an approval, with the document it was about,', () => {
+    /** The receiver the routes use, with a logger that keeps what it is told. */
+    function receiverLogging() {
+      const lines: Record<string, unknown>[] = [];
+      const logger = pino(
+        { level: 'info' },
+        {
+          write: (line: string) => {
+            lines.push(JSON.parse(line) as Record<string, unknown>);
+          },
+        },
+      );
+      return { receiver: createPeerReceiver({ custody, logger, now: clock.now }), lines };
+    }
+
+    it('for an e-NCF the issuer never issued', async () => {
+      const { receiver, lines } = receiverLogging();
+      const xml = await signedAcecf({ ...approval, encf: 'E310000000999' }, BUYER.certificate);
+
+      const answer = await receiver.receiveApproval(xml);
+
+      expect(answer.outcome).toBe('refused');
+      expect(lines).toContainEqual(
+        expect.objectContaining({
+          audit: 'peer_approval_refused',
+          issuerRnc: ISSUER_RNC,
+          buyerRnc: BUYER.rnc,
+          encf: 'E310000000999',
+          reason: 'Factura no encontrada para esta aprobación comercial.',
+        }),
+      );
+    });
+
+    it('for a decision that contradicts the earlier one', async () => {
+      const { receiver, lines } = receiverLogging();
+      await receiver.receiveApproval(await signedAcecf(approval, BUYER.certificate));
+
+      await receiver.receiveApproval(
+        await signedAcecf(
+          { ...approval, decision: 'rejected', reason: 'Cambié' },
+          BUYER.certificate,
+        ),
+      );
+
+      expect(lines).toContainEqual(
+        expect.objectContaining({
+          audit: 'peer_approval_refused',
+          encf: issued.encf,
+          reason: 'El comprador ya decidió sobre este e-CF.',
+        }),
+      );
+    });
+
+    it('for an issuer that is not an active Organization', async () => {
+      const { receiver, lines } = receiverLogging();
+      const xml = await signedAcecf({ ...approval, issuerRnc: '131000999' }, BUYER.certificate);
+
+      await receiver.receiveApproval(xml);
+
+      expect(lines).toContainEqual(
+        expect.objectContaining({
+          audit: 'peer_approval_refused',
+          issuerRnc: '131000999',
+          reason: 'Este servicio no recibe documentos para ese RNC.',
+        }),
+      );
+    });
+
+    it('but logs no refusal for an approval it recorded', async () => {
+      const { receiver, lines } = receiverLogging();
+
+      await receiver.receiveApproval(await signedAcecf(approval, BUYER.certificate));
+
+      expect(lines.filter(({ audit }) => audit === 'peer_approval_refused')).toEqual([]);
     });
   });
 });
