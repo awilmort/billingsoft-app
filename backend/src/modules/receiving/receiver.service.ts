@@ -9,7 +9,7 @@ import { signXml, verifiedSigner, type DigestSigner } from '../dgii/xmlSignature
 import { EcfDocument } from '../documents/ecfDocument.model';
 import { retainUntil } from '../documents/retention';
 import { securityCode } from '../ecf/rfce';
-import { SetDocument } from '../certification/certification.model';
+import { currentEnvironment } from '../organizations/environment';
 import { Organization } from '../organizations/organization.model';
 import { buildArecf, type NotReceivedReason } from './arecf';
 import { BuyerApproval } from './buyerApproval.model';
@@ -181,23 +181,6 @@ export function createPeerReceiver({ custody, logger, now, events }: PeerReceive
       : { outcome: 'refused', message: ALREADY_DECIDED };
   }
 
-  /**
-   * The e-CF of DGII's certification tests (the data set of step 2) with this e-NCF, as the
-   * Organization sent it. The wizard keeps them apart from issued documents, since they have no
-   * fiscal effect, but DGII's test of receiving approvals approves them. Null when there is none,
-   * or it names no buyer (nobody could approve it).
-   */
-  async function testEcf(encf: string) {
-    const sent = await SetDocument.findOne({ kind: 'ecf', key: encf }, { xml: 1 });
-    if (!sent) return null;
-    try {
-      return readReceivedEcf(parsePeerXml(sent.xml, 'ECF'));
-    } catch (err) {
-      if (err instanceof PeerXmlError) return null;
-      throw err;
-    }
-  }
-
   /** Why an ACECF does not match the document it names, or null when it does. */
   function mismatch(
     acecf: { buyerRnc: string; issuedOn: string; total: string },
@@ -216,11 +199,30 @@ export function createPeerReceiver({ custody, logger, now, events }: PeerReceive
   }
 
   /**
+   * CERTIFICATION ONLY (remove with the issuer certification wizard, once BillingSoft is a
+   * certified provider and its clients no longer certify on their own).
+   *
+   * DGII's test of receiving approvals sends approvals of e-CFs from its own test data, which the
+   * wizard keeps apart from issued documents (they have no fiscal effect) and which DGII replaces
+   * whenever it makes a new set. What the test checks is the service: that it takes a signed ACECF
+   * in DGII's format and answers it. So, in DGII's certification environment, an approval that is
+   * valid, signed and for this Organization is answered as recorded and kept nowhere. Production
+   * Organizations never get here: an approval of a document they did not issue is refused.
+   */
+  function answerCertificationTest(acecf: { encf: string; buyerRnc: string }): ApprovalAnswer {
+    logger.info(
+      { audit: 'peer_approval_certification_test', encf: acecf.encf, buyerRnc: acecf.buyerRnc },
+      'Commercial approval of a certification test document answered',
+    );
+    return { outcome: 'recorded' };
+  }
+
+  /**
    * Receives a buyer's commercial approval (ACECF) of a document an Organization issued, and
    * records it on that document: once in DGII's format, signed, and matching the document's buyer,
    * date and total. A buyer decides once; the same decision sent again is answered as recorded.
-   * An approval of one of DGII's certification test e-CFs is checked the same way and answered, but
-   * not kept.
+   * In DGII's certification environment an approval of a document that is not the Organization's
+   * is answered all the same (`answerCertificationTest`).
    */
   async function receiveApproval(xml: string): Promise<ApprovalAnswer> {
     let acecf;
@@ -251,17 +253,12 @@ export function createPeerReceiver({ custody, logger, now, events }: PeerReceive
 
     return runWithTenant(organizationId, async (): Promise<ApprovalAnswer> => {
       const document = await EcfDocument.findOne({ encf: acecf.encf });
-      const named = document ?? (await testEcf(acecf.encf));
-      if (!named) return refuse('Factura no encontrada para esta aprobación comercial.');
-      const problem = mismatch(acecf, named);
-      if (problem) return refuse(problem);
       if (!document) {
-        logger.info(
-          { audit: 'peer_approval_of_test_ecf', organizationId: String(organizationId) },
-          'Commercial approval of a certification test e-CF answered',
-        );
-        return { outcome: 'recorded' };
+        if ((await currentEnvironment()) === 'certecf') return answerCertificationTest(acecf);
+        return refuse('Factura no encontrada para esta aprobación comercial.');
       }
+      const problem = mismatch(acecf, document);
+      if (problem) return refuse(problem);
 
       const earlier = await earlierDecision(document._id, acecf.decision);
       if (earlier?.outcome === 'refused') return refuse(earlier.message);

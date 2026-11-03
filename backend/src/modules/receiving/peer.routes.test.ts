@@ -19,12 +19,10 @@ import {
   type CertificateCustody,
 } from '../certificates/certificateCustody';
 import { SigningEvent } from '../certificates/signingEvent.model';
-import { SetDocument } from '../certification/certification.model';
 import { Organization } from '../organizations/organization.model';
 import type { AcecfInput } from './acecf';
 import { BuyerApproval } from './buyerApproval.model';
 import { MAX_PEER_XML_BYTES } from './peer.routes';
-import { parsePeerXml, readReceivedEcf } from './peerXml';
 import { ReceivedDocument } from './receivedDocument.model';
 import { createPeerReceiver } from './receiver.service';
 
@@ -423,97 +421,68 @@ describe('POST /fe/aprobacioncomercial/api/ecf', () => {
     });
   });
 
-  describe('for the e-CFs of DGII’s certification tests (the data set of step 2)', () => {
-    const TEST_ENCF = 'E310000000555';
+  describe('in DGII’s certification environment', () => {
+    /** An approval of a document DGII chose, which the issuer never issued. */
+    const testApproval = () => ({ ...approval, encf: 'E310000000555', total: '7080.00' });
+    const environment = (ambiente: 'testecf' | 'certecf' | 'ecf') =>
+      Organization.updateOne({ _id: organizationId }, { ambiente });
 
-    /** A test document the Organization sent DGII, kept by the wizard apart from issued ones. */
-    async function keepTestDocument(
-      tenant: Types.ObjectId,
-      { encf = TEST_ENCF, kind = 'ecf' }: { encf?: string; kind?: 'ecf' | 'acecf' } = {},
-    ) {
-      const xml = await signedEcfFrom(BUYER.rnc, {
-        encf,
-        issuer: { rnc: ISSUER_RNC, certificate: BUYER.certificate },
-      });
-      await runWithTenant(tenant, () =>
-        SetDocument.create({
-          set: 'data',
-          key: encf,
-          kind,
-          type: '31',
-          fileName: `${ISSUER_RNC}${encf}.xml`,
-          xml,
-          status: 'accepted',
-        }),
-      );
-      const sent = readReceivedEcf(parsePeerXml(xml, 'ECF'));
-      return {
-        ...approval,
-        encf,
-        issuedOn: sent.issuedOn,
-        total: Number(sent.total).toFixed(2),
-        buyerRnc: sent.buyerRnc,
-      };
-    }
+    beforeEach(() => environment('certecf'));
 
-    it('answers an approval as recorded, keeping nothing', async () => {
-      const testApproval = await keepTestDocument(organizationId);
-
-      const res = await sendSigned(testApproval);
+    it('answers an approval of a document DGII chose as recorded, keeping nothing', async () => {
+      const res = await sendSigned(testApproval());
 
       expect(res.status).toBe(200);
       expect(await approvals()).toEqual([]);
     });
 
     it('answers the same approval again, and a different decision, as recorded too', async () => {
-      const testApproval = await keepTestDocument(organizationId);
-      await sendSigned(testApproval);
+      await sendSigned(testApproval());
 
-      const again = await sendSigned(testApproval);
-      const changed = await sendSigned({ ...testApproval, decision: 'rejected', reason: 'Otra' });
+      const again = await sendSigned(testApproval());
+      const changed = await sendSigned({ ...testApproval(), decision: 'rejected', reason: 'Otra' });
 
       expect([again.status, changed.status]).toEqual([200, 200]);
     });
 
-    it.each([
-      [
-        'another buyer',
-        { buyerRnc: '101000009' },
-        'El RNC del comprador no coincide con el del e-CF.',
-      ],
-      [
-        'another date',
-        { issuedOn: '2026-01-01' },
-        'La fecha de emisión no coincide con la del e-CF.',
-      ],
-      ['another total', { total: '1.00' }, 'El monto total no coincide con el del e-CF.'],
-    ] as const)('still refuses an approval naming %s', async (_case, change, message) => {
-      const testApproval = await keepTestDocument(organizationId);
+    it('still refuses what is not a valid, signed ACECF', async () => {
+      const tampered = (await signedAcecf(testApproval(), BUYER.certificate)).replace(
+        '7080.00',
+        '1.00',
+      );
 
-      const res = await sendSigned({ ...testApproval, ...change });
+      const res = await sendApproval(tampered);
 
       expect(res.status).toBe(400);
-      expect(res.text).toBe(message);
+      expect(res.text).toBe('La firma de la aprobación comercial no es válida.');
     });
 
-    it('does not take a document of the approvals set (kind acecf) for one', async () => {
-      const testApproval = await keepTestDocument(organizationId, { kind: 'acecf' });
-
-      const res = await sendSigned(testApproval);
+    it('still refuses an approval for an issuer that is not an active Organization', async () => {
+      const res = await sendSigned({ ...testApproval(), issuerRnc: '131000999' });
 
       expect(res.status).toBe(400);
-      expect(res.text).toBe('Factura no encontrada para esta aprobación comercial.');
+      expect(res.text).toBe('Este servicio no recibe documentos para ese RNC.');
     });
 
-    it('does not take another Organization’s test document for the issuer’s', async () => {
-      const { organizationId: other } = await organizationWithCertificate('101000007');
-      const testApproval = await keepTestDocument(other);
-
-      const res = await sendSigned(testApproval);
+    it('still checks an approval of a document the issuer did issue', async () => {
+      const res = await sendSigned({ ...approval, total: '2950.01' });
 
       expect(res.status).toBe(400);
-      expect(res.text).toBe('Factura no encontrada para esta aprobación comercial.');
+      expect(res.text).toBe('El monto total no coincide con el del e-CF.');
+      expect(await approvals()).toEqual([]);
     });
+
+    it.each(['testecf', 'ecf'] as const)(
+      'refuses an approval of a document the issuer never issued once it is in %s',
+      async (ambiente) => {
+        await environment(ambiente);
+
+        const res = await sendSigned(testApproval());
+
+        expect(res.status).toBe(400);
+        expect(res.text).toBe('Factura no encontrada para esta aprobación comercial.');
+      },
+    );
   });
 
   describe('logs why it refused an approval, with the document it was about,', () => {
