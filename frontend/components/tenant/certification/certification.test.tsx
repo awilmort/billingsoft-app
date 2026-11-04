@@ -1004,6 +1004,9 @@ describe('the automated certification', () => {
       'Generando las representaciones impresas (PDF) de los comprobantes de la simulación…',
     ],
     ['uploading_printed', 'Enviando las representaciones impresas a la DGII…'],
+    ['generating_declaration', 'Generando el archivo de la declaración jurada…'],
+    ['signing_declaration', 'Firmando la declaración jurada con su certificado digital…'],
+    ['uploading_declaration', 'Enviando la declaración jurada firmada a la DGII…'],
   ] as const)('says what it does when it is %s', async (activity, text) => {
     stubApi({
       '/api/certification': {
@@ -1059,6 +1062,29 @@ describe('the automated certification', () => {
     expect(
       screen.getAllByText('La DGII no aceptó las representaciones impresas.'),
     ).not.toHaveLength(0);
+  });
+
+  it('shows DGII’s words when it did not accept the sworn declaration', async () => {
+    stubApi({
+      '/api/certification': {
+        status: 200,
+        body: automated({
+          phase: 'blocked',
+          activity: 'declaration_rejected',
+          portalStep: 13,
+          message: 'El representante no tiene relación con el RNC de la empresa',
+          hint: 'representative',
+        }),
+      },
+    });
+    renderAsTenantPage(<CertificationView />);
+
+    expect(
+      await screen.findByText(
+        /La DGII indicó: El representante no tiene relación con el RNC de la empresa/,
+      ),
+    ).toBeDefined();
+    expect(screen.getAllByText('La DGII no aceptó la declaración jurada.')).not.toHaveLength(0);
   });
 
   it('says when it does not automate the stage yet', async () => {

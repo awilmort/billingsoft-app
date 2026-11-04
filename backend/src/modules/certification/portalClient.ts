@@ -89,6 +89,10 @@ export interface PortalSession {
    * portal asks for one of each kind in a single form.
    */
   uploadPrintedRepresentations(files: PrintedFile[]): Promise<void>;
+  /** Step 13: DGII's sworn declaration XML ("Generar Archivo"). */
+  exportDeclaration(): Promise<string>;
+  /** Step 13: uploads the sworn declaration, signed. */
+  submitDeclaration(signedXml: string): Promise<void>;
 }
 
 export interface PortalClient {
@@ -165,6 +169,8 @@ const printedField = (id: SimulationRequirementId) =>
 const FORMS = {
   export: 'form[action$="/Postulacion/Exportar"]',
   upload: 'form[action$="/Postulacion/Guardar"]',
+  exportDeclaration: 'form[action$="/Postulacion/ExportarDeclaracionJurada"]',
+  uploadDeclaration: 'form[action$="/Postulacion/GuardarDeclaracionJurada"]',
   printed: `form[action$="${PRINTED_UPLOAD.slice(PORTAL_ROOT.length)}"]`,
 } as const;
 
@@ -427,6 +433,52 @@ export function createPortalClient({ fetch: fetcher = fetch }: { fetch?: typeof 
           throw new PortalError(
             `El portal no aceptó las representaciones impresas (${response.status}).`,
           );
+        }
+      },
+
+      async exportDeclaration() {
+        const $ = await page(`${PORTAL_ROOT}/Postulacion`);
+        if ($(FORMS.exportDeclaration).length === 0) {
+          throw new PortalError('El portal no ofrece generar la declaración jurada.');
+        }
+        const body = new FormData();
+        for (const [name, value] of formFields($, FORMS.exportDeclaration)) {
+          body.append(name, value);
+        }
+        const { response } = await request(`${PORTAL_ROOT}/Postulacion/ExportarDeclaracionJurada`, {
+          method: 'POST',
+          body,
+        });
+        const text = (await bodyOf(() => response.text())).replace(/^\uFEFF/, '').trimStart();
+        if (!response.ok || !text.startsWith('<?xml')) {
+          const reason = visibleErrors(cheerio.load(text));
+          throw new PortalError(
+            `El portal no generó el archivo de la declaración jurada${reason ? `: ${reason}` : '.'}`,
+          );
+        }
+        return text;
+      },
+
+      async submitDeclaration(signedXml) {
+        const $ = await page(`${PORTAL_ROOT}/Postulacion`);
+        if ($(FORMS.uploadDeclaration).length === 0) {
+          throw new PortalError('El portal no acepta la declaración jurada firmada.');
+        }
+        const body = new FormData();
+        for (const [name, value] of formFields($, FORMS.uploadDeclaration)) {
+          body.append(name, value);
+        }
+        body.append(
+          'xml',
+          new Blob([signedXml], { type: 'text/xml' }),
+          'declaracion-jurada-firmada.xml',
+        );
+        const { response } = await request(`${PORTAL_ROOT}/Postulacion/GuardarDeclaracionJurada`, {
+          method: 'POST',
+          body,
+        });
+        if (!response.ok) {
+          throw new PortalError(`El portal rechazó la declaración jurada (${response.status}).`);
         }
       },
     };

@@ -18,6 +18,7 @@ import { AppError } from '../../lib/errors';
 import { createSecretBox } from '../../lib/secretBox';
 import { runWithTenant } from '../../tenancy/tenantContext';
 import { createCertificateCustody } from '../certificates/certificateCustody';
+import { SigningEvent } from '../certificates/signingEvent.model';
 import { Organization } from '../organizations/organization.model';
 import { Certification, SetDocument } from './certification.model';
 import {
@@ -45,6 +46,9 @@ const MINUTE = 60_000;
 
 const applicationXml = (rnc = RNC) =>
   `<?xml version="1.0"?><Postulacion><RNCContribuyente>${rnc}</RNCContribuyente></Postulacion>`;
+/** The sworn declaration as the portal generates it: it names the Organization's RNC. */
+const declarationXml = (rnc = RNC) =>
+  `<?xml version="1.0"?><DeclaracionJurada><RNC>${rnc}</RNC></DeclaracionJurada>`;
 /** DGII refusing a malformed file: BillingSoft's to fix. */
 const MALFORMED =
   '30/10/2026 9:15 — Error en estructura XML falta la etiqueta (RazonSocialProveedor) y su valor correspondiente';
@@ -119,6 +123,13 @@ beforeEach(async () => {
     }),
     uploadPrintedRepresentations: vi.fn<PortalSession['uploadPrintedRepresentations']>(async () => {
       await showing('uploadPrintedRepresentations')();
+    }),
+    exportDeclaration: vi.fn<PortalSession['exportDeclaration']>(async () => {
+      await showing('exportDeclaration')();
+      return declarationXml();
+    }),
+    submitDeclaration: vi.fn<PortalSession['submitDeclaration']>(async () => {
+      await showing('submitDeclaration')();
     }),
   };
   sets = {
@@ -1235,5 +1246,169 @@ describe('runDue, at the printed representations (steps 5 and 6)', () => {
 
     expect(session.uploadPrintedRepresentations).not.toHaveBeenCalled();
     expect(await progress()).toMatchObject({ phase: 'blocked', hint: 'support' });
+  });
+});
+
+describe('runDue, at the sworn declaration (step 13)', () => {
+  const atStep = (step: number, logs: string[] = []) =>
+    session.status.mockResolvedValue({ step, logs });
+  const NOT_RELATED =
+    '03/11/2026 20:10 — Error: el representante no tiene relación con el RNC de la empresa';
+
+  it('generates the declaration, signs it with the Organization’s certificate and uploads it', async () => {
+    atStep(13, [INFORMATION]);
+    await started();
+
+    await runDue();
+
+    expect(session.exportDeclaration).toHaveBeenCalledTimes(1);
+    const uploaded = session.submitDeclaration.mock.calls[0]![0];
+    expect(verifiesXmlSignature(uploaded, certificate.certificateDer)).toBe(true);
+    expect(await progress()).toMatchObject({
+      phase: 'waiting',
+      activity: 'awaiting_review',
+      portalStep: 13,
+    });
+    const { automation: saved } = await stored();
+    expect(saved.declarationSubmittedAt).toEqual(clock.now());
+    expect(saved.logsBefore).toEqual([INFORMATION]);
+    expect(await nextRun()).toBe(new Date(clock.now().getTime() + 15_000).toISOString());
+  });
+
+  it('says what it does for the step', async () => {
+    atStep(13);
+    await started();
+
+    await runDue();
+
+    expect(shownDuring).toMatchObject({
+      exportDeclaration: 'generating_declaration',
+      submitDeclaration: 'uploading_declaration',
+    });
+  });
+
+  it('records the signature under whoever started the automation', async () => {
+    atStep(13);
+    await started();
+
+    await runDue();
+
+    const signings = await inTenant(() => SigningEvent.find({ documentRef: 'declaracion-jurada' }));
+    expect(signings.map(({ actor, outcome }) => ({ actor, outcome }))).toEqual([
+      { actor: ACTOR, outcome: 'signed' },
+    ]);
+  });
+
+  it('uploads it once, however many times it checks the portal', async () => {
+    atStep(13);
+    await started();
+    await runDue();
+    clock.advance(MINUTE);
+
+    await runDue();
+
+    expect(session.exportDeclaration).toHaveBeenCalledTimes(1);
+    expect(session.submitDeclaration).toHaveBeenCalledTimes(1);
+    expect(await progress()).toMatchObject({ phase: 'waiting', activity: 'awaiting_review' });
+  });
+
+  it('does not mind the step’s messages from before it uploaded', async () => {
+    atStep(13, [INFORMATION, NOT_RELATED]);
+    await started();
+    await runDue();
+    clock.advance(MINUTE);
+
+    await runDue();
+
+    expect(await progress()).toMatchObject({ phase: 'waiting', activity: 'awaiting_review' });
+  });
+
+  it('stops on an error DGII logs for the declaration, with its words and what to do', async () => {
+    atStep(13);
+    await started();
+    await runDue();
+    clock.advance(MINUTE);
+    atStep(13, [NOT_RELATED]);
+
+    await runDue();
+
+    expect(await progress()).toMatchObject({
+      phase: 'blocked',
+      activity: 'declaration_rejected',
+      message: NOT_RELATED,
+      hint: 'representative',
+    });
+  });
+
+  it('sends it again when the Organization starts again after DGII refused it', async () => {
+    atStep(13);
+    await started();
+    await runDue();
+    clock.advance(MINUTE);
+    atStep(13, [NOT_RELATED]);
+    await runDue();
+
+    await start();
+    atStep(13, [NOT_RELATED]);
+    await runDue();
+
+    expect(session.submitDeclaration).toHaveBeenCalledTimes(2);
+    expect(await progress()).toMatchObject({ phase: 'waiting', activity: 'awaiting_review' });
+  });
+
+  it('stops on what the portal says when it does not give the file, uploading nothing', async () => {
+    atStep(13);
+    session.exportDeclaration.mockRejectedValue(
+      new PortalError('El portal no generó el archivo de la declaración jurada.'),
+    );
+    await started();
+
+    await runDue();
+
+    expect(session.submitDeclaration).not.toHaveBeenCalled();
+    expect(await progress()).toMatchObject({
+      phase: 'blocked',
+      activity: 'portal_error',
+      message: 'El portal no generó el archivo de la declaración jurada.',
+    });
+    expect((await stored()).automation.declarationSubmittedAt).toBeUndefined();
+  });
+
+  it('does not upload, and stops, when the portal’s file is not the Organization’s', async () => {
+    atStep(13);
+    session.exportDeclaration.mockResolvedValue(declarationXml('101000009'));
+    await started();
+
+    await runDue();
+
+    expect(session.submitDeclaration).not.toHaveBeenCalled();
+    expect(await progress()).toMatchObject({ phase: 'blocked', activity: 'portal_error' });
+  });
+
+  it('stops, for the certificate, when the Organization cannot sign', async () => {
+    atStep(13);
+    await started();
+    clock.advance(10 * 365 * 24 * 60 * MINUTE);
+
+    await runDue();
+
+    expect(session.submitDeclaration).not.toHaveBeenCalled();
+    expect(await progress()).toMatchObject({ phase: 'blocked', hint: 'certificate' });
+  });
+
+  it('waits while DGII checks the RNC’s status (step 14), doing nothing', async () => {
+    atStep(14);
+    await started();
+
+    await runDue();
+
+    expect(session.exportDeclaration).not.toHaveBeenCalled();
+    expect(session.submitDeclaration).not.toHaveBeenCalled();
+    expect(await progress()).toMatchObject({
+      phase: 'waiting',
+      activity: 'awaiting_review',
+      portalStep: 14,
+    });
+    expect(await nextRun()).toBe(new Date(clock.now().getTime() + MINUTE).toISOString());
   });
 });

@@ -60,10 +60,12 @@ const certificationSchema = new Schema(
           applicationSubmittedAt: { type: Date },
           /** When the printed representations of the simulation (step 5) were uploaded. */
           printedSubmittedAt: { type: Date },
+          /** When the signed sworn declaration (step 13) was uploaded. */
+          declarationSubmittedAt: { type: Date },
           /**
            * The messages the portal had logged for the step when BillingSoft sent what the step asks
-           * (the application, the printed representations, the consumer invoices): a message
-           * logged after that is DGII's answer.
+           * (the application, the printed representations, the consumer invoices, the sworn
+           * declaration): a message logged after that is DGII's answer.
            */
           logsBefore: { type: [String], default: undefined },
           /** Times the application was generated since the step started, or was last retried. */

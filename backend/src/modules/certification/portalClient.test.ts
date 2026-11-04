@@ -64,6 +64,20 @@ const printedForm = `
     ${token}
   </form>`;
 
+const declarationForms = `
+  <form enctype="multipart/form-data" action="${ROOT}/Postulacion/ExportarDeclaracionJurada" method="post">
+    <input type="hidden" name="PostulacionId" value="77" />
+    <input type="hidden" name="DetalleGeneral" value="detalle" />
+    ${token}
+  </form>
+  <form id="frmGuardarDeclaracionJurada" enctype="multipart/form-data" action="${ROOT}/Postulacion/GuardarDeclaracionJurada" method="post">
+    <input type="file" name="xml" />
+    ${token}
+  </form>`;
+
+/** The sworn declaration as the portal generates it. */
+const declarationXml = `\uFEFF<?xml version="1.0"?><DeclaracionJurada><RNC>131000001</RNC></DeclaracionJurada>`;
+
 /** The first bytes of any .xlsx: it is a zip. */
 const XLSX_BYTES = new Uint8Array([0x50, 0x4b, 0x03, 0x04, 1, 2, 3]);
 
@@ -89,6 +103,8 @@ function fakePortal({
   postulacionBroken = false,
   consumerUploadStatus = 200,
   printedUploadStatus = 200,
+  declarationExport = () => new Response(declarationXml),
+  declarationUploadStatus = 200,
   testSet = new Response(XLSX_BYTES),
 }: {
   password?: string;
@@ -99,6 +115,9 @@ function fakePortal({
   postulacionBroken?: boolean;
   consumerUploadStatus?: number;
   printedUploadStatus?: number;
+  /** What the portal answers to "Generar Archivo" of the sworn declaration. */
+  declarationExport?: () => Response;
+  declarationUploadStatus?: number;
   testSet?: Response;
 } = {}) {
   const sent: Sent[] = [];
@@ -158,6 +177,14 @@ function fakePortal({
         return Promise.resolve(
           holdsSession(cookie)
             ? new Response('<h1>Recibido</h1>', { status: printedUploadStatus })
+            : redirect(`${ROOT}/Login`),
+        );
+      case `${ROOT}/Postulacion/ExportarDeclaracionJurada`:
+        return Promise.resolve(declarationExport());
+      case `${ROOT}/Postulacion/GuardarDeclaracionJurada`:
+        return Promise.resolve(
+          holdsSession(cookie)
+            ? new Response('<h1>Recibido</h1>', { status: declarationUploadStatus })
             : redirect(`${ROOT}/Login`),
         );
       case `${ROOT}/Postulacion/DescargarSetDatos`:
@@ -537,6 +564,98 @@ describe('createPortalClient', () => {
       ).rejects.toBeInstanceOf(PortalError);
     });
   });
+  describe('exportDeclaration', () => {
+    const portalAtStep13 = (options: Parameters<typeof fakePortal>[0] = {}) =>
+      fakePortal({ postulacion: flow(13) + declarationForms, ...options });
+
+    it('posts the portal’s own form, with its fields, and returns the XML', async () => {
+      const portal = portalAtStep13();
+      const session = await clientOf(portal).sessionFor('131000001', 'right');
+
+      const xml = await session.exportDeclaration();
+
+      expect(xml).toBe(declarationXml.slice(1));
+      const post = portal.sent.find(({ path }) => path.endsWith('/ExportarDeclaracionJurada'))!;
+      expect(post.method).toBe('POST');
+      const form = post.body as FormData;
+      expect(form.get('PostulacionId')).toBe('77');
+      expect(form.get('DetalleGeneral')).toBe('detalle');
+      expect(form.get('__RequestVerificationToken')).toBe('tok-1');
+    });
+
+    it('reports the errors the portal shows when it answers a page instead of the file', async () => {
+      const portal = portalAtStep13({
+        declarationExport: () =>
+          new Response('<div class="alert alert-danger">Representante desactualizado</div>'),
+      });
+      const session = await clientOf(portal).sessionFor('131000001', 'right');
+
+      const error = await session.exportDeclaration().catch((err: unknown) => err);
+
+      expect(error).toBeInstanceOf(PortalError);
+      expect((error as Error).message).toBe(
+        'El portal no generó el archivo de la declaración jurada: Representante desactualizado',
+      );
+    });
+
+    it('fails when the portal does not offer the form (it is not at that step)', async () => {
+      const portal = fakePortal({ postulacion: flow(12) });
+      const session = await clientOf(portal).sessionFor('131000001', 'right');
+
+      await expect(session.exportDeclaration()).rejects.toBeInstanceOf(PortalError);
+      expect(portal.sent.some(({ path }) => path.endsWith('/ExportarDeclaracionJurada'))).toBe(
+        false,
+      );
+    });
+  });
+
+  describe('submitDeclaration', () => {
+    const portalAtStep13 = (options: Parameters<typeof fakePortal>[0] = {}) =>
+      fakePortal({ postulacion: flow(13) + declarationForms, ...options });
+
+    it('uploads the signed XML as the form’s `xml` file, with the form’s own fields', async () => {
+      const portal = portalAtStep13();
+      const session = await clientOf(portal).sessionFor('131000001', 'right');
+
+      await session.submitDeclaration('<signed/>');
+
+      const post = portal.sent.find(({ path }) => path.endsWith('/GuardarDeclaracionJurada'))!;
+      expect(post.method).toBe('POST');
+      const form = post.body as FormData;
+      const file = form.get('xml') as File;
+      expect(file.name).toBe('declaracion-jurada-firmada.xml');
+      expect(await file.text()).toBe('<signed/>');
+      expect(form.get('__RequestVerificationToken')).toBe('tok-1');
+    });
+
+    it('fails when the portal does not offer the form (it is not at that step)', async () => {
+      const portal = fakePortal({ postulacion: flow(12) });
+      const session = await clientOf(portal).sessionFor('131000001', 'right');
+
+      await expect(session.submitDeclaration('<signed/>')).rejects.toBeInstanceOf(PortalError);
+    });
+
+    it('signs in again when the portal ended the session, and posts once', async () => {
+      const portal = portalAtStep13();
+      const session = await clientOf(portal).sessionFor('131000001', 'right');
+      portal.endSession();
+
+      await session.submitDeclaration('<signed/>');
+
+      expect(portal.signIns()).toBe(2);
+      expect(
+        portal.sent.filter(({ path }) => path.endsWith('/GuardarDeclaracionJurada')),
+      ).toHaveLength(1);
+    });
+
+    it('fails when the portal does not accept the file', async () => {
+      const portal = portalAtStep13({ declarationUploadStatus: 400 });
+      const session = await clientOf(portal).sessionFor('131000001', 'right');
+
+      await expect(session.submitDeclaration('<signed/>')).rejects.toBeInstanceOf(PortalError);
+    });
+  });
+
   describe('uploadPrintedRepresentations', () => {
     const PRINTS = [
       { id: '31', fileName: '131000001E310000000001.pdf', pdf: new Uint8Array([0x25, 0x50, 1]) },
