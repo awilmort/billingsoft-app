@@ -9,9 +9,16 @@ import { Organization } from '../organizations/organization.model';
 export type PortalFileKind = 'application' | 'declaration';
 
 /**
+ * The sworn declaration is the same legal text for every taxpayer and names none: DGII ties it to
+ * the portal account that generated it. So it is recognised by its root element, where the
+ * application is recognised by the RNC it names.
+ */
+const DECLARATION_ROOT = /^\s*(<\?xml[^>]*\?>\s*)?<DeclaracionJurada[\s>]/;
+
+/**
  * Signs a file DGII's portal generated (the application, the sworn declaration) with the current
- * Organization's certificate, if it is the Organization's own and not signed yet. Refusals are
- * `AppError`s (400); a failure to sign is the custody's or the signer's own error.
+ * Organization's certificate, if it is the file DGII gives for that and not signed yet. Refusals
+ * are `AppError`s (400); a failure to sign is the custody's or the signer's own error.
  */
 export function createPortalFileSigning({
   custody,
@@ -30,15 +37,21 @@ export function createPortalFileSigning({
     if (/<Signature[\s>]/.test(xml)) {
       throw new AppError(400, 'VALIDATION_ERROR', 'El archivo ya está firmado.');
     }
-    const statesRnc =
-      kind === 'application'
-        ? xml.includes(`<RNCContribuyente>${organization.rnc}</RNCContribuyente>`)
-        : new RegExp(`>\\s*${organization.rnc}\\s*<`).test(xml);
-    if (!statesRnc) {
+    if (
+      kind === 'application' &&
+      !xml.includes(`<RNCContribuyente>${organization.rnc}</RNCContribuyente>`)
+    ) {
       throw new AppError(
         400,
         'VALIDATION_ERROR',
         `El archivo no es de la organización (RNC ${organization.rnc}): descárguelo del portal de la DGII con su usuario.`,
+      );
+    }
+    if (kind === 'declaration' && !DECLARATION_ROOT.test(xml)) {
+      throw new AppError(
+        400,
+        'VALIDATION_ERROR',
+        'El archivo no es la declaración jurada de la DGII: descárguelo del portal con «Generar Archivo».',
       );
     }
     const documentRef = kind === 'application' ? 'postulacion' : 'declaracion-jurada';

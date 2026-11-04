@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { SWORN_DECLARATION_XML } from '../../../test/sworn-declaration';
 import {
   createPortalClient,
   PortalAuthError,
@@ -75,8 +76,8 @@ const declarationForms = `
     ${token}
   </form>`;
 
-/** The sworn declaration as the portal generates it. */
-const declarationXml = `\uFEFF<?xml version="1.0"?><DeclaracionJurada><RNC>131000001</RNC></DeclaracionJurada>`;
+/** The sworn declaration as the portal generates it (with the byte order mark it may start with). */
+const declarationXml = `\uFEFF${SWORN_DECLARATION_XML}`;
 
 /** The first bytes of any .xlsx: it is a zip. */
 const XLSX_BYTES = new Uint8Array([0x50, 0x4b, 0x03, 0x04, 1, 2, 3]);

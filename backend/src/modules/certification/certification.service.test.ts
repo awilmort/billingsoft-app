@@ -18,6 +18,7 @@ import { createIssuer, createUser } from '../../../test/fixtures';
 import { draftFor, issuingServices } from '../../../test/issuing';
 import { verifiesXmlSignature } from '../../../test/xmlSignature';
 import { xlsxOf } from '../../../test/xlsx';
+import { SWORN_DECLARATION_XML } from '../../../test/sworn-declaration';
 import { dgiiDateTime } from '../ecf/ecfXml';
 import { runWithTenant } from '../../tenancy/tenantContext';
 import { AppError } from '../../lib/errors';
@@ -376,12 +377,11 @@ describe('signFile', () => {
     expect(verifiesXmlSignature(signed.xml, certificate.certificateDer)).toBe(true);
   });
 
-  it('signs the sworn declaration, which names the Organization', async () => {
-    const declaration = `<DeclaracionJurada><Contribuyente><RNC>${RNC}</RNC></Contribuyente></DeclaracionJurada>`;
-
-    const signed = await sign('declaration', declaration);
+  it('signs the sworn declaration as DGII generates it, which names nobody', async () => {
+    const signed = await sign('declaration', SWORN_DECLARATION_XML);
 
     expect(signed.fileName).toBe('declaracion-jurada-firmada.xml');
+    expect(signed.xml).toContain('<DetalleGeneral>Los CONTRIBUYENTES');
     expect(verifiesXmlSignature(signed.xml, certificate.certificateDer)).toBe(true);
   });
 
@@ -395,12 +395,28 @@ describe('signFile', () => {
     expect(error.message).toContain(message);
   });
 
-  it('refuses a declaration that does not name the Organization', async () => {
+  it.each([
+    ['the application', application()],
+    ['another document', '<?xml version="1.0"?><Otro><DeclaracionJurada/></Otro>'],
+  ])('refuses %s as the sworn declaration', async (_case, xml) => {
+    const error = await rejection(sign('declaration', xml));
+
+    expect(error.status).toBe(400);
+    expect(error.message).toContain('no es la declaración jurada');
+  });
+
+  it('refuses a declaration that is already signed', async () => {
     const error = await rejection(
-      sign('declaration', '<DeclaracionJurada><RNC>101000002</RNC></DeclaracionJurada>'),
+      sign(
+        'declaration',
+        SWORN_DECLARATION_XML.replace(
+          '</DeclaracionJurada>',
+          '<Signature xmlns="x"/></DeclaracionJurada>',
+        ),
+      ),
     );
 
-    expect(error.message).toContain('no es de la organización');
+    expect(error.message).toContain('ya está firmado');
   });
 
   it('refuses what is not well-formed XML', async () => {

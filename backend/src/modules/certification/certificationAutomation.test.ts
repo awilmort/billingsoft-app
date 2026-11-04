@@ -14,6 +14,7 @@ import { LocalDataKeys } from '../../../test/dataKeys';
 import { FakeDgii } from '../../../test/fakeDgii';
 import { createIssuer } from '../../../test/fixtures';
 import { verifiesXmlSignature } from '../../../test/xmlSignature';
+import { SWORN_DECLARATION_XML } from '../../../test/sworn-declaration';
 import { AppError } from '../../lib/errors';
 import { createSecretBox } from '../../lib/secretBox';
 import { runWithTenant } from '../../tenancy/tenantContext';
@@ -46,9 +47,6 @@ const MINUTE = 60_000;
 
 const applicationXml = (rnc = RNC) =>
   `<?xml version="1.0"?><Postulacion><RNCContribuyente>${rnc}</RNCContribuyente></Postulacion>`;
-/** The sworn declaration as the portal generates it: it names the Organization's RNC. */
-const declarationXml = (rnc = RNC) =>
-  `<?xml version="1.0"?><DeclaracionJurada><RNC>${rnc}</RNC></DeclaracionJurada>`;
 /** DGII refusing a malformed file: BillingSoft's to fix. */
 const MALFORMED =
   '30/10/2026 9:15 — Error en estructura XML falta la etiqueta (RazonSocialProveedor) y su valor correspondiente';
@@ -126,7 +124,7 @@ beforeEach(async () => {
     }),
     exportDeclaration: vi.fn<PortalSession['exportDeclaration']>(async () => {
       await showing('exportDeclaration')();
-      return declarationXml();
+      return SWORN_DECLARATION_XML;
     }),
     submitDeclaration: vi.fn<PortalSession['submitDeclaration']>(async () => {
       await showing('submitDeclaration')();
@@ -1374,9 +1372,9 @@ describe('runDue, at the sworn declaration (step 13)', () => {
     expect((await stored()).automation.declarationSubmittedAt).toBeUndefined();
   });
 
-  it('does not upload, and stops, when the portal’s file is not the Organization’s', async () => {
+  it('does not upload, and stops, when the portal’s file is not the declaration', async () => {
     atStep(13);
-    session.exportDeclaration.mockResolvedValue(declarationXml('101000009'));
+    session.exportDeclaration.mockResolvedValue('<?xml version="1.0"?><Otro/>');
     await started();
 
     await runDue();
