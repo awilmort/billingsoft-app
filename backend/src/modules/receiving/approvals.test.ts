@@ -97,7 +97,10 @@ const decide = (
   id: Types.ObjectId,
   decision: 'approved' | 'rejected' = 'approved',
   reason?: string,
-) => inTenant(() => approvals.decide({ receivedDocumentId: id, decision, reason, userId }));
+) =>
+  inTenant(() =>
+    approvals.decide({ receivedDocumentId: id, decision, reason, decidedBy: { userId } }),
+  );
 
 const deliveries = async (id: Types.ObjectId) =>
   Object.fromEntries(
@@ -214,7 +217,12 @@ describe('decide', () => {
 
     await expect(
       inTenant(
-        () => approvals.decide({ receivedDocumentId: document._id, decision: 'approved', userId }),
+        () =>
+          approvals.decide({
+            receivedDocumentId: document._id,
+            decision: 'approved',
+            decidedBy: { userId },
+          }),
         other,
       ),
     ).rejects.toMatchObject({ status: 404 });
@@ -393,7 +401,12 @@ describe('delivery', () => {
     await decide(mine._id);
     dgii.refuseNext = { service: 'aprobacioncomercial', status: 503, body: 'x' };
     await inTenant(
-      () => approvals.decide({ receivedDocumentId: theirs._id, decision: 'approved', userId }),
+      () =>
+        approvals.decide({
+          receivedDocumentId: theirs._id,
+          decision: 'approved',
+          decidedBy: { userId },
+        }),
       other,
     );
     dgii.calls.length = 0;

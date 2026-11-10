@@ -17,6 +17,7 @@ import {
   runAsPlatform,
   runWithTenant,
 } from '../../tenancy/tenantContext';
+import { userActor } from '../../lib/actor';
 import { recordAudit } from '../audit/audit';
 import type { AuditAction } from '../audit/auditEvent.model';
 import { DgiiRequestError } from '../dgii/http';
@@ -138,7 +139,7 @@ export function createContingencies({
       change();
       await period.save({ session });
       await recordAudit(
-        { userId, action, details: { id: String(period._id), ...details } },
+        { actor: userActor(userId), action, details: { id: String(period._id), ...details } },
         logger,
         session,
       );

@@ -218,7 +218,13 @@ export function createWebhooks({
           eventId,
           type,
           url: endpoint.url,
-          body: JSON.stringify({ id: eventId, type, createdAt: now().toISOString(), data }),
+          body: JSON.stringify({
+            id: eventId,
+            type,
+            organizationId: String(organizationId()),
+            createdAt: now().toISOString(),
+            data,
+          }),
           nextAttemptAt: now(),
         });
       } catch (err) {
@@ -260,7 +266,7 @@ export function createWebhooks({
     },
 
     /** Registers the webhook URL; a first registration also creates the secret, shown once. */
-    async set(url: string, userId: Types.ObjectId): Promise<WebhookSecretResponse> {
+    async set(url: string, actor: string): Promise<WebhookSecretResponse> {
       await checkUrl(url);
       const existing = await WebhookEndpoint.findOne();
       const secret = existing ? undefined : newSecret();
@@ -269,7 +275,7 @@ export function createWebhooks({
         saved.url = url;
         if (secret) saved.secret = secrets.encrypt(secret);
         await saved.save({ session });
-        await recordAudit({ userId, action: 'webhook.set', details: { url } }, logger, session);
+        await recordAudit({ actor, action: 'webhook.set', details: { url } }, logger, session);
         return saved;
       });
       return {
@@ -279,14 +285,14 @@ export function createWebhooks({
     },
 
     /** Replaces the secret deliveries are signed with; the new one is shown once. */
-    async rotateSecret(userId: Types.ObjectId): Promise<WebhookSecretResponse> {
+    async rotateSecret(actor: string): Promise<WebhookSecretResponse> {
       const endpoint = await WebhookEndpoint.findOne();
       if (!endpoint) throw new AppError(404, 'NOT_FOUND', 'Todavía no hay un webhook registrado.');
       const secret = newSecret();
       await mongoose.connection.transaction(async (session) => {
         endpoint.secret = secrets.encrypt(secret);
         await endpoint.save({ session });
-        await recordAudit({ userId, action: 'webhook.secret_rotated' }, logger, session);
+        await recordAudit({ actor, action: 'webhook.secret_rotated' }, logger, session);
       });
       return {
         webhook: { url: endpoint.url, createdAt: endpoint.createdAt.toISOString() },

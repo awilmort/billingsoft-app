@@ -1,6 +1,11 @@
 'use client';
 
-import type { CreateOrganizationResponse, DgiiEnvironment } from '@billingsoft/shared';
+import type {
+  BillingInterval,
+  CreateOrganizationResponse,
+  DgiiEnvironment,
+  PlanId,
+} from '@billingsoft/shared';
 import { useQueryClient } from '@tanstack/react-query';
 import { Loader2 } from 'lucide-react';
 import Link from 'next/link';
@@ -8,6 +13,7 @@ import { useTranslations } from 'next-intl';
 import { useState, type FormEvent } from 'react';
 import { FormError, FormField, FormStatus, SelectField } from '@/components/auth/form-parts';
 import { ambienteOptions } from '@/components/platform/ambiente-options';
+import { intervalOptions, planOptions } from '@/components/platform/plan-options';
 import { ORGANIZATIONS_QUERY_KEY } from '@/components/platform/organizations-list';
 import { ORGANIZATIONS_PATH } from '@/lib/platform-routes';
 import { Button } from '@/components/ui/button';
@@ -21,10 +27,13 @@ import { useSubmit } from '@/lib/use-submit';
 export function CreateOrganizationForm() {
   const t = useTranslations('platform');
   const tAmbientes = useTranslations('platform.ambientes');
+  const tPlans = useTranslations('plans.names');
+  const tIntervals = useTranslations('plans.intervals');
   const queryClient = useQueryClient();
   const [razonSocial, setRazonSocial] = useState('');
   const [rnc, setRnc] = useState('');
-  const [plan, setPlan] = useState('');
+  const [plan, setPlan] = useState<PlanId>('essential');
+  const [billingInterval, setBillingInterval] = useState<BillingInterval>('monthly');
   const [address, setAddress] = useState('');
   const [ambiente, setAmbiente] = useState<DgiiEnvironment>('testecf');
   const [adminName, setAdminName] = useState('');
@@ -36,6 +45,7 @@ export function CreateOrganizationForm() {
         razonSocial,
         rnc,
         plan,
+        billingInterval,
         address,
         ambiente,
         admin: { name: adminName, email: adminEmail },
@@ -98,13 +108,22 @@ export function CreateOrganizationForm() {
           error={fieldErrors.rnc}
           required
         />
-        <FormField
-          label={t('organizations.plan')}
-          value={plan}
-          onChange={(event) => setPlan(event.target.value)}
-          error={fieldErrors.plan}
-          required
-        />
+        <div className="grid gap-4 sm:grid-cols-2">
+          <SelectField
+            label={t('organizations.plan')}
+            value={plan}
+            onChange={(event) => setPlan(event.target.value as PlanId)}
+            options={planOptions(tPlans)}
+            error={fieldErrors.plan}
+          />
+          <SelectField
+            label={t('form.billingInterval')}
+            value={billingInterval}
+            onChange={(event) => setBillingInterval(event.target.value as BillingInterval)}
+            options={intervalOptions(tIntervals)}
+            error={fieldErrors.billingInterval}
+          />
+        </div>
         <FormField
           label={t('organizations.address')}
           hint={t('form.addressHint')}

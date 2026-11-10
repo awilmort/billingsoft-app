@@ -1,5 +1,6 @@
 import type { ApprovalDecision, DeliveryTarget } from '@billingsoft/shared';
 import mongoose, { Types, type HydratedDocument } from 'mongoose';
+import { principalActor, type Principal } from '../../lib/actor';
 import { AppError } from '../../lib/errors';
 import type { Logger } from '../../lib/logger';
 import {
@@ -86,7 +87,8 @@ export interface DecideRequest {
   receivedDocumentId: Types.ObjectId;
   decision: ApprovalDecision;
   reason?: string;
-  userId: Types.ObjectId;
+  /** Who decides: a user of the dashboard, or an API key. */
+  decidedBy: Principal;
 }
 
 export function createApprovals({
@@ -227,7 +229,7 @@ export function createApprovals({
    * the decision and both deliveries together, once — a document already decided answers 409 —
    * then attempts both deliveries. Answers the document as it then stands.
    */
-  async function decide({ receivedDocumentId, decision, reason, userId }: DecideRequest) {
+  async function decide({ receivedDocumentId, decision, reason, decidedBy }: DecideRequest) {
     const received = await findReceived(receivedDocumentId);
     if (received.approval) throw alreadyDecided();
     const organization = await Organization.findById(currentOrganizationId('Decision'), { rnc: 1 });
@@ -243,13 +245,25 @@ export function createApprovals({
         reason,
         at,
       }),
-      signerFor(`ACECF ${received.issuerRnc} ${received.encf}`, `user:${String(userId)}`),
+      signerFor(`ACECF ${received.issuerRnc} ${received.encf}`, principalActor(decidedBy)),
     );
 
     const decided = await mongoose.connection.transaction(async (session) => {
       const { modifiedCount } = await ReceivedDocument.updateOne(
         { _id: received._id, approval: { $exists: false } },
-        { $set: { approval: { decision, reason, decidedAt: at, decidedBy: userId, xml } } },
+        {
+          $set: {
+            approval: {
+              decision,
+              reason,
+              decidedAt: at,
+              ...('apiClientId' in decidedBy
+                ? { apiClientId: decidedBy.apiClientId }
+                : { decidedBy: decidedBy.userId }),
+              xml,
+            },
+          },
+        },
         { session },
       );
       if (modifiedCount === 0) return false;
@@ -276,7 +290,7 @@ export function createApprovals({
         audit: 'commercial_approval_decided',
         organizationId: String(organization!._id),
         receivedDocumentId: String(received._id),
-        userId: String(userId),
+        actor: principalActor(decidedBy),
         decision,
       },
       'Commercial approval decided',

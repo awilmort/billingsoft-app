@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { emailSchema } from './auth';
 import { dgiiEnvironmentSchema } from './dgii';
 import { ecfTextSchema } from './ecf';
+import { billingIntervalSchema, planIdSchema } from './plans';
 
 /**
  * Contracts of the platform console's API, `/api/platform/*` (BILLINGSOFT_ARCHITECTURE.md §5.4):
@@ -34,31 +35,33 @@ export const onboardingStatusSchema = z.enum(ONBOARDING_STATUSES);
 export type OnboardingStatus = z.infer<typeof onboardingStatusSchema>;
 
 /** As the RNC registry has it, and as DGII takes it (`RazonSocialEmisor`, at most 150). */
-const razonSocialSchema = ecfTextSchema(150, 'Ingrese la razón social.');
-
-const planSchema = z
-  .string()
-  .trim()
-  .min(1, 'Ingrese el plan.')
-  .max(60, 'El plan no puede pasar de 60 caracteres.');
+export const razonSocialSchema = ecfTextSchema(150, 'Ingrese la razón social.');
 
 /**
  * Where the Organization is, as its e-CFs state it (`DireccionEmisor`): DGII requires it of every
  * issuer.
  */
-const addressSchema = ecfTextSchema(100, 'Ingrese la dirección.');
+export const addressSchema = ecfTextSchema(100, 'Ingrese la dirección.');
 
 /** An Organization as the platform console sees it. */
 export const platformOrganizationSchema = z.object({
   id: z.string(),
   razonSocial: z.string(),
   rnc: z.string(),
-  plan: z.string(),
+  plan: planIdSchema,
+  billingInterval: billingIntervalSchema,
+  /** While it tries BillingSoft without paying: when that ends. Absent once subscribed. */
+  trialEndsAt: z.iso.datetime().optional(),
   /** Absent on Organizations provisioned before it was asked for; they cannot issue until set. */
   address: z.string().optional(),
   ambiente: dgiiEnvironmentSchema,
   onboardingStatus: onboardingStatusSchema,
   isActive: z.boolean(),
+  /** Whether it provisions Organizations for its own customers (BILLINGSOFT_ARCHITECTURE.md §6.4). */
+  isPartner: z.boolean(),
+  /** The partner that provisioned it, and the partner's own identifier for it. */
+  partnerId: z.string().optional(),
+  externalRef: z.string().optional(),
   createdAt: z.iso.datetime(),
 });
 export type PlatformOrganization = z.infer<typeof platformOrganizationSchema>;
@@ -85,7 +88,8 @@ export type PlatformOrganizationResponse = z.infer<typeof platformOrganizationRe
 export const createOrganizationRequestSchema = z.object({
   razonSocial: razonSocialSchema,
   rnc: rncSchema,
-  plan: planSchema,
+  plan: planIdSchema,
+  billingInterval: billingIntervalSchema.default('monthly'),
   address: addressSchema,
   ambiente: dgiiEnvironmentSchema.default('testecf'),
   admin: z.object({
@@ -109,10 +113,14 @@ export type CreateOrganizationResponse = z.infer<typeof createOrganizationRespon
 export const updateOrganizationRequestSchema = z
   .object({
     razonSocial: razonSocialSchema,
-    plan: planSchema,
+    plan: planIdSchema,
+    billingInterval: billingIntervalSchema,
+    /** `null` ends the trial: the Organization has subscribed. */
+    trialEndsAt: z.iso.datetime().nullable(),
     address: addressSchema,
     ambiente: dgiiEnvironmentSchema,
     isActive: z.boolean(),
+    isPartner: z.boolean(),
   })
   .partial()
   .strict()

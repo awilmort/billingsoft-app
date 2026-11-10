@@ -1,26 +1,39 @@
 import type {
   CreateOrganizationResponse,
   PlatformOrganization,
+  Subscription,
   UpdateOrganizationRequest,
   createOrganizationRequestSchema,
 } from '@billingsoft/shared';
-import mongoose, { mongo, Types, type ClientSession } from 'mongoose';
+import mongoose, { Types, type ClientSession } from 'mongoose';
 import type { z } from 'zod';
 import { AppError } from '../../lib/errors';
 import type { Logger } from '../../lib/logger';
 import type { OrganizationDocument } from '../../tenancy/organizationResolution';
-import { runAsPlatform } from '../../tenancy/tenantContext';
+import { runAsPlatform, runWithTenant } from '../../tenancy/tenantContext';
 import type { AuthService } from '../auth/auth.service';
-import { OrganizationMembership } from '../memberships/membership.model';
 import { Organization } from '../organizations/organization.model';
-import { Role, SYSTEM_ROLES } from '../roles/role.model';
-import { User } from '../users/user.model';
+import {
+  duplicateOrganizationError,
+  inviteAdmin,
+  provisionOrganization,
+} from '../organizations/provisioning';
+import type { Subscriptions } from '../subscriptions/subscriptions.service';
+import type { WebhookEmitter } from '../webhooks/webhooks.service';
 import { recordPlatformAudit } from './platformAudit';
 
 type CreateOrganizationInput = z.output<typeof createOrganizationRequestSchema>;
 
 /** Fields an operator may change, in the order an audit record lists them. */
-const EDITABLE_FIELDS = ['razonSocial', 'plan', 'address', 'ambiente', 'isActive'] as const;
+const EDITABLE_FIELDS = [
+  'razonSocial',
+  'plan',
+  'billingInterval',
+  'address',
+  'ambiente',
+  'isActive',
+  'isPartner',
+] as const;
 
 const notFound = () => new AppError(404, 'NOT_FOUND', 'Recurso no encontrado.');
 
@@ -30,26 +43,27 @@ export function toPlatformOrganization(organization: OrganizationDocument): Plat
     razonSocial: organization.razonSocial,
     rnc: organization.rnc,
     plan: organization.plan,
+    billingInterval: organization.billingInterval,
+    trialEndsAt: organization.trialEndsAt?.toISOString(),
     address: organization.address ?? undefined,
     ambiente: organization.ambiente,
     onboardingStatus: organization.onboardingStatus,
     isActive: organization.isActive,
+    isPartner: organization.isPartner,
+    partnerId: organization.partnerId ? String(organization.partnerId) : undefined,
+    externalRef: organization.externalRef ?? undefined,
     createdAt: organization.createdAt.toISOString(),
   };
-}
-
-function isDuplicateRnc(err: unknown): boolean {
-  return (
-    err instanceof mongo.MongoServerError &&
-    err.code === 11000 &&
-    'rnc' in ((err.keyPattern as Record<string, unknown> | undefined) ?? {})
-  );
 }
 
 export interface PlatformOrganizationsDependencies {
   logger: Logger;
   /** Emails a new admin the link to choose their password. */
   auth: Pick<AuthService, 'sendAccountSetup'>;
+  /** Tells the Organization's webhook that DGII certified it. */
+  events?: WebhookEmitter;
+  /** Reads an Organization's plan and usage for the operator who bills it. */
+  subscriptions: Pick<Subscriptions, 'current'>;
 }
 
 /**
@@ -60,6 +74,8 @@ export interface PlatformOrganizationsDependencies {
 export function createPlatformOrganizationsService({
   logger,
   auth,
+  events,
+  subscriptions,
 }: PlatformOrganizationsDependencies) {
   /** Runs `fn` as one transaction, in platform mode attributed to the operator. */
   const asOperator = <T>(
@@ -93,6 +109,12 @@ export function createPlatformOrganizationsService({
       return toPlatformOrganization(await findOrganization(id));
     },
 
+    /** The Organization's plan and what it has used of it this month. */
+    async subscription(id: string): Promise<Subscription> {
+      const organization = await findOrganization(id);
+      return runWithTenant(organization._id, () => subscriptions.current());
+    },
+
     /**
      * Provisions an Organization in one step: the Organization (onboarding `pending`), its system
      * roles, and its first admin — an existing user gains the membership, a new one is created —
@@ -106,70 +128,29 @@ export function createPlatformOrganizationsService({
     ): Promise<CreateOrganizationResponse> {
       const { admin, ...organizationFields } = input;
 
-      let created: { organization: OrganizationDocument; adminUserId: Types.ObjectId };
+      let created: Awaited<ReturnType<typeof provisionOrganization>>;
       try {
         created = await asOperator(operatorId, 'provision an Organization', async (session) => {
-          let user = await User.findOne({ email: admin.email }).session(session);
-          if (user && !user.isActive) {
-            throw new AppError(
-              409,
-              'CONFLICT',
-              'El usuario administrador indicado está desactivado.',
-              { 'admin.email': 'Este usuario está desactivado.' },
-            );
-          }
-          user ??= (await User.create([admin], { session }))[0]!;
-
-          const [organization] = await Organization.create([organizationFields], { session });
-          const [adminRole] = await Role.create(
-            [SYSTEM_ROLES.admin, SYSTEM_ROLES.staff].map((role) => ({
-              ...role,
-              permissions: [...role.permissions],
-              isSystem: true,
-              organizationId: organization!._id,
-            })),
-            { session, ordered: true },
-          );
-          await OrganizationMembership.create(
-            [
-              {
-                userId: user._id,
-                organizationId: organization!._id,
-                roleId: adminRole!._id,
-                isOrgOwner: true,
-              },
-            ],
-            { session },
-          );
+          const provisioned = await provisionOrganization(organizationFields, admin, session);
           await recordPlatformAudit(
             {
               actorId: operatorId,
               action: 'organization.create',
-              organizationId: organization!._id,
-              details: { ...organizationFields, adminUserId: String(user._id) },
+              organizationId: provisioned.organization._id,
+              details: { ...organizationFields, adminUserId: String(provisioned.adminUserId) },
             },
             logger,
             session,
           );
-          return { organization: organization!, adminUserId: user._id };
+          return provisioned;
         });
       } catch (err) {
-        if (isDuplicateRnc(err)) {
-          throw new AppError(409, 'CONFLICT', 'Ya existe una organización con ese RNC.', {
-            rnc: 'Ya existe una organización con ese RNC.',
-          });
-        }
-        throw err;
+        throw duplicateOrganizationError(err) ?? err;
       }
 
-      const adminUser = await User.findById(created.adminUserId).select('+passwordHash');
-      const invited = !adminUser!.passwordHash;
-      if (invited) {
-        await auth.sendAccountSetup(adminUser!, created.organization.razonSocial, now);
-      }
       return {
         organization: toPlatformOrganization(created.organization),
-        admin: { email: adminUser!.email, invited },
+        admin: await inviteAdmin(auth, created.adminUserId, created.organization, now),
       };
     },
 
@@ -182,7 +163,7 @@ export function createPlatformOrganizationsService({
       changes: UpdateOrganizationRequest,
       operatorId: Types.ObjectId,
     ): Promise<PlatformOrganization> {
-      const organization = await asOperator(
+      const { organization, certified } = await asOperator(
         operatorId,
         'update an Organization',
         async (session) => {
@@ -195,7 +176,16 @@ export function createPlatformOrganizationsService({
               current.set(field, to);
             }
           }
-          if (Object.keys(diff).length === 0) return current;
+          if (changes.trialEndsAt !== undefined) {
+            // `null` ends the trial: the Organization has subscribed.
+            const from = current.trialEndsAt ?? null;
+            const to = changes.trialEndsAt === null ? null : new Date(changes.trialEndsAt);
+            if (from?.getTime() !== to?.getTime()) {
+              diff.trialEndsAt = { from, to };
+              current.set('trialEndsAt', to ?? undefined);
+            }
+          }
+          if (Object.keys(diff).length === 0) return { organization: current, certified: false };
 
           await current.save({ session });
           await recordPlatformAudit(
@@ -208,9 +198,15 @@ export function createPlatformOrganizationsService({
             logger,
             session,
           );
-          return current;
+          return { organization: current, certified: diff.ambiente?.to === 'ecf' };
         },
       );
+      if (certified) {
+        // DGII certified it: its webhook is told.
+        await runWithTenant(organization._id, () =>
+          events?.emit('organization.certified', { environment: 'ecf' }),
+        );
+      }
       return toPlatformOrganization(organization);
     },
   };

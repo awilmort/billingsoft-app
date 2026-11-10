@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-import type { PlatformOrganization } from '@billingsoft/shared';
+import type { PlatformOrganization, Subscription } from '@billingsoft/shared';
 import { fireEvent, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { requestsMade, sentBody, stubApi, UNAUTHENTICATED } from '@/test/api-stub';
@@ -19,13 +19,28 @@ const ORGANIZATION: PlatformOrganization = {
   id: '0123456789abcdef01234567',
   razonSocial: 'Hotel Ejemplo SRL',
   rnc: '131000001',
-  plan: 'standard',
+  plan: 'essential',
+  billingInterval: 'monthly',
   ambiente: 'testecf',
   onboardingStatus: 'pending',
   isActive: true,
+  isPartner: false,
   createdAt: '2026-10-06T12:00:00.000Z',
 };
 const ORGANIZATION_PATH = `/api/platform/organizations/${ORGANIZATION.id}`;
+const SUBSCRIPTION: Subscription = {
+  plan: 'essential',
+  billingInterval: 'monthly',
+  status: 'active',
+  billedBy: 'billingsoft',
+  period: { start: '2026-11-01T04:00:00.000Z', end: '2026-12-01T04:00:00.000Z' },
+  users: { used: 1, limit: 1 },
+  transactions: { used: 120, included: 300, extra: 0, overageUnitPrice: 4.75, overageAmount: 0 },
+};
+/** What the detail page also reads: the Organization's plan and usage. */
+const SUBSCRIPTION_ROUTE = {
+  [`${ORGANIZATION_PATH}/subscription`]: { status: 200, body: { subscription: SUBSCRIPTION } },
+};
 
 beforeEach(() => {
   router.replace.mockReset();
@@ -121,7 +136,8 @@ describe('CreateOrganizationForm', () => {
   function fill() {
     type('Razón social', 'Hotel Ejemplo SRL');
     type('RNC', '131000001');
-    type('Plan', 'standard');
+    type('Plan', 'pro');
+    type('Periodo de pago', 'annual');
     type('Dirección', 'Calle El Conde 1, Santo Domingo');
     fireEvent.change(screen.getByLabelText('Ambiente DGII'), { target: { value: 'certecf' } });
     type('Nombre', 'Ana Admin');
@@ -146,7 +162,8 @@ describe('CreateOrganizationForm', () => {
     expect(sentBody(fetchMock)).toEqual({
       razonSocial: 'Hotel Ejemplo SRL',
       rnc: '131000001',
-      plan: 'standard',
+      plan: 'pro',
+      billingInterval: 'annual',
       address: 'Calle El Conde 1, Santo Domingo',
       ambiente: 'certecf',
       admin: { name: 'Ana Admin', email: 'ana@hotel.example' },
@@ -185,6 +202,7 @@ describe('CreateOrganizationForm', () => {
 describe('OrganizationDetail', () => {
   it('saves only the fields that changed', async () => {
     const fetchMock = stubApi({
+      ...SUBSCRIPTION_ROUTE,
       [ORGANIZATION_PATH]: { status: 200, body: { organization: ORGANIZATION } },
       [`PATCH ${ORGANIZATION_PATH}`]: {
         status: 200,
@@ -205,6 +223,7 @@ describe('OrganizationDetail', () => {
 
   it('adds the address an Organization provisioned before it was asked for lacks', async () => {
     const fetchMock = stubApi({
+      ...SUBSCRIPTION_ROUTE,
       [ORGANIZATION_PATH]: { status: 200, body: { organization: ORGANIZATION } },
       [`PATCH ${ORGANIZATION_PATH}`]: {
         status: 200,
@@ -225,6 +244,7 @@ describe('OrganizationDetail', () => {
   it('deactivates instead of deleting, and can reactivate', async () => {
     let organization = ORGANIZATION;
     const fetchMock = stubApi({
+      ...SUBSCRIPTION_ROUTE,
       [ORGANIZATION_PATH]: () => ({ status: 200, body: { organization } }),
       [`PATCH ${ORGANIZATION_PATH}`]: () => {
         organization = { ...organization, isActive: !organization.isActive };
@@ -243,6 +263,89 @@ describe('OrganizationDetail', () => {
       .map(([, index]) => sentBody(fetchMock, index));
     expect(patches).toEqual([{ isActive: false }, { isActive: true }]);
     expect(requestsMade(fetchMock).some((request) => request.startsWith('DELETE'))).toBe(false);
+  });
+
+  it('makes an Organization a partner, and takes it back', async () => {
+    let organization = ORGANIZATION;
+    const fetchMock = stubApi({
+      ...SUBSCRIPTION_ROUTE,
+      [ORGANIZATION_PATH]: () => ({ status: 200, body: { organization } }),
+      [`PATCH ${ORGANIZATION_PATH}`]: () => {
+        organization = { ...organization, isPartner: !organization.isPartner };
+        return { status: 200, body: { organization } };
+      },
+    });
+    renderWithProviders(<OrganizationDetail id={ORGANIZATION.id} />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Convertir en socio' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Quitar acceso de socio' }));
+    await screen.findByRole('button', { name: 'Convertir en socio' });
+
+    const patches = requestsMade(fetchMock)
+      .map((request, index) => [request, index] as const)
+      .filter(([request]) => request.startsWith('PATCH'))
+      .map(([, index]) => sentBody(fetchMock, index));
+    expect(patches).toEqual([{ isPartner: true }, { isPartner: false }]);
+  });
+
+  it('shows the plan and what it has used this month', async () => {
+    stubApi({
+      ...SUBSCRIPTION_ROUTE,
+      [ORGANIZATION_PATH]: { status: 200, body: { organization: ORGANIZATION } },
+    });
+    renderWithProviders(<OrganizationDetail id={ORGANIZATION.id} />);
+
+    expect(await screen.findByText('120 de 300')).toBeDefined();
+    expect(screen.getByText('1 de 1')).toBeDefined();
+    expect(screen.getByText('Plan Esencial · pago mensual')).toBeDefined();
+  });
+
+  it('changes the plan and the billing interval', async () => {
+    const fetchMock = stubApi({
+      ...SUBSCRIPTION_ROUTE,
+      [ORGANIZATION_PATH]: { status: 200, body: { organization: ORGANIZATION } },
+      [`PATCH ${ORGANIZATION_PATH}`]: {
+        status: 200,
+        body: { organization: { ...ORGANIZATION, plan: 'max', billingInterval: 'annual' } },
+      },
+    });
+    renderWithProviders(<OrganizationDetail id={ORGANIZATION.id} />);
+
+    await screen.findByRole('heading', { name: 'Hotel Ejemplo SRL' });
+    type('Plan', 'max');
+    type('Periodo de pago', 'annual');
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }));
+
+    await screen.findByRole('status');
+    const index = requestsMade(fetchMock).indexOf(`PATCH ${ORGANIZATION_PATH}`);
+    expect(sentBody(fetchMock, index)).toEqual({ plan: 'max', billingInterval: 'annual' });
+  });
+
+  it('ends a trial once the Organization subscribes, and only then offers to', async () => {
+    const onTrial = { ...ORGANIZATION, trialEndsAt: '2026-11-24T04:00:00.000Z' };
+    const fetchMock = stubApi({
+      ...SUBSCRIPTION_ROUTE,
+      [ORGANIZATION_PATH]: { status: 200, body: { organization: onTrial } },
+      [`PATCH ${ORGANIZATION_PATH}`]: { status: 200, body: { organization: ORGANIZATION } },
+    });
+    renderWithProviders(<OrganizationDetail id={ORGANIZATION.id} />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Marcar como suscrita' }));
+
+    await vi.waitFor(() => expect(requestsMade(fetchMock)).toContain(`PATCH ${ORGANIZATION_PATH}`));
+    const index = requestsMade(fetchMock).indexOf(`PATCH ${ORGANIZATION_PATH}`);
+    expect(sentBody(fetchMock, index)).toEqual({ trialEndsAt: null });
+  });
+
+  it('offers no trial to end for an Organization that has none', async () => {
+    stubApi({
+      ...SUBSCRIPTION_ROUTE,
+      [ORGANIZATION_PATH]: { status: 200, body: { organization: ORGANIZATION } },
+    });
+    renderWithProviders(<OrganizationDetail id={ORGANIZATION.id} />);
+
+    await screen.findByRole('heading', { name: 'Hotel Ejemplo SRL' });
+    expect(screen.queryByRole('button', { name: 'Marcar como suscrita' })).toBeNull();
   });
 
   it('reports an unknown Organization', async () => {

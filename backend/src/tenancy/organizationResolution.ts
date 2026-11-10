@@ -1,5 +1,6 @@
+import { ORGANIZATION_HEADER } from '@billingsoft/shared';
 import type { RequestHandler } from 'express';
-import type { HydratedDocument, Types } from 'mongoose';
+import { isValidObjectId, type HydratedDocument, type Types } from 'mongoose';
 import { AppError } from '../lib/errors';
 import { hashToken } from '../lib/token';
 import { ApiClient, type ApiClientAttributes } from '../modules/apiClients/apiClient.model';
@@ -7,6 +8,7 @@ import {
   OrganizationMembership,
   type MembershipAttributes,
 } from '../modules/memberships/membership.model';
+import { includesApiAccess } from '../modules/organizations/apiAccess';
 import {
   Organization,
   type OrganizationAttributes,
@@ -24,6 +26,11 @@ declare global {
       membership?: MembershipDocument;
       /** The API key presented, set once `tenantFromApiKey` has resolved it. */
       apiClient?: HydratedDocument<ApiClientAttributes>;
+      /**
+       * The customer Organization a partner's key acts for, when the request names one with the
+       * `BillingSoft-Organization` header; absent when the key acts for its own Organization.
+       */
+      actingFor?: Types.ObjectId;
     }
   }
 }
@@ -87,9 +94,29 @@ const BEARER_PREFIX = 'Bearer ';
 const LAST_USED_GRANULARITY_MS = 60_000;
 
 /**
+ * The customer Organization `header` names, for the partner whose key is presented. Only an
+ * Organization the partner itself provisioned qualifies, and only while the partner is one; any
+ * other answers 404 exactly as an unknown one, so another partner's customers cannot be probed.
+ */
+async function customerOf(partner: Types.ObjectId, header: string): Promise<OrganizationDocument> {
+  const customer =
+    isValidObjectId(header) &&
+    (await Organization.exists({ _id: partner, isPartner: true, isActive: true }))
+      ? await Organization.findOne({ _id: header, partnerId: partner })
+      : null;
+  if (!customer) throw new AppError(404, 'NOT_FOUND', 'Organization not found.');
+  if (!customer.isActive) throw new AppError(403, 'FORBIDDEN', 'This organization is not active.');
+  return customer;
+}
+
+/**
  * Integrator front door (BILLINGSOFT_ARCHITECTURE.md §6.2): scopes the rest of the request to the
  * Organization whose active API key is presented as `Authorization: Bearer <key>`, and records the
  * key on the request. A revoked key, or one of an inactive Organization, is refused at once.
+ *
+ * A partner's key may instead act for one of its customers (§6.4): the `BillingSoft-Organization`
+ * header names it, and the request is then scoped to that customer. The relationship is checked
+ * here, in the authentication layer, never taken on faith from the header.
  */
 export const tenantFromApiKey: RequestHandler = async (req, _res, next) => {
   const header = req.get('Authorization');
@@ -99,8 +126,13 @@ export const tenantFromApiKey: RequestHandler = async (req, _res, next) => {
   const client = await ApiClient.findOne({ keyHash: hashToken(key), isActive: true });
   if (!client) throw new AppError(401, 'UNAUTHENTICATED', 'Invalid API key.');
 
-  if (!(await Organization.exists({ _id: client.organizationId, isActive: true }))) {
-    throw new AppError(403, 'FORBIDDEN', 'This organization is not active.');
+  const keyOrganization = await Organization.findOne({
+    _id: client.organizationId,
+    isActive: true,
+  });
+  if (!keyOrganization) throw new AppError(403, 'FORBIDDEN', 'This organization is not active.');
+  if (!includesApiAccess(keyOrganization)) {
+    throw new AppError(403, 'FORBIDDEN', 'This organization’s plan does not include API access.');
   }
 
   const now = Date.now();
@@ -108,5 +140,13 @@ export const tenantFromApiKey: RequestHandler = async (req, _res, next) => {
     await ApiClient.updateOne({ _id: client._id }, { lastUsedAt: new Date(now) });
   }
   req.apiClient = client;
+
+  const customerId = req.get(ORGANIZATION_HEADER)?.trim();
+  if (customerId) {
+    const customer = await customerOf(client.organizationId, customerId);
+    req.actingFor = customer._id;
+    await runWithTenant(customer._id, () => next());
+    return;
+  }
   await runWithTenant(client.organizationId, () => next());
 };

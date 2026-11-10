@@ -9,6 +9,7 @@
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "dev:user": "tsx --env-file-if-exists=.env scripts/create-dev-user.ts",
+    "plans:migrate-legacy": "tsx --env-file-if-exists=.env scripts/migrate-legacy-plans.ts",
     "platform:bootstrap": "tsx --env-file-if-exists=.env scripts/bootstrap-platform.ts",
     "dgii:check-signature": "tsx --env-file-if-exists=.env scripts/dgii-check-signature.ts",
     "schemas:generate": "tsx scripts/generate-dgii-schema-trees.ts",

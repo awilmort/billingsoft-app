@@ -28,11 +28,20 @@ const KNOWN_ERRORS: { pattern: RegExp; meaning: PortalMessageMeaning }[] = [
   },
 ];
 
+/**
+ * DGII asks for something instead of reporting an error: the representative has no Oficina Virtual
+ * yet, and DGII notifies the role there. Its words carry none of the error words below.
+ */
+const OFV_NOT_ACTIVATED = /debe activar su Oficina Virtual/i;
+
 /** Words DGII's error messages use; a message without them is information, not an error. */
 const ERROR_WORDS =
   /error|rechaz|inv[aá]lid|no (es |son )?v[aá]lid|no cumple|no corresponde|no fue posible|falta/i;
 
 export function meaningOf(message: string): PortalMessageMeaning {
+  if (OFV_NOT_ACTIVATED.test(message)) {
+    return { kind: 'needs_organization', hint: 'representative_ofv' };
+  }
   const known = KNOWN_ERRORS.find(({ pattern }) => pattern.test(message));
   if (known && ERROR_WORDS.test(message)) return known.meaning;
   if (ERROR_WORDS.test(message)) return { kind: 'needs_organization', hint: 'unknown' };

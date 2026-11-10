@@ -8,9 +8,10 @@ import {
   type ReceivedDocumentResponse,
   type ReceivedDocumentSummary,
 } from '@billingsoft/shared';
-import { Router } from 'express';
+import { Router, type RequestHandler } from 'express';
 import type { Types } from 'mongoose';
 import { z } from 'zod';
+import { requestPrincipal } from '../../lib/actor';
 import { AppError } from '../../lib/errors';
 import { sendFiscalFile } from '../../lib/fiscalFiles';
 import { pageSchema, pageWindow } from '../../lib/pagination';
@@ -19,6 +20,7 @@ import { validateBody } from '../../middleware/validate';
 import { renderPdf } from '../printing/pdf';
 import { printedDocument } from '../printing/printedDocument';
 import { requirePermission } from '../roles/permissions';
+import { ApiClient } from '../apiClients/apiClient.model';
 import { User } from '../users/user.model';
 import { ApprovalDelivery } from './approvalDelivery.model';
 import type { Approvals } from './approvals.service';
@@ -48,11 +50,21 @@ function toSummary(document: ListedReceived): ReceivedDocumentSummary {
 
 const TARGET_ORDER = { dgii: 0, issuer: 1 } as const;
 
+/** Who decided: the user's name, or `API: <key name>` for a decision made through the API. */
+async function decidedByName(approval: NonNullable<StoredReceived['approval']>): Promise<string> {
+  if (approval.apiClientId) {
+    const client = await ApiClient.findById(approval.apiClientId, { name: 1 });
+    return `API: ${client?.name ?? String(approval.apiClientId)}`;
+  }
+  const user = await User.findById(approval.decidedBy, { name: 1 });
+  return user?.name ?? String(approval.decidedBy);
+}
+
 async function toDetail(document: StoredReceived): Promise<ReceivedDocumentDetail> {
   const { approval } = document;
   const [deliveries, decidedBy] = await Promise.all([
     ApprovalDelivery.find({ receivedDocumentId: document._id }),
-    approval ? User.findById(approval.decidedBy, { name: 1 }) : null,
+    approval ? decidedByName(approval) : null,
   ]);
   return {
     ...toSummary(document),
@@ -65,7 +77,7 @@ async function toDetail(document: StoredReceived): Promise<ReceivedDocumentDetai
           decision: approval.decision,
           reason: approval.reason ?? undefined,
           decidedAt: approval.decidedAt.toISOString(),
-          decidedBy: decidedBy?.name ?? String(approval.decidedBy),
+          decidedBy: decidedBy!,
         }
       : null,
     deliveries: deliveries
@@ -102,16 +114,13 @@ function listFilter({ filter, q }: z.infer<typeof listQuerySchema>) {
 }
 
 /**
- * `/api/received`: the documents other issuers sent the Organization (implementation plan 7.2) —
+ * The handlers of the documents other issuers sent the Organization (implementation plan 7.2) —
  * the inbox, a document, its XML, its printed representation and the acknowledgment answered for
- * it — and the Organization's commercial approval of them. Mounted behind `tenantFromSession`.
- * Reading needs `billing.received.view`; deciding and retrying a delivery, `billing.received.decide`.
+ * it — and of the Organization's commercial approval of them, shared by the dashboard
+ * (`/api/received`) and the public API (`/v1/received`), which mount them behind their own
+ * authentication and permissions.
  */
-export function receivedRouter(approvals: Approvals) {
-  const router = Router();
-  const canView = requirePermission('billing.received.view');
-  const canDecide = requirePermission('billing.received.decide');
-
+export function receivedHandlers(approvals: Approvals) {
   const detailOf = async (id: string) => {
     const body: ReceivedDocumentResponse = {
       document: await toDetail(await approvals.findReceived(id)),
@@ -119,85 +128,110 @@ export function receivedRouter(approvals: Approvals) {
     return body;
   };
 
-  router.get('/', canView, async (req, res) => {
-    const query = listQuerySchema.parse(req.query);
-    const filter = listFilter(query);
-    const { skip, limit } = pageWindow(query.page, RECEIVED_PAGE_SIZE);
-    const [documents, total] = await Promise.all([
-      ReceivedDocument.find(filter, { xml: 0, acknowledgmentXml: 0, 'approval.xml': 0 })
-        .sort({ receivedAt: -1, _id: -1 })
-        .skip(skip)
-        .limit(limit),
-      ReceivedDocument.countDocuments(filter),
-    ]);
-    const body: ReceivedDocumentListResponse = {
-      documents: documents.map(toSummary),
-      page: query.page,
-      pageSize: RECEIVED_PAGE_SIZE,
-      total,
-    };
-    res.json(body);
-  });
+  return {
+    list: (async (req, res) => {
+      const query = listQuerySchema.parse(req.query);
+      const filter = listFilter(query);
+      const { skip, limit } = pageWindow(query.page, RECEIVED_PAGE_SIZE);
+      const [documents, total] = await Promise.all([
+        ReceivedDocument.find(filter, { xml: 0, acknowledgmentXml: 0, 'approval.xml': 0 })
+          .sort({ receivedAt: -1, _id: -1 })
+          .skip(skip)
+          .limit(limit),
+        ReceivedDocument.countDocuments(filter),
+      ]);
+      const body: ReceivedDocumentListResponse = {
+        documents: documents.map(toSummary),
+        page: query.page,
+        pageSize: RECEIVED_PAGE_SIZE,
+        total,
+      };
+      res.json(body);
+    }) satisfies RequestHandler,
 
-  router.get('/:id', canView, async (req, res) => {
-    res.json(await detailOf(String(req.params.id)));
-  });
+    get: (async (req, res) => {
+      res.json(await detailOf(String(req.params.id)));
+    }) satisfies RequestHandler,
 
-  router.get('/:id/xml', canView, async (req, res) => {
-    const document = await approvals.findReceived(String(req.params.id));
-    sendFiscalFile(
-      res,
-      'application/xml',
-      `attachment; filename="${document.fileName}"`,
-      document.xml,
-    );
-  });
+    xml: (async (req, res) => {
+      const document = await approvals.findReceived(String(req.params.id));
+      sendFiscalFile(
+        res,
+        'application/xml',
+        `attachment; filename="${document.fileName}"`,
+        document.xml,
+      );
+    }) satisfies RequestHandler,
 
-  router.get('/:id/acknowledgment', canView, async (req, res) => {
-    const document = await approvals.findReceived(String(req.params.id));
-    const fileName = document.fileName.replace(/\.xml$/, '-ARECF.xml');
-    sendFiscalFile(
-      res,
-      'application/xml',
-      `attachment; filename="${fileName}"`,
-      document.acknowledgmentXml,
-    );
-  });
+    acknowledgment: (async (req, res) => {
+      const document = await approvals.findReceived(String(req.params.id));
+      const fileName = document.fileName.replace(/\.xml$/, '-ARECF.xml');
+      sendFiscalFile(
+        res,
+        'application/xml',
+        `attachment; filename="${fileName}"`,
+        document.acknowledgmentXml,
+      );
+    }) satisfies RequestHandler,
 
-  router.get('/:id/pdf', canView, async (req, res) => {
-    const document = await approvals.findReceived(String(req.params.id));
-    const printed = printedDocument(document.xml, {
-      environment: await currentEnvironment(),
-      summarized: false,
-    });
-    const fileName = document.fileName.replace(/\.xml$/, '.pdf');
-    sendFiscalFile(
-      res,
-      'application/pdf',
-      `inline; filename="${fileName}"`,
-      await renderPdf(printed),
-    );
-  });
+    pdf: (async (req, res) => {
+      const document = await approvals.findReceived(String(req.params.id));
+      const printed = printedDocument(document.xml, {
+        environment: await currentEnvironment(),
+        summarized: false,
+      });
+      const fileName = document.fileName.replace(/\.xml$/, '.pdf');
+      sendFiscalFile(
+        res,
+        'application/pdf',
+        `inline; filename="${fileName}"`,
+        await renderPdf(printed),
+      );
+    }) satisfies RequestHandler,
 
-  router.post('/:id/decision', canDecide, validateBody(decideRequestSchema), async (req, res) => {
-    const id = String(req.params.id);
-    const request = req.body as DecideRequest;
-    const document = await approvals.findReceived(id);
-    await approvals.decide({
-      receivedDocumentId: document._id,
-      decision: request.decision,
-      reason: request.decision === 'rejected' ? request.reason : undefined,
-      userId: req.user!.userId,
-    });
-    res.status(201).json(await detailOf(id));
-  });
+    decide: [
+      validateBody(decideRequestSchema),
+      (async (req, res) => {
+        const id = String(req.params.id);
+        const request = req.body as DecideRequest;
+        const document = await approvals.findReceived(id);
+        await approvals.decide({
+          receivedDocumentId: document._id,
+          decision: request.decision,
+          reason: request.decision === 'rejected' ? request.reason : undefined,
+          decidedBy: requestPrincipal(req),
+        });
+        res.status(201).json(await detailOf(id));
+      }) satisfies RequestHandler,
+    ],
 
-  router.post('/:id/deliveries/:target/retry', canDecide, async (req, res) => {
-    const target = deliveryTargetSchema.safeParse(req.params.target);
-    if (!target.success) throw new AppError(404, 'NOT_FOUND', 'Recurso no encontrado.');
-    await approvals.retry(String(req.params.id), target.data);
-    res.json(await detailOf(String(req.params.id)));
-  });
+    retryDelivery: (async (req, res) => {
+      const target = deliveryTargetSchema.safeParse(req.params.target);
+      if (!target.success) throw new AppError(404, 'NOT_FOUND', 'Recurso no encontrado.');
+      await approvals.retry(String(req.params.id), target.data);
+      res.json(await detailOf(String(req.params.id)));
+    }) satisfies RequestHandler,
+  };
+}
+
+/**
+ * `/api/received`: the inbox and the commercial approval, for the dashboard. Mounted behind
+ * `tenantFromSession`. Reading needs `billing.received.view`; deciding and retrying a delivery,
+ * `billing.received.decide`.
+ */
+export function receivedRouter(approvals: Approvals) {
+  const handlers = receivedHandlers(approvals);
+  const router = Router();
+  const canView = requirePermission('billing.received.view');
+  const canDecide = requirePermission('billing.received.decide');
+
+  router.get('/', canView, handlers.list);
+  router.get('/:id', canView, handlers.get);
+  router.get('/:id/xml', canView, handlers.xml);
+  router.get('/:id/acknowledgment', canView, handlers.acknowledgment);
+  router.get('/:id/pdf', canView, handlers.pdf);
+  router.post('/:id/decision', canDecide, ...handlers.decide);
+  router.post('/:id/deliveries/:target/retry', canDecide, handlers.retryDelivery);
 
   return router;
 }

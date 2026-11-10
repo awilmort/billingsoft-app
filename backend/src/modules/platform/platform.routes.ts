@@ -10,6 +10,7 @@ import {
   type PlatformOnboardingListResponse,
   type PlatformOrganizationListResponse,
   type PlatformOrganizationResponse,
+  type SubscriptionResponse,
   type UpdateOrganizationRequest,
 } from '@billingsoft/shared';
 import { Router } from 'express';
@@ -123,6 +124,13 @@ export function platformRouter({
   router.get('/organizations/:id', async (req, res) => {
     const body: PlatformOrganizationResponse = {
       organization: await organizations.get(req.params.id),
+    };
+    res.set('Cache-Control', 'no-store').json(body);
+  });
+
+  router.get('/organizations/:id/subscription', async (req, res) => {
+    const body: SubscriptionResponse = {
+      subscription: await organizations.subscription(req.params.id),
     };
     res.set('Cache-Control', 'no-store').json(body);
   });

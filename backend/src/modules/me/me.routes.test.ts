@@ -70,8 +70,27 @@ describe('GET /api/me', () => {
       isOrgOwner: false,
       permissions: ['billing.invoices.view', 'billing.invoices.manage'],
       defaultTax: 'itbis18',
+      apiAccess: true,
     });
   });
+
+  it.each([
+    ['essential', false, false],
+    ['pro', false, false],
+    ['max', false, false],
+    ['custom', false, true],
+    ['essential', true, true],
+  ] as const)(
+    'reports API access for the %s plan (partner: %s) as %s',
+    async (plan, isPartner, apiAccess) => {
+      await Organization.updateOne({ _id: orgA }, { plan, isPartner });
+      await addMembership(userId, orgA, await createRole(orgA, 'admin', ['billing.access']));
+
+      const body = await me(await loginToDashboard(app, EMAIL));
+
+      expect(body.activeOrganization!.apiAccess).toBe(apiAccess);
+    },
+  );
 
   it('resolves every permission for the owner', async () => {
     await addMembership(userId, orgA, await createRole(orgA, 'staff', []), { isOrgOwner: true });

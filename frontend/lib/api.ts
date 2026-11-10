@@ -30,7 +30,9 @@ import {
   receivedDocumentResponseSchema,
   sequenceListResponseSchema,
   setProgressSchema,
+  signupResponseSchema,
   signedFileResponseSchema,
+  subscriptionResponseSchema,
   simulationProgressSchema,
   sequenceResponseSchema,
   signingEventListResponseSchema,
@@ -40,6 +42,7 @@ import {
   webhookResponseSchema,
   webhookSecretResponseSchema,
   type ContactRequest,
+  type ChangeSubscriptionRequest,
   type CreateOrganizationRequest,
   type CreateApiKeyRequest,
   type CustomerRequest,
@@ -59,6 +62,7 @@ import {
   type IssueNoteRequest,
   type LoginRequest,
   type SetWebhookRequest,
+  type SignupRequest,
   type StartContingencyRequest,
   type ReceivedFilter,
   type RecordSequenceRequest,
@@ -332,6 +336,9 @@ export const api = {
   rotateWebhookSecret: () =>
     sendForJson('/webhook/rotate-secret', webhookSecretResponseSchema, 'POST'),
   dashboard: () => sendForJson('/dashboard', dashboardSchema),
+  subscription: () => sendForJson('/subscription', subscriptionResponseSchema),
+  changeSubscription: (request: ChangeSubscriptionRequest) =>
+    sendForJson('/subscription', subscriptionResponseSchema, 'PATCH', request),
   organizationSettings: () => sendForJson('/organization', organizationSettingsResponseSchema),
   updateOrganizationSettings: (request: UpdateOrganizationSettingsRequest) =>
     sendForJson('/organization', organizationSettingsResponseSchema, 'PUT', request),
@@ -364,11 +371,14 @@ export const platformApi = {
     sendForJson('/platform/organizations', createOrganizationResponseSchema, 'POST', request),
   updateOrganization: (id: string, changes: UpdateOrganizationRequest) =>
     sendForJson(organizationPath(id), platformOrganizationResponseSchema, 'PATCH', changes),
+  organizationSubscription: (id: string) =>
+    sendForJson(`${organizationPath(id)}/subscription`, subscriptionResponseSchema),
 };
 
-/** The marketing site's one call (billingsoft.net). */
+/** The marketing site's calls (billingsoft.net): the contact form and the free-trial sign-up. */
 export const marketingApi = {
   contact: (request: ContactRequest) => sendForNothing('/contact', 'POST', request),
+  signup: (request: SignupRequest) => sendForJson('/signup', signupResponseSchema, 'POST', request),
 };
 
 /**

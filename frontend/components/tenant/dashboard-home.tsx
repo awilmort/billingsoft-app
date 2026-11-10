@@ -6,6 +6,8 @@ import { FormError, FormStatus } from '@/components/auth/form-parts';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Can } from '@/components/tenant/can';
+import { SubscriptionCard } from '@/components/tenant/subscription-card';
 import { OnboardingBanner } from '@/components/tenant/onboarding/onboarding-banner';
 import { DashboardSummary } from '@/components/tenant/dashboard-summary';
 import { useRoleName } from '@/components/tenant/role-name';
@@ -38,6 +40,10 @@ export function DashboardHome() {
       </div>
 
       <OnboardingBanner />
+
+      <Can permission="billing.subscription.manage">
+        <SubscriptionCard />
+      </Can>
 
       <DashboardSummary />
 

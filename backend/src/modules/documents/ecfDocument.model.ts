@@ -67,6 +67,8 @@ documentSchema.plugin(retainedPlugin, {
 // One document per e-NCF: the database's own guard against numbering twice.
 documentSchema.index({ organizationId: 1, encf: 1 }, { unique: true });
 documentSchema.index({ organizationId: 1, createdAt: -1 });
+// The documents of a month: what a plan's transactions are counted from.
+documentSchema.index({ organizationId: 1, issuedOn: 1 });
 documentSchema.index({ organizationId: 1, status: 1 });
 // The documents of a contingency still to send.
 documentSchema.index(

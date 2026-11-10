@@ -150,7 +150,7 @@ describe('login and logout', () => {
 describe('the active Organization', () => {
   async function addMembership(rnc: string) {
     const user = await User.findOne({ email: EMAIL });
-    const organization = await Organization.create({ razonSocial: rnc, rnc, plan: 'standard' });
+    const organization = await Organization.create({ razonSocial: rnc, rnc, plan: 'essential' });
     await OrganizationMembership.create({
       userId: user!._id,
       organizationId: organization._id,

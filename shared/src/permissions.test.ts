@@ -18,6 +18,7 @@ describe('the permission catalog', () => {
       'billing.contingency.manage',
       'billing.api.manage',
       'billing.settings.manage',
+      'billing.subscription.manage',
       'billing.users',
       'billing.roles',
     ]);

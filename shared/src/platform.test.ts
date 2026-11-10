@@ -19,7 +19,7 @@ describe('createOrganizationRequestSchema', () => {
   const valid = {
     razonSocial: ' Hotel Ejemplo SRL ',
     rnc: '101000001',
-    plan: 'standard',
+    plan: 'essential',
     address: ' Av. Winston Churchill 1099, Santo Domingo ',
     admin: { name: 'Ana', email: 'Ana@Example.com' },
   };
@@ -28,11 +28,25 @@ describe('createOrganizationRequestSchema', () => {
     expect(createOrganizationRequestSchema.parse(valid)).toEqual({
       razonSocial: 'Hotel Ejemplo SRL',
       rnc: '101000001',
-      plan: 'standard',
+      plan: 'essential',
+      billingInterval: 'monthly',
       address: 'Av. Winston Churchill 1099, Santo Domingo',
       ambiente: 'testecf',
       admin: { name: 'Ana', email: 'ana@example.com' },
     });
+  });
+
+  it.each(['standard', '', 'PRO'])('refuses %j as a plan: only the catalog’s', (plan) => {
+    expect(createOrganizationRequestSchema.safeParse({ ...valid, plan }).success).toBe(false);
+  });
+
+  it('takes a custom plan and an annual interval', () => {
+    const parsed = createOrganizationRequestSchema.parse({
+      ...valid,
+      plan: 'custom',
+      billingInterval: 'annual',
+    });
+    expect([parsed.plan, parsed.billingInterval]).toEqual(['custom', 'annual']);
   });
 
   it.each([
@@ -55,6 +69,12 @@ describe('updateOrganizationRequestSchema', () => {
     expect(updateOrganizationRequestSchema.parse({ plan: 'pro', ambiente: 'certecf' })).toEqual({
       plan: 'pro',
       ambiente: 'certecf',
+    });
+  });
+
+  it('can end a trial, which marks the Organization subscribed', () => {
+    expect(updateOrganizationRequestSchema.parse({ trialEndsAt: null })).toEqual({
+      trialEndsAt: null,
     });
   });
 

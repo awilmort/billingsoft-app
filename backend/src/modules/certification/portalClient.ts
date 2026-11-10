@@ -110,8 +110,10 @@ export interface PortalClient {
 async function bodyOf<T>(read: () => Promise<T>): Promise<T> {
   try {
     return await read();
-  } catch {
-    throw new PortalUnavailableError('La respuesta del portal de la DGII se interrumpió.');
+  } catch (cause) {
+    throw new PortalUnavailableError('La respuesta del portal de la DGII se interrumpió.', {
+      cause,
+    });
   }
 }
 
@@ -226,8 +228,12 @@ export function createPortalClient({ fetch: fetcher = fetch }: { fetch?: typeof 
           headers: { ...init.headers, cookie: jar.header() },
           signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
         });
-      } catch {
-        throw new PortalUnavailableError('No se pudo conectar con el portal de la DGII.');
+      } catch (cause) {
+        // The message is for the Organization; what failed (which request, a timeout or a refused
+        // connection) is for whoever looks into the logs.
+        throw new PortalUnavailableError('No se pudo conectar con el portal de la DGII.', {
+          cause: new Error(`${init.method ?? 'GET'} ${url.pathname}`, { cause }),
+        });
       }
     }
 

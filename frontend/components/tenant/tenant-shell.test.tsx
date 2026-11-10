@@ -128,6 +128,54 @@ describe('TenantShell', () => {
     }
   });
 
+  it('offers the subscription to those who manage it, and integrations only where the plan has the API', async () => {
+    const shell = (apiAccess: boolean) => {
+      stubApi({
+        '/api/me': {
+          status: 200,
+          body: meBody({
+            permissions: ['billing.api.manage', 'billing.subscription.manage'],
+            apiAccess,
+          }),
+        },
+        '/api/health': HEALTH,
+      });
+      return renderWithProviders(
+        <TenantShell>
+          <Page />
+        </TenantShell>,
+      );
+    };
+
+    const withApi = shell(true);
+    await screen.findByText('Contenido de la página');
+    expect(screen.getByRole('link', { name: 'Suscripción' }).getAttribute('href')).toBe(
+      '/suscripcion',
+    );
+    expect(screen.getByRole('link', { name: 'Integraciones' })).toBeDefined();
+    withApi.unmount();
+
+    shell(false);
+    await screen.findByText('Contenido de la página');
+    expect(screen.getByRole('link', { name: 'Suscripción' })).toBeDefined();
+    expect(screen.queryByRole('link', { name: 'Integraciones' })).toBeNull();
+  });
+
+  it('hides the subscription from a role that does not manage it', async () => {
+    stubApi({
+      '/api/me': { status: 200, body: meBody({ permissions: ['billing.settings.manage'] }) },
+      '/api/health': HEALTH,
+    });
+    renderWithProviders(
+      <TenantShell>
+        <Page />
+      </TenantShell>,
+    );
+
+    await screen.findByText('Contenido de la página');
+    expect(screen.queryByRole('link', { name: 'Suscripción' })).toBeNull();
+  });
+
   it('shows the certificate page, and warns when the Organization cannot sign, to its managers', async () => {
     const fetchMock = stubApi({
       '/api/me': {

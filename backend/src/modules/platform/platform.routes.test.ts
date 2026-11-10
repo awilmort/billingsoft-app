@@ -6,6 +6,7 @@ import {
   platformMeResponseSchema,
   platformOrganizationListResponseSchema,
   platformOrganizationResponseSchema,
+  subscriptionResponseSchema,
 } from '@billingsoft/shared';
 import type { Express } from 'express';
 import type { Types } from 'mongoose';
@@ -29,13 +30,14 @@ import {
   PASSWORD,
 } from '../../../test/fixtures';
 import { loginToDashboard, sessionCookie, sessionTokenFrom } from '../../../test/session';
-import { runAsPlatform } from '../../tenancy/tenantContext';
+import { runAsPlatform, runWithTenant } from '../../tenancy/tenantContext';
 import { BASE_LOCK_MS, MAX_FAILED_LOGINS } from '../auth/lockout';
 import { OrganizationMembership } from '../memberships/membership.model';
 import { Organization } from '../organizations/organization.model';
 import { Role } from '../roles/role.model';
 import { Session } from '../sessions/session.model';
 import { User } from '../users/user.model';
+import { WebhookDeliveryRecord, WebhookEndpoint } from '../webhooks/webhook.model';
 import { PlatformAuditEvent } from './platformAuditEvent.model';
 import { PlatformUser } from './platformUser.model';
 
@@ -90,7 +92,7 @@ const asOperator = (token: string) => ({
 const NEW_ORGANIZATION = {
   razonSocial: 'Hotel Ejemplo SRL',
   rnc: '131000001',
-  plan: 'standard',
+  plan: 'essential',
   address: 'Calle El Conde 1, Santo Domingo',
   admin: { name: 'Ana Admin', email: 'ana@hotel.example' },
 };
@@ -246,7 +248,7 @@ describe('POST /api/platform/organizations (provisioning)', () => {
     expect(body.organization).toMatchObject({
       razonSocial: 'Hotel Ejemplo SRL',
       rnc: '131000001',
-      plan: 'standard',
+      plan: 'essential',
       address: 'Calle El Conde 1, Santo Domingo',
       ambiente: 'testecf',
       onboardingStatus: 'pending',
@@ -269,6 +271,42 @@ describe('POST /api/platform/organizations (provisioning)', () => {
     expect(membership).toMatchObject({ isOrgOwner: true, isActive: true });
     expect(String(membership!.organizationId)).toBe(organizationId);
     expect(String(membership!.roleId)).toBe(String(roles[0]!._id));
+  });
+
+  it('provisions it on the plan and billing interval given, monthly by default', async () => {
+    const token = await loginOperator();
+
+    const annual = await asOperator(token).post('/organizations', {
+      ...NEW_ORGANIZATION,
+      plan: 'max',
+      billingInterval: 'annual',
+    });
+    const monthly = await asOperator(token).post('/organizations', {
+      ...NEW_ORGANIZATION,
+      rnc: '131000002',
+      admin: { name: 'Beto', email: 'beto@hotel.example' },
+    });
+
+    expect(createOrganizationResponseSchema.parse(annual.body).organization).toMatchObject({
+      plan: 'max',
+      billingInterval: 'annual',
+    });
+    expect(createOrganizationResponseSchema.parse(monthly.body).organization).toMatchObject({
+      plan: 'essential',
+      billingInterval: 'monthly',
+    });
+  });
+
+  it('refuses a plan that is not in the catalog', async () => {
+    const token = await loginOperator();
+
+    const res = await asOperator(token).post('/organizations', {
+      ...NEW_ORGANIZATION,
+      plan: 'standard',
+    });
+
+    expect(res.status).toBe(400);
+    expect(await Organization.countDocuments()).toBe(0);
   });
 
   it('lets the seeded admin set a password from the emailed link and sign in to the dashboard', async () => {
@@ -439,6 +477,45 @@ describe('reading Organizations', () => {
   });
 });
 
+describe('GET /api/platform/organizations/:id/subscription', () => {
+  it('reports the Organization’s plan and what it has used this month, for the operator who bills it', async () => {
+    const org = await createOrganization('101000001', 'Primera');
+    await Organization.updateOne(
+      { _id: org },
+      { plan: 'pro', billingInterval: 'annual', trialEndsAt: new Date('2026-10-01T00:00:00Z') },
+    );
+    const token = await loginOperator();
+
+    const res = await asOperator(token).get(`/organizations/${String(org)}/subscription`);
+
+    expect(res.status).toBe(200);
+    expect(subscriptionResponseSchema.parse(res.body).subscription).toMatchObject({
+      plan: 'pro',
+      billingInterval: 'annual',
+      status: 'trial_expired',
+      billedBy: 'billingsoft',
+      users: { used: 0, limit: 3 },
+      transactions: { used: 0, included: 1000, extra: 0, overageUnitPrice: 2.4 },
+    });
+  });
+
+  it('answers 404 for an unknown Organization, and nothing to anyone but an operator', async () => {
+    const org = await createOrganization('101000001', 'Primera');
+    const token = await loginOperator();
+
+    expect(
+      (await asOperator(token).get('/organizations/0123456789abcdef01234567/subscription')).status,
+    ).toBe(404);
+    expect(
+      (
+        await request(app)
+          .get(`/api/platform/organizations/${String(org)}/subscription`)
+          .set(adminHeaders)
+      ).status,
+    ).toBe(401);
+  });
+});
+
 describe('PATCH /api/platform/organizations/:id', () => {
   let org: Types.ObjectId;
   let token: string;
@@ -451,7 +528,7 @@ describe('PATCH /api/platform/organizations/:id', () => {
   it('changes the editable fields and records exactly what changed', async () => {
     const res = await asOperator(token).patch(`/organizations/${String(org)}`, {
       razonSocial: 'Primera SRL',
-      plan: 'standard',
+      plan: 'custom',
       address: 'Av. 27 de Febrero 10, Santiago',
       ambiente: 'certecf',
     });
@@ -473,8 +550,109 @@ describe('PATCH /api/platform/organizations/:id', () => {
     });
   });
 
+  it('makes an Organization a partner, and takes it back, recording both', async () => {
+    const patch = (isPartner: boolean) =>
+      asOperator(token).patch(`/organizations/${String(org)}`, { isPartner });
+
+    const made = await patch(true);
+    expect(platformOrganizationResponseSchema.parse(made.body).organization.isPartner).toBe(true);
+    await patch(false);
+
+    expect((await Organization.findById(org))!.isPartner).toBe(false);
+    const events = await PlatformAuditEvent.find({ action: 'organization.update' }).sort({
+      _id: 1,
+    });
+    expect(events.map((event) => event.details as unknown)).toEqual([
+      { isPartner: { from: false, to: true } },
+      { isPartner: { from: true, to: false } },
+    ]);
+  });
+
+  it('tells the Organization’s webhook once DGII has certified it, and only then', async () => {
+    await runWithTenant(org, () =>
+      WebhookEndpoint.create({ url: 'https://8.8.8.8/hook', secret: 'sealed' }),
+    );
+    const queued = () =>
+      runWithTenant(org, () =>
+        WebhookDeliveryRecord.find({ type: 'organization.certified' }).lean(),
+      );
+    const patch = (ambiente: string) =>
+      asOperator(token).patch(`/organizations/${String(org)}`, { ambiente });
+
+    await patch('certecf');
+    expect(await queued()).toEqual([]);
+
+    await patch('ecf');
+    await patch('ecf');
+
+    const events = await queued();
+    expect(events).toHaveLength(1);
+    expect(JSON.parse(events[0]!.body)).toMatchObject({
+      type: 'organization.certified',
+      organizationId: String(org),
+      data: { environment: 'ecf' },
+    });
+  });
+
+  it('assigns a plan and billing interval, recording both', async () => {
+    const res = await asOperator(token).patch(`/organizations/${String(org)}`, {
+      plan: 'max',
+      billingInterval: 'annual',
+    });
+
+    expect(platformOrganizationResponseSchema.parse(res.body).organization).toMatchObject({
+      plan: 'max',
+      billingInterval: 'annual',
+    });
+    const event = await PlatformAuditEvent.findOne({ action: 'organization.update' });
+    expect(event!.details).toEqual({
+      plan: { from: 'custom', to: 'max' },
+      billingInterval: { from: 'monthly', to: 'annual' },
+    });
+  });
+
+  it('refuses a plan that is not in the catalog', async () => {
+    const res = await asOperator(token).patch(`/organizations/${String(org)}`, {
+      plan: 'standard',
+    });
+
+    expect(res.status).toBe(400);
+    expect((await Organization.findById(org))!.plan).toBe('custom');
+  });
+
+  it('ends a trial when told the Organization has subscribed, and records it', async () => {
+    const endsAt = new Date('2026-10-21T00:00:00Z');
+    await Organization.updateOne({ _id: org }, { trialEndsAt: endsAt });
+
+    const res = await asOperator(token).patch(`/organizations/${String(org)}`, {
+      trialEndsAt: null,
+    });
+
+    const { organization } = platformOrganizationResponseSchema.parse(res.body);
+    expect(organization.trialEndsAt).toBeUndefined();
+    expect((await Organization.findById(org))!.trialEndsAt).toBeUndefined();
+    const event = await PlatformAuditEvent.findOne({ action: 'organization.update' });
+    expect(event!.details).toEqual({ trialEndsAt: { from: endsAt, to: null } });
+  });
+
+  it('extends a trial', async () => {
+    const res = await asOperator(token).patch(`/organizations/${String(org)}`, {
+      trialEndsAt: '2026-12-01T04:00:00.000Z',
+    });
+
+    expect(platformOrganizationResponseSchema.parse(res.body).organization.trialEndsAt).toBe(
+      '2026-12-01T04:00:00.000Z',
+    );
+  });
+
+  it('records nothing when an Organization with no trial is told to have none', async () => {
+    await asOperator(token).patch(`/organizations/${String(org)}`, { trialEndsAt: null });
+
+    expect(await PlatformAuditEvent.countDocuments({ action: 'organization.update' })).toBe(0);
+  });
+
   it('records nothing when nothing changes', async () => {
-    await asOperator(token).patch(`/organizations/${String(org)}`, { plan: 'standard' });
+    await asOperator(token).patch(`/organizations/${String(org)}`, { plan: 'custom' });
 
     expect(await PlatformAuditEvent.countDocuments({ action: 'organization.update' })).toBe(0);
   });

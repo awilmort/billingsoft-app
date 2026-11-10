@@ -1,4 +1,10 @@
-import { DGII_ENVIRONMENTS, LINE_TAXES, ONBOARDING_STATUSES } from '@billingsoft/shared';
+import {
+  BILLING_INTERVALS,
+  DGII_ENVIRONMENTS,
+  LINE_TAXES,
+  ONBOARDING_STATUSES,
+  PLAN_IDS,
+} from '@billingsoft/shared';
 import { model, Schema, type InferSchemaType } from 'mongoose';
 
 /**
@@ -19,8 +25,15 @@ const organizationSchema = new Schema(
       immutable: true,
       match: /^(\d{9}|\d{11})$/,
     },
-    /** Subscription plan; the catalog of plans arrives with billing (Phase 6). */
-    plan: { type: String, required: true, trim: true },
+    /** Subscription plan (shared `PLAN_TERMS`): what sets its users and monthly transactions. */
+    plan: { type: String, enum: PLAN_IDS, required: true },
+    /** How it pays for the plan: monthly, or a year at a time with the annual discount. */
+    billingInterval: { type: String, enum: BILLING_INTERVALS, required: true, default: 'monthly' },
+    /**
+     * Set when it signed up for a free trial: the trial ends then. Absent once subscribed, and for
+     * Organizations an operator or a partner provisioned.
+     */
+    trialEndsAt: { type: Date },
     /**
      * Where it is, as its e-CFs state it (`DireccionEmisor`, which DGII requires of every issuer).
      * Asked for at provisioning; Organizations provisioned before cannot issue until it is set.
@@ -45,8 +58,23 @@ const organizationSchema = new Schema(
       default: 'pending',
     },
     isActive: { type: Boolean, required: true, default: true },
+    /**
+     * Whether it provisions Organizations for its own customers and acts for them through the API
+     * (BILLINGSOFT_ARCHITECTURE.md §6.4). A partner is otherwise an Organization like any other.
+     * Set by platform operators only.
+     */
+    isPartner: { type: Boolean, required: true, default: false },
+    /** The partner that provisioned this Organization, if one did. Immutable. */
+    partnerId: { type: Schema.Types.ObjectId, ref: 'Organization', immutable: true },
+    /** The partner's own identifier for it (Pilloto's tenant id), unique within the partner. */
+    externalRef: { type: String, trim: true, maxlength: 100, immutable: true },
   },
   { timestamps: true },
+);
+
+organizationSchema.index(
+  { partnerId: 1, externalRef: 1 },
+  { unique: true, partialFilterExpression: { partnerId: { $exists: true } } },
 );
 
 export type OrganizationAttributes = InferSchemaType<typeof organizationSchema>;

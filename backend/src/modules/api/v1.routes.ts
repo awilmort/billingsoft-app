@@ -1,19 +1,23 @@
 import {
   annulSequencesRequestSchema,
   apiDocumentRequestSchema,
+  certificationStatusOf,
   DOCUMENT_ROUTES,
+  planCatalog,
   rncSchema,
   type AnnulSequencesRequest,
   type ApiConfigTestResponse,
   type ApiDirectoryResponse,
   type ApiDocumentRequest,
   type ApiDocumentResponse,
+  type ApiOnboardingResponse,
   type AnnulSequencesResponse,
   type DocumentRoute,
 } from '@billingsoft/shared';
 import { Router } from 'express';
 import type { Types } from 'mongoose';
 import { z } from 'zod';
+import { apiClientActor } from '../../lib/actor';
 import { AppError } from '../../lib/errors';
 import { apiKeyRateLimit } from '../../middleware/rateLimit';
 import { parseQuery } from '../../middleware/validate';
@@ -25,16 +29,28 @@ import { DgiiRequestError } from '../dgii/http';
 import type { Directory } from '../directory/directory.service';
 import {
   findDocument,
+  listDocuments,
   sendDocumentPdf,
   sendDocumentXml,
   toDetail,
 } from '../documents/documents.routes';
 import type { Invoicing } from '../documents/invoicing.service';
+import type { Onboarding } from '../onboarding/onboarding.service';
+import { currentEnvironment } from '../organizations/environment';
 import { Organization } from '../organizations/organization.model';
+import { partnerHandlers, requirePartner } from '../partners/partners.routes';
+import type { Partners } from '../partners/partners.service';
+import { subscriptionHandlers } from '../subscriptions/subscriptions.routes';
+import type { Subscriptions } from '../subscriptions/subscriptions.service';
+import { receivedHandlers } from '../receiving/received.routes';
+import type { Approvals } from '../receiving/approvals.service';
 import { AnnulmentRefusedError, type Annulments } from '../sequences/annulment.service';
+import { sequencesHandlers } from '../sequences/sequences.routes';
 import type { Sequences } from '../sequences/sequences.service';
 import { DgiiSubmission } from '../transmission/dgiiSubmission.model';
 import type { Transmission } from '../transmission/transmission.service';
+import { webhookHandlers } from '../webhooks/webhooks.routes';
+import type { Webhooks } from '../webhooks/webhooks.service';
 import { idempotent } from './idempotency';
 import { buildOpenApi, renderDocsPage } from './openapi';
 
@@ -45,15 +61,25 @@ export interface V1Dependencies {
   transmission: Pick<Transmission, 'refresh'>;
   annulments: Pick<Annulments, 'annul'>;
   directory: Pick<Directory, 'lookup'>;
-  sequences: Pick<Sequences, 'list'>;
+  sequences: Pick<Sequences, 'list' | 'record' | 'state'>;
+  onboarding: Pick<Onboarding, 'checklist'>;
+  approvals: Approvals;
+  webhooks: Webhooks;
+  partners: Partners;
+  subscriptions: Pick<Subscriptions, 'current'>;
   now: () => Date;
 }
 
 /**
  * `/v1`: the public API (implementation plan 11; BILLINGSOFT_ARCHITECTURE.md §6.1), served by the
  * API itself, not through the frontend. Authenticated by API key, which acts for its whole
- * Organization; rate-limited per key; every route that creates a document needs an
- * `Idempotency-Key`. Its documentation (`/v1/openapi.json`, `/v1/docs`) is public.
+ * Organization — or, for a partner's key naming a customer in the `BillingSoft-Organization`
+ * header, for that customer (§6.4); rate-limited per key and Organization; every route that
+ * creates a document needs an `Idempotency-Key`. Its documentation (`/v1/openapi.json`,
+ * `/v1/docs`) is public.
+ *
+ * Routes are registered here, flat, so the operations table that documents them can be checked
+ * against them; the handlers they share with the dashboard live in their own modules.
  */
 export function v1Router({
   invoicing,
@@ -61,6 +87,11 @@ export function v1Router({
   annulments,
   directory,
   sequences,
+  onboarding,
+  approvals,
+  webhooks,
+  partners,
+  subscriptions,
   now,
 }: V1Dependencies): Router {
   const router = Router();
@@ -101,12 +132,24 @@ export function v1Router({
         const request: ApiDocumentRequest = parseQuery(apiDocumentRequestSchema(route), req.body);
         const { document, dgiiError } = await invoicing.issueApiDocument(
           request,
-          `apiClient:${String(req.apiClient!._id)}`,
+          apiClientActor(req.apiClient!._id),
         );
         return { status: 201, body: await documentAnswer(document._id, dgiiError) };
       }),
     );
   }
+
+  router.get('/onboarding', async (_req, res) => {
+    const environment = await currentEnvironment();
+    const body: ApiOnboardingResponse = {
+      environment,
+      certification: certificationStatusOf(environment),
+      onboarding: await onboarding.checklist(currentOrganizationId('Reading the onboarding')),
+    };
+    res.json(body);
+  });
+
+  router.get('/documents', listDocuments);
 
   router.get('/documents/:id', async (req, res) => {
     res.json({ document: await toDetail(await findDocument(String(req.params.id))) });
@@ -135,7 +178,7 @@ export function v1Router({
     try {
       const annulment = await annulments.annul({
         ranges: request.ranges,
-        actor: `apiClient:${String(req.apiClient!._id)}`,
+        actor: apiClientActor(req.apiClient!._id),
       });
       const body: AnnulSequencesResponse = {
         count: annulment.count,
@@ -155,6 +198,36 @@ export function v1Router({
       throw err;
     }
   });
+
+  const sequenceHandlers = sequencesHandlers(sequences);
+  router.get('/sequences', sequenceHandlers.list);
+  router.post('/sequences', ...sequenceHandlers.record);
+
+  const received = receivedHandlers(approvals);
+  router.get('/received', received.list);
+  router.get('/received/:id', received.get);
+  router.get('/received/:id/xml', received.xml);
+  router.get('/received/:id/acknowledgment', received.acknowledgment);
+  router.get('/received/:id/pdf', received.pdf);
+  router.post('/received/:id/decision', ...received.decide);
+  router.post('/received/:id/deliveries/:target/retry', received.retryDelivery);
+
+  const webhook = webhookHandlers(webhooks);
+  router.get('/webhook', webhook.get);
+  router.put('/webhook', ...webhook.set);
+  router.post('/webhook/rotate-secret', webhook.rotateSecret);
+  router.delete('/webhook', webhook.remove);
+
+  router.get('/plans', (_req, res) => {
+    res.json(planCatalog());
+  });
+  router.get('/subscription', subscriptionHandlers(subscriptions).get);
+
+  const customers = partnerHandlers(partners);
+  router.get('/partner/organizations', requirePartner, customers.list);
+  router.post('/partner/organizations', requirePartner, ...customers.create);
+  router.get('/partner/organizations/:id', requirePartner, customers.get);
+  router.patch('/partner/organizations/:id', requirePartner, ...customers.update);
 
   router.get('/config/test', async (_req, res) => {
     const organization = await Organization.findById(currentOrganizationId('Checking the API key'));

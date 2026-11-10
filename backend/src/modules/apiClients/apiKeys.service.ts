@@ -1,5 +1,6 @@
 import type { ApiKey } from '@billingsoft/shared';
 import mongoose, { Types, type HydratedDocument } from 'mongoose';
+import { userActor } from '../../lib/actor';
 import { AppError } from '../../lib/errors';
 import type { Logger } from '../../lib/logger';
 import { generateToken, hashToken } from '../../lib/token';
@@ -58,7 +59,11 @@ export function createApiKeys({ logger }: ApiKeysDependencies) {
       await mongoose.connection.transaction(async (session) => {
         await client.save({ session });
         await recordAudit(
-          { userId, action: 'api_key.created', details: { id: String(client._id), name } },
+          {
+            actor: userActor(userId),
+            action: 'api_key.created',
+            details: { id: String(client._id), name },
+          },
           logger,
           session,
         );
@@ -78,7 +83,11 @@ export function createApiKeys({ logger }: ApiKeysDependencies) {
         client.revokedAt = at;
         await client.save({ session });
         await recordAudit(
-          { userId, action: 'api_key.revoked', details: { id, prefix: client.prefix } },
+          {
+            actor: userActor(userId),
+            action: 'api_key.revoked',
+            details: { id, prefix: client.prefix },
+          },
           logger,
           session,
         );

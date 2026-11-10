@@ -90,6 +90,11 @@ export function contactRateLimit(): RequestHandler {
   return limiter({ windowMs: 60 * MINUTE, limit: 5, keyGenerator: clientKey });
 }
 
+/** Free-trial sign-ups per client IP per hour: each creates an Organization and sends an e-mail. */
+export function signupRateLimit(): RequestHandler {
+  return limiter({ windowMs: 60 * MINUTE, limit: 5, keyGenerator: clientKey });
+}
+
 /**
  * Requests per client IP over 15 minutes on the peer endpoints (`/fe/*`), which other taxpayers'
  * systems call directly rather than through the frontend: generous, since an issuer's system may
@@ -106,11 +111,15 @@ export function peerRateLimit(): RequestHandler {
 /** Requests per API key per minute (BILLINGSOFT_ARCHITECTURE.md §6.2): per key, never per IP. */
 export const API_KEY_REQUESTS_PER_MINUTE = 300;
 
-/** Mount after `tenantFromApiKey`. */
+/**
+ * Per key and per Organization it acts for: a partner's key serves all its customers, and one busy
+ * customer must not exhaust the others' allowance. Mount after `tenantFromApiKey`.
+ */
 export function apiKeyRateLimit(limit = API_KEY_REQUESTS_PER_MINUTE): RequestHandler {
   return limiter({
     windowMs: MINUTE,
     limit,
-    keyGenerator: (req) => String(req.apiClient!._id),
+    keyGenerator: (req) =>
+      `${String(req.apiClient!._id)}:${String(req.actingFor ?? req.apiClient!.organizationId)}`,
   });
 }

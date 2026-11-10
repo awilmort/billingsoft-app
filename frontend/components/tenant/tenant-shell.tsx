@@ -2,6 +2,7 @@
 
 import {
   BadgeCheck,
+  CreditCard,
   FileKey,
   FileText,
   House,
@@ -39,6 +40,7 @@ import {
   RECEIVED_PATH,
   SEQUENCES_PATH,
   SETTINGS_PATH,
+  SUBSCRIPTION_PATH,
   USERS_PATH,
 } from '@/lib/tenant-routes';
 import { useLoginRedirect, useSignOut } from '@/lib/use-session';
@@ -122,13 +124,19 @@ export function TenantShell({ children }: { children: ReactNode }) {
       href: INTEGRATIONS_PATH,
       label: t('tenant.nav.integrations'),
       icon: Plug,
-      visible: organization.permissions.includes('billing.api.manage'),
+      visible: organization.permissions.includes('billing.api.manage') && organization.apiAccess,
     },
     {
       href: USERS_PATH,
       label: t('tenant.nav.users'),
       icon: UserCog,
       visible: organization.permissions.includes('billing.users'),
+    },
+    {
+      href: SUBSCRIPTION_PATH,
+      label: t('tenant.nav.subscription'),
+      icon: CreditCard,
+      visible: organization.permissions.includes('billing.subscription.manage'),
     },
     {
       href: SETTINGS_PATH,

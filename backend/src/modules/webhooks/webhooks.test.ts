@@ -155,10 +155,13 @@ describe('delivering events', () => {
     const event = JSON.parse(message!.body) as {
       id: string;
       type: string;
+      organizationId: string;
       data: { documentId: string };
     };
     expect(event).toMatchObject({
       type: 'document.accepted',
+      // A partner receiving its customers' events tells them apart by this.
+      organizationId: String(organizationId),
       data: { documentId, encf: 'E310000000001' },
     });
     expect(message!.headers[WEBHOOK_EVENT_ID_HEADER]).toBe(event.id);

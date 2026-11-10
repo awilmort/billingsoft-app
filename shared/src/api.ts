@@ -1,9 +1,11 @@
 import { z } from 'zod';
-import { ecfTypeSchema, type EcfType } from './dgii';
+import { dgiiEnvironmentSchema, ecfTypeSchema, type EcfType } from './dgii';
 import { documentFields, checkTypeRules, documentDetailSchema } from './documents';
 import { ecfEmailSchema, ecfTextSchema } from './ecf';
 import { ECF_TYPE_RULES, MODIFICATIONS, type Modification } from './ecfTypes';
 import { blankToAbsent } from './forms';
+import { onboardingChecklistSchema } from './onboarding';
+import { certificationStatusSchema } from './partner';
 import { rncSchema } from './platform';
 
 /**
@@ -143,6 +145,18 @@ export const apiDirectoryResponseSchema = z.object({
 });
 export type ApiDirectoryResponse = z.infer<typeof apiDirectoryResponseSchema>;
 
+/**
+ * `GET /v1/onboarding` — whether the Organization can issue in production: the checklist (profile,
+ * certificate, sequences, directory, first document) and where DGII's certification stands. The
+ * Organization issues fiscally valid documents only once `certification` is `certified`.
+ */
+export const apiOnboardingResponseSchema = z.object({
+  environment: dgiiEnvironmentSchema,
+  certification: certificationStatusSchema,
+  onboarding: onboardingChecklistSchema,
+});
+export type ApiOnboardingResponse = z.infer<typeof apiOnboardingResponseSchema>;
+
 /** `GET /v1/documents/:id` — the document with DGII's answers. */
 export const apiDocumentDetailResponseSchema = z.object({ document: documentDetailSchema });
 
@@ -180,6 +194,7 @@ export const WEBHOOK_EVENTS = [
   'document.rejected',
   'document.conditionally_accepted',
   'document.received',
+  'organization.certified',
   'contingency.entered',
   'contingency.regularized',
   'sequence.low',
@@ -191,6 +206,8 @@ export type WebhookEventType = z.infer<typeof webhookEventTypeSchema>;
 export const webhookEventSchema = z.object({
   id: z.string(),
   type: webhookEventTypeSchema,
+  /** The Organization the event is about: a partner receiving its customers' events tells them apart. */
+  organizationId: z.string(),
   createdAt: z.iso.datetime(),
   data: z.record(z.string(), z.unknown()),
 });

@@ -104,6 +104,8 @@ export const meResponseSchema = z.object({
       permissions: z.array(permissionSchema),
       /** The tax a new document line starts with (Settings). */
       defaultTax: z.enum(LINE_TAXES),
+      /** Whether its plan includes API access (keys and webhook); the dashboard hides them if not. */
+      apiAccess: z.boolean(),
     })
     .nullable(),
 });

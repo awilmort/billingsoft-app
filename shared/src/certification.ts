@@ -152,12 +152,14 @@ export type AutomationActivity = (typeof AUTOMATION_ACTIVITIES)[number];
 
 /**
  * What the Organization can do about an error the automation cannot fix itself (`blocked`):
- * update its representative or its RNC's standing in the Oficina Virtual, check its certificate,
+ * update its representative or its RNC's standing in the Oficina Virtual, have the representative
+ * activate their own Oficina Virtual, check its certificate,
  * wait for DGII's portal, or contact support (BillingSoft's own fault, or a message it does not
  * know).
  */
 export const AUTOMATION_HINTS = [
   'representative',
+  'representative_ofv',
   'certificate',
   'rnc_status',
   'portal_down',

@@ -1,4 +1,4 @@
-import type { Locale } from '@billingsoft/shared';
+import { TRIAL_DAYS, type Locale } from '@billingsoft/shared';
 import { ArrowRight } from 'lucide-react';
 import Link from 'next/link';
 import { getTranslations } from 'next-intl/server';
@@ -8,8 +8,8 @@ import { marketingPath, type MarketingPage } from '@/lib/marketing-routes';
 import { cn } from '@/lib/utils';
 
 /**
- * The closing call to action of the marketing pages: request a demo, or see the pricing (except on
- * the pricing page itself, `page`).
+ * The closing call to action of the marketing pages: start the free trial, or see the pricing
+ * (except on the pricing page itself, `page`).
  */
 export async function CtaBand({ page, locale }: { page: MarketingPage; locale: Locale }) {
   const t = await getTranslations({ locale, namespace: 'marketing.cta' });
@@ -33,7 +33,9 @@ export async function CtaBand({ page, locale }: { page: MarketingPage; locale: L
                 size="lg"
                 className="h-12 bg-white text-primary-deep hover:bg-white/90 focus-visible:ring-white/60"
               >
-                <Link href={marketingPath('contact', locale)}>{t('primary')}</Link>
+                <Link href={marketingPath('trial', locale)}>
+                  {t('primary', { days: TRIAL_DAYS })}
+                </Link>
               </Button>
               {page !== 'pricing' && (
                 <Button

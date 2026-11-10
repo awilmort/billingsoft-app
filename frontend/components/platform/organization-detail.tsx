@@ -1,7 +1,9 @@
 'use client';
 
 import type {
+  BillingInterval,
   DgiiEnvironment,
+  PlanId,
   PlatformOrganization,
   UpdateOrganizationRequest,
 } from '@billingsoft/shared';
@@ -12,6 +14,8 @@ import { useTranslations } from 'next-intl';
 import { useState, type FormEvent } from 'react';
 import { FormError, FormField, FormStatus, SelectField } from '@/components/auth/form-parts';
 import { ambienteOptions } from '@/components/platform/ambiente-options';
+import { intervalOptions, planOptions } from '@/components/platform/plan-options';
+import { SubscriptionSummary } from '@/components/subscription/subscription-summary';
 import { ActiveBadge, OnboardingBadge } from '@/components/platform/organization-badges';
 import { ORGANIZATIONS_QUERY_KEY } from '@/components/platform/organizations-list';
 import { ORGANIZATIONS_PATH } from '@/lib/platform-routes';
@@ -58,9 +62,19 @@ export function OrganizationDetail({ id }: { id: string }) {
 function OrganizationEditor({ organization }: { organization: PlatformOrganization }) {
   const t = useTranslations('platform');
   const tAmbientes = useTranslations('platform.ambientes');
+  const tPlans = useTranslations('plans.names');
+  const tIntervals = useTranslations('plans.intervals');
+  const tSubscription = useTranslations('subscription');
+  const usage = useQuery({
+    queryKey: [...ORGANIZATIONS_QUERY_KEY, organization.id, 'subscription'],
+    queryFn: () => platformApi.organizationSubscription(organization.id),
+  });
   const queryClient = useQueryClient();
   const [razonSocial, setRazonSocial] = useState(organization.razonSocial);
-  const [plan, setPlan] = useState(organization.plan);
+  const [plan, setPlan] = useState<PlanId>(organization.plan);
+  const [billingInterval, setBillingInterval] = useState<BillingInterval>(
+    organization.billingInterval,
+  );
   const [address, setAddress] = useState(organization.address ?? '');
   const [ambiente, setAmbiente] = useState<DgiiEnvironment>(organization.ambiente);
   const [saved, setSaved] = useState(false);
@@ -73,6 +87,9 @@ function OrganizationEditor({ organization }: { organization: PlatformOrganizati
     queryClient.setQueryData([...ORGANIZATIONS_QUERY_KEY, organization.id], {
       organization: updated,
     });
+    await queryClient.invalidateQueries({
+      queryKey: [...ORGANIZATIONS_QUERY_KEY, organization.id, 'subscription'],
+    });
     await queryClient.invalidateQueries({ queryKey: ORGANIZATIONS_QUERY_KEY, exact: true });
   }
 
@@ -80,6 +97,7 @@ function OrganizationEditor({ organization }: { organization: PlatformOrganizati
     const changes: UpdateOrganizationRequest = {
       ...(razonSocial !== organization.razonSocial && { razonSocial }),
       ...(plan !== organization.plan && { plan }),
+      ...(billingInterval !== organization.billingInterval && { billingInterval }),
       ...(address !== (organization.address ?? '') && { address }),
       ...(ambiente !== organization.ambiente && { ambiente }),
     };
@@ -87,6 +105,8 @@ function OrganizationEditor({ organization }: { organization: PlatformOrganizati
     setSaved(true);
   });
   const toggle = useSubmit(() => update({ isActive: !organization.isActive }));
+  const endTrial = useSubmit(() => update({ trialEndsAt: null }));
+  const togglePartner = useSubmit(() => update({ isPartner: !organization.isPartner }));
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -123,13 +143,22 @@ function OrganizationEditor({ organization }: { organization: PlatformOrganizati
           hint={t('form.rncFixed')}
           readOnly
         />
-        <FormField
-          label={t('organizations.plan')}
-          value={plan}
-          onChange={(event) => setPlan(event.target.value)}
-          error={save.fieldErrors.plan}
-          required
-        />
+        <div className="grid gap-4 sm:grid-cols-2">
+          <SelectField
+            label={t('organizations.plan')}
+            value={plan}
+            onChange={(event) => setPlan(event.target.value as PlanId)}
+            options={planOptions(tPlans)}
+            error={save.fieldErrors.plan}
+          />
+          <SelectField
+            label={t('form.billingInterval')}
+            value={billingInterval}
+            onChange={(event) => setBillingInterval(event.target.value as BillingInterval)}
+            options={intervalOptions(tIntervals)}
+            error={save.fieldErrors.billingInterval}
+          />
+        </div>
         <FormField
           label={t('organizations.address')}
           hint={t('form.addressHint')}
@@ -152,6 +181,42 @@ function OrganizationEditor({ organization }: { organization: PlatformOrganizati
         {saved && <FormStatus>{t('form.saved')}</FormStatus>}
         <FormError error={save.error} />
       </form>
+
+      <section className="flex flex-col gap-3 rounded-xl border bg-card p-6">
+        <h2 className="font-semibold">{tSubscription('title')}</h2>
+        {usage.data && <SubscriptionSummary subscription={usage.data.subscription} showAmounts />}
+        <FormError error={usage.error} />
+        {organization.trialEndsAt && (
+          <div className="flex flex-col gap-2 border-t pt-3">
+            <h3 className="text-sm font-medium">{t('form.trialTitle')}</h3>
+            <p className="text-sm text-muted-foreground">{t('form.trialHint')}</p>
+            <Button
+              variant="outline"
+              className="h-11 self-start"
+              onClick={() => void endTrial.submit()}
+              disabled={endTrial.pending}
+            >
+              {t('form.endTrial')}
+            </Button>
+            <FormError error={endTrial.error} />
+          </div>
+        )}
+      </section>
+
+      <section className="flex flex-col gap-3 rounded-xl border bg-card p-6">
+        <h2 className="font-semibold">{t('form.partnerTitle')}</h2>
+        {organization.isPartner && <p className="text-sm">{t('form.isPartner')}</p>}
+        <p className="text-sm text-muted-foreground">{t('form.partnerHint')}</p>
+        <Button
+          variant={organization.isPartner ? 'outline' : 'default'}
+          className="h-11 self-start"
+          onClick={() => void togglePartner.submit()}
+          disabled={togglePartner.pending}
+        >
+          {organization.isPartner ? t('form.removePartner') : t('form.makePartner')}
+        </Button>
+        <FormError error={togglePartner.error} />
+      </section>
 
       <section className="flex flex-col gap-3 rounded-xl border bg-card p-6">
         <h2 className="font-semibold">{t('form.statusTitle')}</h2>

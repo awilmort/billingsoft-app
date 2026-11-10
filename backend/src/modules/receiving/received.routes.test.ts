@@ -1,4 +1,5 @@
 import {
+  createdApiKeyResponseSchema,
   documentResponseSchema,
   receivedDocumentListResponseSchema,
   receivedDocumentResponseSchema,
@@ -22,9 +23,11 @@ import {
   createCertificateCustody,
   type CertificateCustody,
 } from '../certificates/certificateCustody';
+import { SigningEvent } from '../certificates/signingEvent.model';
 import { DirectoryEntry } from '../directory/directoryEntry.model';
 import { ApprovalDelivery } from './approvalDelivery.model';
 import { RECEIVED_PAGE_SIZE } from './received.routes';
+import { ReceivedDocument } from './receivedDocument.model';
 
 useTestDatabase();
 
@@ -367,5 +370,79 @@ describe("an issued document's buyer approval", () => {
       decidedAt: '23-10-2026 09:00:00',
       receivedAt: clock.now().toISOString(),
     });
+  });
+});
+
+describe('/v1/received, through the public API', () => {
+  /** An API key of `organization`, as its integrator would hold. */
+  async function keyOf(organization: Types.ObjectId) {
+    const admin = await dashboardUser(app, organization, ['billing.api.manage']);
+    const issued = createdApiKeyResponseSchema.parse(
+      (await admin.post('/api-keys', { name: 'Pilloto' })).body,
+    );
+    const as = (req: request.Test) => req.set('Authorization', `Bearer ${issued.key}`);
+    return {
+      id: issued.apiKey.id,
+      get: (path: string) => as(request(app).get(`/v1/received${path}`)),
+      post: (path: string, body: object = {}) =>
+        as(request(app).post(`/v1/received${path}`)).send(body),
+    };
+  }
+
+  it('lists, reads and downloads what other issuers sent', async () => {
+    const { xml } = await receive('E310000000001');
+    await receive('E310000000002');
+    const api = await keyOf(organizationId);
+
+    const listed = receivedDocumentListResponseSchema.parse((await api.get('?q=0000001')).body);
+    expect(listed.documents.map((d) => d.encf)).toEqual(['E310000000001']);
+    const id = listed.documents[0]!.id;
+    expect(
+      receivedDocumentResponseSchema.parse((await api.get(`/${id}`)).body).document,
+    ).toMatchObject({
+      encf: 'E310000000001',
+      approval: null,
+    });
+    expect((await api.get(`/${id}/xml`)).text).toBe(xml);
+    expect((await api.get(`/${id}/acknowledgment`)).status).toBe(200);
+  });
+
+  it('decides once, attributed to the key, and sends the approval where it belongs', async () => {
+    await receive();
+    const api = await keyOf(organizationId);
+    const id = receivedDocumentListResponseSchema.parse((await api.get('')).body).documents[0]!.id;
+
+    const missing = await api.post(`/${id}/decision`, { decision: 'rejected' });
+    const res = await api.post(`/${id}/decision`, { decision: 'approved' });
+    const again = await api.post(`/${id}/decision`, { decision: 'rejected', reason: 'x' });
+
+    expect(missing.status).toBe(400);
+    expect(res.status).toBe(201);
+    const { document } = receivedDocumentResponseSchema.parse(res.body);
+    expect(document.approval).toMatchObject({ decision: 'approved', decidedBy: 'API: Pilloto' });
+    expect(document.deliveries.map((d) => [d.target, d.status])).toEqual([
+      ['dgii', 'delivered'],
+      ['issuer', 'delivered'],
+    ]);
+    expect(again.status).toBe(409);
+    const stored = await runWithTenant(organizationId, () => ReceivedDocument.findById(id).lean());
+    expect(String(stored!.approval!.apiClientId)).toBe(api.id);
+    expect(stored!.approval!.decidedBy).toBeUndefined();
+    const signed = await runWithTenant(organizationId, () => SigningEvent.find().lean());
+    expect(signed.map((event) => event.actor)).toContain(`apiClient:${api.id}`);
+  });
+
+  it('retries only a delivery that failed, and never reaches another Organization’s documents', async () => {
+    await receive();
+    const api = await keyOf(organizationId);
+    const id = receivedDocumentListResponseSchema.parse((await api.get('')).body).documents[0]!.id;
+    await api.post(`/${id}/decision`, { decision: 'approved' });
+    const { organizationId: other } = await createIssuer(custody, dgii, '101000002');
+    const outsider = await keyOf(other);
+
+    expect((await api.post(`/${id}/deliveries/issuer/retry`)).status).toBe(409);
+    expect((await api.post(`/${id}/deliveries/nobody/retry`)).status).toBe(404);
+    expect((await outsider.get(`/${id}`)).status).toBe(404);
+    expect((await outsider.post(`/${id}/decision`, { decision: 'approved' })).status).toBe(404);
   });
 });

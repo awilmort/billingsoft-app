@@ -83,7 +83,7 @@ export async function MarketingPage({
               {t('nav.signIn')}
             </a>
             <Button asChild className="h-11 px-5">
-              <Link href={href('contact')}>{t('nav.requestDemo')}</Link>
+              <Link href={href('trial')}>{t('nav.startTrial')}</Link>
             </Button>
           </div>
           {/* Keyed by page: a new page starts with the menu closed. */}
@@ -102,7 +102,7 @@ export async function MarketingPage({
                 {t('nav.signIn')}
               </a>
               <Button asChild className="mt-1 h-11">
-                <Link href={href('contact')}>{t('nav.requestDemo')}</Link>
+                <Link href={href('trial')}>{t('nav.startTrial')}</Link>
               </Button>
             </nav>
           </details>

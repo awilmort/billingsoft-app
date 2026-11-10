@@ -9,6 +9,7 @@ import { AppError } from '../../lib/errors';
 import type { Logger } from '../../lib/logger';
 import { validateBody } from '../../middleware/validate';
 import { currentOrganizationId } from '../../tenancy/tenantContext';
+import { userActor } from '../../lib/actor';
 import { recordAudit } from '../audit/audit';
 import { requirePermission } from '../roles/permissions';
 import { Organization, type OrganizationAttributes } from './organization.model';
@@ -64,7 +65,11 @@ export function organizationSettingsRouter(logger: Logger): Router {
       if (Object.keys(diff).length > 0) {
         await stored.save({ session });
         await recordAudit(
-          { userId: req.user!.userId, action: 'organization.settings_updated', details: diff },
+          {
+            actor: userActor(req.user!.userId),
+            action: 'organization.settings_updated',
+            details: diff,
+          },
           logger,
           session,
         );

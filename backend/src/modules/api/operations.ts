@@ -6,6 +6,24 @@ import {
   apiDocumentDetailResponseSchema,
   apiDocumentRequestSchema,
   apiDocumentResponseSchema,
+  apiOnboardingResponseSchema,
+  createPartnerOrganizationRequestSchema,
+  createPartnerOrganizationResponseSchema,
+  decideRequestSchema,
+  documentListResponseSchema,
+  partnerOrganizationListResponseSchema,
+  plansResponseSchema,
+  partnerOrganizationResponseSchema,
+  receivedDocumentListResponseSchema,
+  receivedDocumentResponseSchema,
+  recordSequenceRequestSchema,
+  sequenceListResponseSchema,
+  sequenceResponseSchema,
+  setWebhookRequestSchema,
+  subscriptionResponseSchema,
+  updatePartnerOrganizationRequestSchema,
+  webhookResponseSchema,
+  webhookSecretResponseSchema,
   type DocumentRoute,
 } from '@billingsoft/shared';
 import type { z } from 'zod';
@@ -16,19 +34,24 @@ import type { z } from 'zod';
  * schemas that validate it (a test fails when a route is not in this table, or the reverse).
  */
 export interface Operation {
-  method: 'get' | 'post';
+  method: 'get' | 'post' | 'put' | 'patch' | 'delete';
   /** OpenAPI path syntax: `/documents/{id}`. */
   path: string;
-  tag: 'Documents' | 'Sequences' | 'Account';
+  tag: 'Documents' | 'Sequences' | 'Received' | 'Webhook' | 'Account' | 'Partner';
   summary: string;
   description?: string;
   /** The JSON body. */
   body?: z.ZodType;
-  /** A query parameter. */
-  query?: { name: string; description: string; required: boolean };
+  /** Query parameters. */
+  query?: readonly { name: string; description: string; required: boolean }[];
+  /**
+   * A partner's own route: it acts for the partner, so the `BillingSoft-Organization` header that
+   * makes every other route act for a customer is not accepted.
+   */
+  partnerOnly?: boolean;
   /** Sends and requires an `Idempotency-Key`. */
   idempotent?: boolean;
-  /** The success status and the JSON body answered (absent for a file). */
+  /** The success status and the JSON body answered (absent for a file, or for a 204). */
   success: { status: number; schema?: z.ZodType; contentType?: string; description: string };
   /** A realistic request body, validated against `body` by the tests. */
   example?: unknown;
@@ -75,6 +98,18 @@ export const EXAMPLES = {
     lines: [{ name: 'Peaje', kind: 'service', quantity: '2', unitPrice: '100.00', tax: 'exempt' }],
   },
   annul: { ranges: [{ documentType: '31', from: 90, to: 100 }] },
+  sequence: { documentType: '31', rangeStart: 1, rangeEnd: 1000, expiresOn: '2027-12-31' },
+  decision: { decision: 'rejected', reason: 'Mercancía no recibida' },
+  webhook: { url: 'https://pilloto.example/webhooks/billingsoft' },
+  customer: {
+    externalRef: 'tenant_8f2c1a',
+    rnc: '131000001',
+    razonSocial: 'Hotel Ejemplo, S.R.L.',
+    address: 'Av. Winston Churchill 100, Santo Domingo',
+    plan: 'essential',
+    admin: { name: 'Carla Pérez', email: 'carla@hotel.example' },
+  },
+  customerUpdate: { plan: 'pro', address: 'Av. Abraham Lincoln 50, Santo Domingo' },
 } as const satisfies Record<string, unknown>;
 
 const documentOperation = (
@@ -172,6 +207,258 @@ export const OPERATIONS: readonly Operation[] = [
   },
   {
     method: 'get',
+    path: '/documents',
+    tag: 'Documents',
+    summary: 'List documents',
+    description:
+      'The Organization’s issued documents, newest first, 25 to a page. Filters combine; `from` and `to` are issue dates (`YYYY-MM-DD`), and `q` matches part of an e-NCF.',
+    query: [
+      { name: 'page', description: 'From 1.', required: false },
+      { name: 'type', description: 'A document type: 31, 32, 33, 34, 41, 43…47.', required: false },
+      {
+        name: 'status',
+        description:
+          'signed, in_process, accepted, conditionally_accepted, rejected, unresolved or annulled.',
+        required: false,
+      },
+      { name: 'customerId', description: 'Documents issued to this customer.', required: false },
+      { name: 'from', description: 'Issued on or after this day.', required: false },
+      { name: 'to', description: 'Issued on or before this day.', required: false },
+      { name: 'q', description: 'Part of an e-NCF.', required: false },
+    ],
+    success: { status: 200, schema: documentListResponseSchema, description: 'One page.' },
+  },
+  {
+    method: 'get',
+    path: '/onboarding',
+    tag: 'Account',
+    summary: 'Check whether the Organization can issue in production',
+    description:
+      'The onboarding checklist and where DGII’s certification stands: `not_started` and `in_progress` Organizations work in DGII’s test environments, whose documents have no fiscal value; only `certified` (environment `ecf`) issues fiscally valid documents. The Organization completes the certification and uploads its digital certificate in BillingSoft’s dashboard; the `organization.certified` webhook event tells you when it is done.',
+    success: { status: 200, schema: apiOnboardingResponseSchema, description: 'The checklist.' },
+  },
+  {
+    method: 'get',
+    path: '/sequences',
+    tag: 'Sequences',
+    summary: 'List the e-NCF ranges',
+    description:
+      'The ranges DGII authorized the Organization, by type, with what each has left and whether it can number documents now.',
+    success: { status: 200, schema: sequenceListResponseSchema, description: 'The ranges.' },
+  },
+  {
+    method: 'post',
+    path: '/sequences',
+    tag: 'Sequences',
+    summary: 'Record an authorized e-NCF range',
+    description:
+      'Types 31, 33, 41, 43–47 ranges expire and need `expiresOn`; 32 and 34 do not and refuse it. 409 if the range overlaps one already recorded for the type.',
+    body: recordSequenceRequestSchema,
+    success: { status: 201, schema: sequenceResponseSchema, description: 'The recorded range.' },
+    example: EXAMPLES.sequence,
+  },
+  {
+    method: 'get',
+    path: '/received',
+    tag: 'Received',
+    summary: 'List the documents other issuers sent',
+    description:
+      'The Organization’s inbox, newest first, 25 to a page. `filter`: `undecided`, `approved` or `rejected`; `q` matches the issuer’s name or RNC, or the e-NCF. The `document.received` webhook event announces each arrival.',
+    query: [
+      { name: 'page', description: 'From 1.', required: false },
+      { name: 'filter', description: 'undecided, approved or rejected.', required: false },
+      { name: 'q', description: 'Issuer name, RNC or e-NCF.', required: false },
+    ],
+    success: { status: 200, schema: receivedDocumentListResponseSchema, description: 'One page.' },
+  },
+  {
+    method: 'get',
+    path: '/received/{id}',
+    tag: 'Received',
+    summary: 'Get a received document',
+    description: 'Its data, the commercial approval decided on it and where each delivery stands.',
+    success: {
+      status: 200,
+      schema: receivedDocumentResponseSchema,
+      description: 'The received document.',
+    },
+  },
+  {
+    method: 'get',
+    path: '/received/{id}/xml',
+    tag: 'Received',
+    summary: 'Download a received document’s XML',
+    success: { status: 200, contentType: 'application/xml', description: 'The e-CF as received.' },
+  },
+  {
+    method: 'get',
+    path: '/received/{id}/acknowledgment',
+    tag: 'Received',
+    summary: 'Download the acknowledgment answered for it',
+    success: { status: 200, contentType: 'application/xml', description: 'The signed ARECF.' },
+  },
+  {
+    method: 'get',
+    path: '/received/{id}/pdf',
+    tag: 'Received',
+    summary: 'Download a received document’s printed representation',
+    success: { status: 200, contentType: 'application/pdf', description: 'The PDF.' },
+  },
+  {
+    method: 'post',
+    path: '/received/{id}/decision',
+    tag: 'Received',
+    summary: 'Approve or reject a received document (commercial approval)',
+    description:
+      'Signs the approval with the Organization’s certificate and sends it to DGII and to the issuer, once: 409 if already decided. A rejection needs its `reason`.',
+    body: decideRequestSchema,
+    success: {
+      status: 201,
+      schema: receivedDocumentResponseSchema,
+      description: 'The document, with the decision and its deliveries.',
+    },
+    example: EXAMPLES.decision,
+  },
+  {
+    method: 'post',
+    path: '/received/{id}/deliveries/{target}/retry',
+    tag: 'Received',
+    summary: 'Send a failed approval delivery again',
+    description:
+      'BillingSoft retries deliveries itself for 72 hours; one that then shows `failed` is sent again here. `target` is `dgii` or `issuer`. 409 for a delivery that has not failed.',
+    success: {
+      status: 200,
+      schema: receivedDocumentResponseSchema,
+      description: 'The document.',
+    },
+  },
+  {
+    method: 'get',
+    path: '/webhook',
+    tag: 'Webhook',
+    summary: 'Get the webhook and its latest deliveries',
+    success: { status: 200, schema: webhookResponseSchema, description: 'The webhook.' },
+  },
+  {
+    method: 'put',
+    path: '/webhook',
+    tag: 'Webhook',
+    summary: 'Register the webhook URL',
+    description:
+      'An https URL that resolves to a public address. The first registration creates the signing secret and returns it this once; registering again only changes the URL. A partner registers one for each customer it acts for.',
+    body: setWebhookRequestSchema,
+    success: {
+      status: 200,
+      schema: webhookSecretResponseSchema,
+      description: 'The webhook, and its `secret` when it was just created.',
+    },
+    example: EXAMPLES.webhook,
+  },
+  {
+    method: 'post',
+    path: '/webhook/rotate-secret',
+    tag: 'Webhook',
+    summary: 'Replace the webhook’s signing secret',
+    success: {
+      status: 200,
+      schema: webhookSecretResponseSchema,
+      description: 'The webhook and its new `secret`, shown this once.',
+    },
+  },
+  {
+    method: 'delete',
+    path: '/webhook',
+    tag: 'Webhook',
+    summary: 'Remove the webhook',
+    success: { status: 204, description: 'Removed; queued events are not sent.' },
+  },
+  {
+    method: 'get',
+    path: '/plans',
+    tag: 'Account',
+    summary: 'List the plans and their current prices',
+    description:
+      'Esencial, Pro and Max: users and monthly transactions included, the price per month or for a year paid up front (10% off), and what each transaction beyond those included costs. All in Dominican pesos. Use `id` as the `plan` of a customer you provision.',
+    success: { status: 200, schema: plansResponseSchema, description: 'The plans.' },
+  },
+  {
+    method: 'get',
+    path: '/subscription',
+    tag: 'Account',
+    summary: 'Get the Organization’s plan and this month’s usage',
+    description:
+      'Its plan, the users it has of those the plan includes, and the e-CF issued this calendar month (Dominican time) against those included. Issuing is never blocked by usage; transactions beyond the plan’s are reported as `extra`. A partner sends `BillingSoft-Organization` to read a customer’s.',
+    success: {
+      status: 200,
+      schema: subscriptionResponseSchema,
+      description: 'The subscription and its usage.',
+    },
+  },
+  {
+    method: 'get',
+    path: '/partner/organizations',
+    tag: 'Partner',
+    summary: 'List the partner’s customers',
+    description:
+      'For partners. The Organizations this partner provisioned, newest first, 25 to a page; `externalRef` finds the one with your own identifier.',
+    partnerOnly: true,
+    query: [
+      { name: 'page', description: 'From 1.', required: false },
+      { name: 'externalRef', description: 'Your identifier for the customer.', required: false },
+    ],
+    success: {
+      status: 200,
+      schema: partnerOrganizationListResponseSchema,
+      description: 'One page.',
+    },
+  },
+  {
+    method: 'post',
+    path: '/partner/organizations',
+    tag: 'Partner',
+    summary: 'Provision a customer’s Organization',
+    description:
+      'For partners. Creates the Organization (in DGII’s test environment, on the `plan` you send — see `GET /plans`) and its first administrator, who is emailed a link to choose a password and signs in to BillingSoft to upload the digital certificate and complete DGII’s certification. Follow the progress with `GET /onboarding` (sending `BillingSoft-Organization`) and the `organization.certified` event. 409 if the RNC or `externalRef` already exists.',
+    partnerOnly: true,
+    body: createPartnerOrganizationRequestSchema,
+    success: {
+      status: 201,
+      schema: createPartnerOrganizationResponseSchema,
+      description: 'The Organization; its `id` goes in the `BillingSoft-Organization` header.',
+    },
+    example: EXAMPLES.customer,
+  },
+  {
+    method: 'get',
+    path: '/partner/organizations/{id}',
+    tag: 'Partner',
+    summary: 'Get a customer’s Organization',
+    description: 'For partners.',
+    partnerOnly: true,
+    success: {
+      status: 200,
+      schema: partnerOrganizationResponseSchema,
+      description: 'The Organization and where its certification stands.',
+    },
+  },
+  {
+    method: 'patch',
+    path: '/partner/organizations/{id}',
+    tag: 'Partner',
+    summary: 'Update a customer’s Organization',
+    description:
+      'For partners. Its business name, address or `plan`, or `isActive: false` to deactivate it (nothing is ever deleted: the fiscal records are kept). The RNC and the DGII environment do not change here.',
+    partnerOnly: true,
+    body: updatePartnerOrganizationRequestSchema,
+    success: {
+      status: 200,
+      schema: partnerOrganizationResponseSchema,
+      description: 'The Organization.',
+    },
+    example: EXAMPLES.customerUpdate,
+  },
+  {
+    method: 'get',
     path: '/config/test',
     tag: 'Account',
     summary: 'Check the API key',
@@ -184,11 +471,13 @@ export const OPERATIONS: readonly Operation[] = [
     path: '/directory',
     tag: 'Account',
     summary: 'Look up an electronic issuer in DGII’s directory',
-    query: {
-      name: 'rnc',
-      description: 'The issuer’s RNC (9 digits) or cédula (11).',
-      required: true,
-    },
+    query: [
+      {
+        name: 'rnc',
+        description: 'The issuer’s RNC (9 digits) or cédula (11).',
+        required: true,
+      },
+    ],
     success: {
       status: 200,
       schema: apiDirectoryResponseSchema,

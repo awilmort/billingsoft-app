@@ -10,6 +10,7 @@ export const MARKETING_PAGES = {
   home: '/',
   product: '/producto',
   pricing: '/precios',
+  trial: '/prueba-gratis',
   about: '/nosotros',
   contact: '/contacto',
   terms: '/terminos',

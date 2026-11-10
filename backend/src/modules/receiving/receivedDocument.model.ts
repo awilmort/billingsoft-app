@@ -17,7 +17,10 @@ const approvalSchema = new Schema(
     /** Why it was rejected: a rejection has one, an approval none. */
     reason: { type: String, maxlength: 250 },
     decidedAt: { type: Date, required: true },
-    decidedBy: { type: Schema.Types.ObjectId, ref: 'User', required: true },
+    /** The user who decided it in the dashboard… */
+    decidedBy: { type: Schema.Types.ObjectId, ref: 'User' },
+    /** …or the API key that did, through the public API: exactly one of the two. */
+    apiClientId: { type: Schema.Types.ObjectId, ref: 'ApiClient' },
     /** The signed ACECF, exactly as sent to DGII and the issuer. */
     xml: { type: String, required: true },
   },

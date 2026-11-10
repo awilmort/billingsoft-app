@@ -29,6 +29,8 @@ export const PERMISSIONS = [
   'billing.api.manage',
   /** Editing the Organization's business details and defaults. */
   'billing.settings.manage',
+  /** Seeing the Organization's plan and usage, and changing the plan. */
+  'billing.subscription.manage',
   /** Managing the Organization's users and their memberships. */
   'billing.users',
   /** Managing the Organization's roles. */

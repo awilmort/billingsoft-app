@@ -16,6 +16,7 @@ import {
   Store,
   UserCog,
 } from 'lucide-react';
+import { TRIAL_DAYS } from '@billingsoft/shared';
 import Link from 'next/link';
 import { getTranslations } from 'next-intl/server';
 import { ApiSample } from '@/components/marketing/api-sample';
@@ -92,7 +93,9 @@ export default async function MarketingHomePage({ params }: PageProps<'/marketin
             <p className="max-w-xl text-lg text-pretty text-muted-foreground">{t('lead')}</p>
             <div className="flex flex-wrap gap-3">
               <Button asChild size="lg" className="h-12 px-6">
-                <Link href={marketingPath('contact', locale)}>{t('primaryCta')}</Link>
+                <Link href={marketingPath('trial', locale)}>
+                  {t('primaryCta', { days: TRIAL_DAYS })}
+                </Link>
               </Button>
               <Button asChild size="lg" variant="outline" className="h-12 px-6">
                 <Link href={marketingPath('product', locale)}>

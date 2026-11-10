@@ -16,6 +16,7 @@ import {
 } from '../../tenancy/organizationResolution';
 import { runWithTenant } from '../../tenancy/tenantContext';
 import type { AuthService } from '../auth/auth.service';
+import { includesApiAccess } from '../organizations/apiAccess';
 import { membershipPermissions } from '../roles/permissions';
 import { Role } from '../roles/role.model';
 import { rotateSession, setSessionCookie } from '../sessions/session.service';
@@ -48,6 +49,7 @@ async function activeOrganization(
     isOrgOwner: membership.isOrgOwner,
     permissions: membershipPermissions(membership, role),
     defaultTax: organization.defaultTax,
+    apiAccess: includesApiAccess(organization),
   };
 }
 

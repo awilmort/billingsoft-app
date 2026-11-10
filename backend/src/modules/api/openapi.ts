@@ -7,6 +7,7 @@ import {
   apiErrorBodySchema,
   webhookEventSchema,
   IDEMPOTENCY_KEY_HEADER,
+  ORGANIZATION_HEADER,
 } from '@billingsoft/shared';
 import { z } from 'zod';
 import { OPERATIONS, type Operation } from './operations';
@@ -37,20 +38,31 @@ const errorResponse = (description: string): Json => ({
 
 function operationObject(operation: Operation): Json {
   const parameters: Json[] = [
-    ...(operation.path.includes('{id}')
-      ? [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }]
-      : []),
-    ...(operation.query
-      ? [
+    ...[...operation.path.matchAll(/\{(\w+)\}/g)].map(([, name]) => ({
+      name,
+      in: 'path',
+      required: true,
+      schema: { type: 'string' },
+    })),
+    ...(operation.query ?? []).map((query) => ({
+      name: query.name,
+      in: 'query',
+      required: query.required,
+      description: query.description,
+      schema: { type: 'string' },
+    })),
+    ...(operation.partnerOnly
+      ? []
+      : [
           {
-            name: operation.query.name,
-            in: 'query',
-            required: operation.query.required,
-            description: operation.query.description,
+            name: ORGANIZATION_HEADER,
+            in: 'header',
+            required: false,
+            description:
+              'For a partner’s key: the id of the customer Organization to act for, as `POST /partner/organizations` returned it. Without it the key acts for its own Organization.',
             schema: { type: 'string' },
           },
-        ]
-      : []),
+        ]),
     ...(operation.idempotent
       ? [
           {
@@ -84,19 +96,26 @@ function operationObject(operation: Operation): Json {
     responses: {
       [String(success.status)]: {
         description: success.description,
-        content: {
-          [success.contentType ?? 'application/json']: success.schema
-            ? { schema: jsonSchema(success.schema, 'output') }
-            : { schema: { type: 'string', format: 'binary' } },
-        },
+        ...(success.status !== 204 && {
+          content: {
+            [success.contentType ?? 'application/json']: success.schema
+              ? { schema: jsonSchema(success.schema, 'output') }
+              : { schema: { type: 'string', format: 'binary' } },
+          },
+        }),
       },
       '400': errorResponse('The request does not meet the rules; `error.fields` names each field.'),
       '401': errorResponse('Missing, unknown or revoked API key.'),
-      '404': errorResponse('Not found (also for another Organization’s resource).'),
+      '403': errorResponse(
+        'The Organization is not active or its plan does not include the API, or (partner routes) it is not a partner.',
+      ),
+      '404': errorResponse(
+        'Not found (also for another Organization’s resource, or a customer that is not yours).',
+      ),
       '409': errorResponse(
         'Conflict: no e-NCF range, no certificate, or an Idempotency-Key clash.',
       ),
-      '429': errorResponse('Too many requests for this key (300 per minute).'),
+      '429': errorResponse('Too many requests for this key and Organization (300 per minute).'),
     },
   };
 }
@@ -112,11 +131,18 @@ export function buildOpenApi(): Json {
       title: 'BillingSoft API',
       version: '1.0.0',
       description:
-        'Issue and follow Dominican e-CF documents on behalf of one Organization. Authenticate with `Authorization: Bearer <API key>` (create keys in the dashboard, under Integraciones). Amounts are decimal strings, never numbers. Additive changes keep `/v1`; breaking ones go to `/v2`. A key acts for its whole Organization.',
+        'Issue and follow Dominican e-CF documents on behalf of one Organization. The API is not part of the Esencial, Pro and Max plans: it is available to partners and on custom plans (a key of any other Organization answers 403). Authenticate with `Authorization: Bearer <API key>` (create keys in the dashboard, under Integraciones). Amounts are decimal strings, never numbers. Additive changes keep `/v1`; breaking ones go to `/v2`. A key acts for its whole Organization. A partner (such as a software vendor issuing for its customers) provisions their Organizations with `/partner/organizations` and then acts for each one with the same key, naming it in the `BillingSoft-Organization` header; each customer completes DGII’s certification and manages its digital certificate in the BillingSoft dashboard.',
     },
     servers: [{ url: 'https://api.billingsoft.net/v1' }],
     security: [{ bearer: [] }],
-    tags: [{ name: 'Documents' }, { name: 'Sequences' }, { name: 'Account' }],
+    tags: [
+      { name: 'Documents' },
+      { name: 'Sequences' },
+      { name: 'Received' },
+      { name: 'Webhook' },
+      { name: 'Account' },
+      { name: 'Partner' },
+    ],
     paths,
     components: {
       securitySchemes: { bearer: { type: 'http', scheme: 'bearer' } },

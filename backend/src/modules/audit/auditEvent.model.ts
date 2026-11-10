@@ -15,6 +15,10 @@ export const AUDIT_ACTIONS = [
   'contingency.started',
   'contingency.ended',
   'contingency.regularized',
+  'partner.organization_created',
+  'partner.organization_updated',
+  'organization.signed_up',
+  'subscription.changed',
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
@@ -26,7 +30,7 @@ export type AuditAction = (typeof AUDIT_ACTIONS)[number];
  */
 const auditEventSchema = new Schema(
   {
-    /** Who acted: `user:<id>`. */
+    /** Who acted: `user:<id>`, `apiClient:<id>` or `system:<job>`. */
     actor: { type: String, required: true, maxlength: 100 },
     action: { type: String, enum: AUDIT_ACTIONS, required: true },
     /** The user the action concerns, when it concerns one. */

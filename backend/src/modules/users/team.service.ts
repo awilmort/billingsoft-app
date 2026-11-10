@@ -8,18 +8,22 @@ import mongoose, { Types } from 'mongoose';
 import { AppError } from '../../lib/errors';
 import type { Logger } from '../../lib/logger';
 import { currentOrganizationId } from '../../tenancy/tenantContext';
+import { userActor } from '../../lib/actor';
 import { recordAudit } from '../audit/audit';
 import type { AuditAction } from '../audit/auditEvent.model';
 import type { AuthService } from '../auth/auth.service';
 import { OrganizationMembership } from '../memberships/membership.model';
 import { Organization } from '../organizations/organization.model';
 import { Role } from '../roles/role.model';
+import type { Subscriptions } from '../subscriptions/subscriptions.service';
 import { User } from './user.model';
 
 export interface TeamDependencies {
   logger: Logger;
   /** Emails a new user the link to choose their password. */
   auth: Pick<AuthService, 'sendAccountSetup'>;
+  /** Knows whether the plan has a user left to give. */
+  subscriptions: Pick<Subscriptions, 'assertUserSeatAvailable'>;
   now: () => Date;
 }
 
@@ -40,7 +44,7 @@ const refused = (status: 404 | 409 | 400, message: string, field?: string) =>
  * one's own are never changed here: an Organization always keeps an owner, and nobody locks
  * themselves out or promotes themselves.
  */
-export function createTeam({ logger, auth, now }: TeamDependencies) {
+export function createTeam({ logger, auth, subscriptions, now }: TeamDependencies) {
   const organizationId = () => currentOrganizationId('Managing users');
 
   async function roleChoices(): Promise<RoleChoice[]> {
@@ -138,6 +142,7 @@ export function createTeam({ logger, auth, now }: TeamDependencies) {
         }
       }
 
+      await subscriptions.assertUserSeatAvailable();
       const { user, membership } = await mongoose.connection.transaction(async (session) => {
         const user =
           existing ?? (await User.create([{ email, name: request.name }], { session }))[0]!;
@@ -147,7 +152,7 @@ export function createTeam({ logger, auth, now }: TeamDependencies) {
         );
         await recordAudit(
           {
-            userId: actorId,
+            actor: userActor(actorId),
             action: 'user.invited',
             targetUserId: user._id,
             details: { email, role: role.name },
@@ -177,13 +182,14 @@ export function createTeam({ logger, auth, now }: TeamDependencies) {
       if (membership.userId.equals(actorId)) {
         throw refused(409, 'No puede modificar su propia membresía.');
       }
+      if (changes.isActive && !membership.isActive) await subscriptions.assertUserSeatAvailable();
       const role = changes.roleId ? await requireRole(changes.roleId) : undefined;
       const previous = role ? await Role.findById(membership.roleId) : null;
 
       await mongoose.connection.transaction(async (session) => {
         const audit = (action: AuditAction, details?: Record<string, unknown>) =>
           recordAudit(
-            { userId: actorId, action, targetUserId: membership.userId, details },
+            { actor: userActor(actorId), action, targetUserId: membership.userId, details },
             logger,
             session,
           );

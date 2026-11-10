@@ -39,7 +39,8 @@
     "onboardingBoard": "Onboarding",
     "integrations": "Integrations",
     "monitoring": "Monitoring",
-    "certification": "Issuer certification"
+    "certification": "Issuer certification",
+    "subscription": "Subscription"
   },
   "notFound": {
     "title": "Page not found",
@@ -115,7 +116,8 @@
       "users": "Users",
       "contingency": "Contingency",
       "integrations": "Integrations",
-      "certification": "Certification"
+      "certification": "Certification",
+      "subscription": "Subscription"
     },
     "home": {
       "greeting": "Hello, {name}",
@@ -969,6 +971,7 @@
           "dgiiSaid": "DGII said:",
           "hint": {
             "representative": "Update your representative's data in the Oficina Virtual (Solicitudes → Actualización al RNC). It must match the digital certificate's holder. Then press «Retry».",
+            "representative_ofv": "Your representative must activate their Oficina Virtual: on www.dgii.gov.do, in the «Oficina Virtual» section, choose «Solicitar Clave». DGII will send the notice with the assigned role there. Once they have access, press «Retry». If you changed representative, cancel the application in the portal and start again with the new one.",
             "certificate": "Check that your digital certificate is valid and belongs to the representative registered with DGII. If you renewed or changed it, upload it again under Digital certificate and press «Retry».",
             "rnc_status": "Bring your RNC and tax obligations up to date in the Oficina Virtual. Then press «Retry».",
             "portal_down": "DGII's portal is not responding. When it is available again, press «Retry».",
@@ -982,6 +985,10 @@
         "guided": "We guide you step by step through DGII's process so your company can issue electronic tax receipts (e-CF). BillingSoft does what can be done here for you and tells you what to do in DGII's portal.",
         "automated": "BillingSoft completes DGII's certification process for you so your company can issue electronic tax documents (e-CF): it signs in to the certification portal and does each step, showing you what it is doing at every moment."
       }
+    },
+    "noApiAccess": {
+      "title": "The API is not included in your plan",
+      "description": "API access is another way of using BillingSoft and is not part of the plans yet. If you need it, contact us."
     }
   },
   "permissions": {
@@ -1021,6 +1028,9 @@
       },
       "certification": {
         "manage": "Manage the e-CF issuer certification"
+      },
+      "subscription": {
+        "manage": "See and change the organization's plan"
       }
     }
   },
@@ -1072,7 +1082,16 @@
       "backToList": "Back to organizations",
       "save": "Save changes",
       "saving": "Saving…",
-      "addressHint": "As it will appear on its documents: DGII requires it."
+      "addressHint": "As it will appear on its documents: DGII requires it.",
+      "partnerTitle": "Partner",
+      "partnerHint": "A partner provisions Organizations for its own customers through the API and issues documents for them, with all the features of any other Organization.",
+      "isPartner": "This organization is a partner.",
+      "makePartner": "Make partner",
+      "removePartner": "Remove partner access",
+      "billingInterval": "Billing",
+      "trialTitle": "Free trial",
+      "trialHint": "Once the organization subscribes, mark the trial as ended.",
+      "endTrial": "Mark as subscribed"
     },
     "ambientes": {
       "testecf": "Testing (testecf)",
@@ -1143,7 +1162,7 @@
       "about": "About",
       "contact": "Contact",
       "signIn": "Sign in",
-      "requestDemo": "Request a demo",
+      "startTrial": "Try it free",
       "menu": "Menu",
       "otherLanguage": "Español",
       "otherLanguageLabel": "Leer esta página en español"
@@ -1161,22 +1180,22 @@
     },
     "cta": {
       "title": "Electronic invoicing, without the hassle",
-      "description": "Tell us about your company and we will show you BillingSoft working with your own cases.",
-      "primary": "Request a demo",
+      "description": "Create your account in a minute and try BillingSoft with no credit card. If you prefer a demo, write to us from Contact.",
+      "primary": "Try it free for {days} days",
       "secondary": "See pricing"
     },
     "meta": {
       "home": {
         "title": "BillingSoft · e-CF electronic invoicing for the Dominican Republic",
-        "description": "Generate, sign and submit your electronic tax documents (e-CF) to the DGII from an app, or by integrating your own system through an API."
+        "description": "Generate, sign and submit your electronic tax documents (e-CF) to the DGII from a single app."
       },
       "product": {
         "title": "Product",
-        "description": "Every e-CF type, digital signing with encrypted certificate custody, DGII submission with status tracking, received documents, contingencies and an API to connect your ERP, POS or PMS."
+        "description": "Every e-CF type, digital signing with encrypted certificate custody, DGII submission with status tracking, received documents and contingencies."
       },
       "pricing": {
         "title": "Pricing",
-        "description": "Plans based on your document volume and how you issue: from the app, by integrating your system through the API, or managing several RNCs."
+        "description": "The Essential, Pro and Max plans in Dominican pesos, monthly or annual with a discount. Try BillingSoft free, no card."
       },
       "about": {
         "title": "About",
@@ -1193,13 +1212,17 @@
       "privacy": {
         "title": "Privacy policy",
         "description": "How BillingSoft processes personal data under Law 172-13."
+      },
+      "trial": {
+        "title": "Free trial",
+        "description": "Try BillingSoft free, with no credit card, and start issuing in DGII's test environment."
       }
     },
     "home": {
       "eyebrow": "e-CF electronic invoicing · Dominican Republic",
       "title": "Electronic invoicing without the hassle",
-      "lead": "BillingSoft generates, signs and submits your electronic tax documents to the DGII, and tells you the outcome of each one. Issue from our app or connect your own system through the API.",
-      "primaryCta": "Request a demo",
+      "lead": "BillingSoft generates, signs and submits your electronic tax documents to the DGII, and tells you the outcome of each one, all from our app.",
+      "primaryCta": "Try it free for {days} days",
       "secondaryCta": "Explore the product",
       "highlights": {
         "types": "All 10 e-CF types",
@@ -1270,7 +1293,7 @@
           },
           "issue": {
             "title": "Issue your documents",
-            "description": "From the app or through the API. BillingSoft assigns the e-NCF, builds the XML the DGII requires and signs it."
+            "description": "From the app. BillingSoft assigns the e-NCF, builds the XML the DGII requires and signs it."
           },
           "submit": {
             "title": "BillingSoft sends it to the DGII",
@@ -1278,7 +1301,7 @@
           },
           "track": {
             "title": "You know every outcome",
-            "description": "See the status in the dashboard or receive it in your system by webhook. Download the PDF and the XML whenever you need them."
+            "description": "See the status of each document in the dashboard. Download the PDF and the XML whenever you need them."
           }
         }
       },
@@ -1293,7 +1316,7 @@
           },
           "integrators": {
             "title": "Developers and integrators",
-            "description": "Your ERP, POS or PMS issues documents through a REST API and receives the outcomes through signed webhooks, without dealing with the DGII directly.",
+            "description": "Your ERP, POS or PMS issues documents through a REST API and receives the outcomes through signed webhooks. The API is not included in the Essential, Pro and Max plans: it is available with a custom plan.",
             "link": "Explore the API"
           },
           "firms": {
@@ -1306,7 +1329,7 @@
       "api": {
         "eyebrow": "For developers",
         "title": "An API you integrate once",
-        "lead": "Send a JSON with the document's details. BillingSoft takes care of the e-NCF, the XML, the signature and talking to the DGII.",
+        "lead": "Send a JSON with the document's details. BillingSoft takes care of the e-NCF, the XML, the signature and talking to the DGII. The API is not included in the Essential, Pro and Max plans: it is available with a custom plan.",
         "points": {
           "keys": "API keys per system, rotated without downtime",
           "idempotency": "A retry with the same Idempotency-Key never issues a document twice",
@@ -1366,7 +1389,7 @@
         },
         "system": {
           "question": "Can I keep using my current system?",
-          "answer": "Yes. Your ERP, POS or PMS can issue through our API and receive the outcomes by webhook. If you prefer not to integrate anything, issue from the BillingSoft app."
+          "answer": "BillingSoft is used from its app. The API to connect an ERP, POS or PMS is not part of the Essential, Pro and Max plans: it is available with a custom plan, and you can ask us for a proposal."
         },
         "offline": {
           "question": "What happens if the DGII is unavailable?",
@@ -1378,7 +1401,7 @@
         },
         "price": {
           "question": "How much does it cost?",
-          "answer": "It depends on how many documents you issue per month, whether you issue from the app or through the API, and how many RNCs you manage. Write to us and we will send you a proposal."
+          "answer": "There are three plans — Essential, Pro and Max — that differ in the users and monthly transactions they include, priced in Dominican pesos. Pay a year up front and you save. And if you need more, we prepare a proposal."
         },
         "onboarding": {
           "question": "Do you help with onboarding?",
@@ -1386,7 +1409,7 @@
         },
         "integrate": {
           "question": "Do I have to integrate my system?",
-          "answer": "No. The App plan lets you issue from the browser, with nothing to integrate. If you connect your system later, the API plan covers it."
+          "answer": "No. You can issue from the browser, with nothing to integrate."
         }
       }
     },
@@ -1429,7 +1452,7 @@
           "points": {
             "qr": "PDF with QR code and security code to verify it with the DGII",
             "xml": "The signed XML, exactly as it was sent",
-            "anytime": "Available in the dashboard and through the API"
+            "anytime": "Available in the dashboard"
           }
         },
         "receiving": {
@@ -1452,7 +1475,7 @@
         },
         "integration": {
           "title": "API and webhooks",
-          "description": "Your ERP, POS or PMS creates documents through a REST API and receives every status change through signed webhooks.",
+          "description": "Your ERP, POS or PMS creates documents through a REST API and receives every status change through signed webhooks. It is not included in the Essential, Pro and Max plans: it is available with a custom plan.",
           "points": {
             "rest": "REST API with OpenAPI documentation",
             "idempotency": "Idempotency: a retry never duplicates a document",
@@ -1482,67 +1505,57 @@
     },
     "pricing": {
       "eyebrow": "Pricing",
-      "title": "Pricing that fits your volume",
-      "lead": "The price depends on how many documents you issue per month and how you issue them. Write to us and we will send you a proposal.",
+      "title": "Simple plans, in Dominican pesos",
+      "lead": "Every plan issues every type of e-CF. Choose by how many users and transactions you need, and try it free for 15 days, no card required.",
+      "interval": {
+        "label": "Billing",
+        "save": "Save {percent}%"
+      },
       "plans": {
-        "app": {
-          "name": "App",
-          "description": "For businesses that issue their documents from BillingSoft."
+        "essential": {
+          "description": "To start issuing, with a single person."
         },
-        "api": {
-          "name": "API",
-          "description": "For companies that integrate their ERP, POS or PMS."
+        "pro": {
+          "description": "For a small team that issues every day."
         },
-        "firms": {
-          "name": "Firms and groups",
-          "description": "For those who manage several RNCs."
+        "max": {
+          "description": "For a business with more users and more volume."
         }
       },
-      "quote": "Priced by volume",
-      "requestQuote": "Request a proposal",
-      "factors": {
-        "title": "How we price",
-        "items": {
-          "volume": {
-            "title": "Volume",
-            "description": "How many documents you issue per month."
-          },
-          "channel": {
-            "title": "How you issue",
-            "description": "From the app, or by integrating your system through the API."
-          },
-          "organizations": {
-            "title": "Organizations",
-            "description": "How many RNCs you manage with BillingSoft."
-          }
-        }
+      "perMonth": "/month",
+      "billedMonthly": "Billed every month",
+      "billedAnnually": "{amount} a year, in one payment",
+      "annualSavings": "Save {amount} a year",
+      "startTrial": "Try it free for {days} days",
+      "noCard": "No credit card",
+      "features": {
+        "users": "{count, plural, one {# user} other {# users}}",
+        "transactions": "{count, plural, one {# transaction a month} other {# transactions a month}}",
+        "issue": "Issue every type of e-CF",
+        "printing": "PDF with QR and XML of every document",
+        "receiving": "Reception and commercial approval",
+        "storage": "Retention of your documents"
       },
-      "compare": {
-        "title": "Compare the plans",
-        "feature": "Feature",
-        "included": "Included",
-        "notIncluded": "Not included"
+      "custom": {
+        "title": "Custom",
+        "description": "Need more users or more transactions, or to connect other systems? We prepare a proposal for you.",
+        "cta": "Request a proposal"
+      },
+      "extra": {
+        "title": "If you issue more than included, you are not stopped",
+        "description": "BillingSoft never blocks a document because you reached your plan's limit.",
+        "plan": "Plan",
+        "included": "Includes",
+        "price": "Extra transaction",
+        "definitionTitle": "What is a transaction?",
+        "definition": "Every e-CF you issue, of any type, counts as one transaction in the calendar month you issue it, whatever DGII answers. Receiving documents and approving them does not count."
       },
       "includedTitle": "Included in every plan",
       "included": {
         "support": "Support in Spanish",
-        "updates": "Updates whenever the DGII changes its specifications",
-        "security": "Encrypted certificate custody and a log of every signature",
+        "updates": "Updates whenever DGII changes its specifications",
+        "security": "Certificate held encrypted, with a record of every signature",
         "onboarding": "Guidance until your first accepted document"
-      },
-      "features": {
-        "issue": "Issuing of every e-CF type",
-        "users": "Users with roles and permissions",
-        "printing": "PDF with QR and XML of every document",
-        "receiving": "Receiving and commercial approval",
-        "storage": "Retention of your documents",
-        "everythingInApp": "Everything in App",
-        "api": "REST API",
-        "webhooks": "Signed webhooks",
-        "keys": "API keys per system, with rotation",
-        "everythingInApi": "Everything in API",
-        "organizations": "Several organizations under one sign-in",
-        "onboarding": "Guided onboarding for each RNC"
       }
     },
     "about": {
@@ -1610,7 +1623,7 @@
         },
         "proposal": {
           "title": "We send you a proposal",
-          "description": "Based on your volume and how you issue: app, API or several RNCs."
+          "description": "Based on your volume and what you need: more users, more transactions or other integrations."
         }
       },
       "includeTitle": "To help you better, tell us",
@@ -1627,6 +1640,33 @@
       "title": "Page not found",
       "description": "The page you are looking for does not exist or has moved.",
       "home": "Go to the home page"
+    },
+    "trial": {
+      "eyebrow": "Free trial",
+      "title": "Start your {days}-day trial",
+      "lead": "Create your account in a minute, no credit card. You will issue in DGII's test environment while you complete your certification as an issuer.",
+      "plan": "Plan",
+      "interval": "Billing when the trial ends",
+      "razonSocial": "Company name",
+      "rnc": "RNC",
+      "address": "Address",
+      "addressHint": "As it will appear on your documents: DGII requires it.",
+      "adminSection": "Account administrator",
+      "name": "Your name",
+      "email": "Your email",
+      "emailHint": "We will send you the link to choose your password.",
+      "terms": "By continuing you accept the terms of service and the privacy policy.",
+      "termsLink": "Terms of service",
+      "privacyLink": "Privacy policy",
+      "submit": "Start my free trial",
+      "submitting": "Creating your account…",
+      "sent": "Check your email: we sent {email} the link to choose your password and sign in to BillingSoft. Your trial lasts {days} days.",
+      "stepsTitle": "What the trial includes",
+      "steps": {
+        "plan": "Every feature of the plan you choose, with its limits.",
+        "dgii": "Issuing in DGII's test environment, with no fiscal value, until you complete certification.",
+        "end": "When it ends, you contact us to subscribe: we do not ask for a card now nor charge you without your approval."
+      }
     }
   },
   "security": {
@@ -1800,6 +1840,57 @@
         "failed": "Failed"
       },
       "attempts": "{count, plural, one {1 attempt} other {# attempts}}"
+    }
+  },
+  "plans": {
+    "names": {
+      "essential": "Essential",
+      "pro": "Pro",
+      "max": "Max",
+      "custom": "Custom"
+    },
+    "intervals": {
+      "monthly": "Monthly",
+      "annual": "Annual"
+    }
+  },
+  "subscription": {
+    "title": "Plan and usage",
+    "planLine": "{plan} plan · {interval} billing",
+    "trialActive": "Free trial until {date}.",
+    "trialExpired": "Your free trial ended on {date}. Contact us to subscribe.",
+    "users": "Users",
+    "transactions": "Transactions this month",
+    "ofLimit": "{used} of {limit}",
+    "unlimited": "{used} (no limit)",
+    "resets": "Resets on {date}.",
+    "nearLimit": "You have used {percent}% of the included transactions. If you exceed them, you can keep issuing.",
+    "overLimit": "You have exceeded the included transactions. You keep issuing without interruption.",
+    "extra": "{count, plural, one {1 extra transaction} other {# extra transactions}}: {amount} ({unit} each).",
+    "extraNoAmount": "{count, plural, one {1 extra transaction} other {# extra transactions}}.",
+    "usersFull": "Your plan has no users left.",
+    "billedByPartner": "Your plan is charged by your provider; BillingSoft does not bill you.",
+    "page": {
+      "title": "Subscription",
+      "description": "Your plan, what you have used this month and how to change it.",
+      "currentTitle": "Your plan",
+      "plansTitle": "Change plan",
+      "plansLead": "The change takes effect at once. Until online payment is available, charging for your plan is arranged with BillingSoft.",
+      "interval": "Billing period",
+      "save": "Save {percent}%",
+      "perMonth": "/month",
+      "billedAnnually": "{amount} a year, in one payment",
+      "billedMonthly": "Paid every month",
+      "extraPrice": "Extra transaction: {amount}",
+      "current": "Current plan",
+      "choose": "Choose {plan}",
+      "switchInterval": "Switch to {interval} payment",
+      "applied": "Done: your subscription was updated.",
+      "partnerManaged": "Your plan is managed by your provider. To change it, talk to them.",
+      "customManaged": "Your plan is custom. To change it, contact us.",
+      "paymentsTitle": "Payments",
+      "paymentsNote": "You will see the payments you have made here once online payment is available.",
+      "yourPlan": "This is your plan"
     }
   }
 }

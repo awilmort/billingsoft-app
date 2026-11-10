@@ -60,12 +60,10 @@ let orgB: Types.ObjectId;
 let userId: Types.ObjectId;
 
 beforeEach(async () => {
-  orgA = (
-    await Organization.create({ razonSocial: 'Empresa A', rnc: '101000001', plan: 'standard' })
-  )._id;
-  orgB = (
-    await Organization.create({ razonSocial: 'Empresa B', rnc: '101000002', plan: 'standard' })
-  )._id;
+  orgA = (await Organization.create({ razonSocial: 'Empresa A', rnc: '101000001', plan: 'custom' }))
+    ._id;
+  orgB = (await Organization.create({ razonSocial: 'Empresa B', rnc: '101000002', plan: 'custom' }))
+    ._id;
   userId = (await User.create({ email: 'contadora@example.com', name: 'Contadora' }))._id;
 
   for (const organizationId of [orgA, orgB]) {
@@ -202,6 +200,30 @@ describe('tenantFromApiKey', () => {
     expect(probeBody(res)).toEqual({
       organizationId: String(orgB),
       sequenceOrganizations: [String(orgB)],
+    });
+  });
+
+  describe('API access', () => {
+    it.each(['essential', 'pro', 'max'])(
+      'is not part of the %s plan: its keys are refused',
+      async (plan) => {
+        const { key } = await issueKey(orgA);
+        await Organization.updateOne({ _id: orgA }, { plan });
+
+        const res = await callWith(`Bearer ${key}`);
+
+        expect(res.status).toBe(403);
+        expect(errorOf(res).message).toBe('This organization’s plan does not include API access.');
+      },
+    );
+
+    it('belongs to a partner whatever its plan, and to a custom plan', async () => {
+      const { key } = await issueKey(orgA);
+      await Organization.updateOne({ _id: orgA }, { plan: 'essential', isPartner: true });
+      expect((await callWith(`Bearer ${key}`)).status).toBe(200);
+
+      await Organization.updateOne({ _id: orgA }, { plan: 'custom', isPartner: false });
+      expect((await callWith(`Bearer ${key}`)).status).toBe(200);
     });
   });
 

@@ -4,7 +4,13 @@ import {
   apiDocumentResponseSchema,
   apiErrorBodySchema,
   apiKeyListResponseSchema,
+  apiOnboardingResponseSchema,
   createdApiKeyResponseSchema,
+  documentListResponseSchema,
+  sequenceListResponseSchema,
+  sequenceResponseSchema,
+  webhookResponseSchema,
+  webhookSecretResponseSchema,
 } from '@billingsoft/shared';
 import type { Express } from 'express';
 import request from 'supertest';
@@ -18,6 +24,8 @@ import { runWithTenant } from '../../tenancy/tenantContext';
 import { AuditEvent } from '../audit/auditEvent.model';
 import { ApiClient } from '../apiClients/apiClient.model';
 import { EcfDocument } from '../documents/ecfDocument.model';
+import { DOCUMENTS_PAGE_SIZE } from '../documents/documents.routes';
+import { Organization } from '../organizations/organization.model';
 import { EXAMPLES } from './operations';
 
 useTestDatabase();
@@ -27,6 +35,7 @@ let app: Express;
 let organizationId: Types.ObjectId;
 let admin: DashboardUser;
 let key: string;
+const clock = (ms: number) => context.clock.advance(ms);
 
 /** Issues a key through the dashboard, as an integrator's administrator would. */
 async function issueKey(as: DashboardUser, name = 'Pilloto') {
@@ -41,6 +50,10 @@ const api = (token = key) => ({
     const req = request(app).post(`/v1${path}`).set('Authorization', `Bearer ${token}`);
     return (idempotencyKey ? req.set('Idempotency-Key', idempotencyKey) : req).send(body);
   },
+  put: (path: string, body: object) =>
+    request(app).put(`/v1${path}`).set('Authorization', `Bearer ${token}`).send(body),
+  delete: (path: string) =>
+    request(app).delete(`/v1${path}`).set('Authorization', `Bearer ${token}`),
 });
 
 beforeEach(async () => {
@@ -217,5 +230,158 @@ describe('account and sequences', () => {
 
     expect((await api().get('/directory?rnc=abc')).status).toBe(400);
     expect((await api().get('/directory?rnc=101000002')).status).toBe(404);
+  });
+});
+
+describe('GET /v1/onboarding', () => {
+  it('says what is done, and that the Organization is not certified until DGII says so', async () => {
+    const res = await api().get('/onboarding');
+
+    const body = apiOnboardingResponseSchema.parse(res.body);
+    expect(body).toMatchObject({ environment: 'testecf', certification: 'not_started' });
+    expect(body.onboarding.complete).toBe(false);
+    const done = Object.fromEntries(body.onboarding.steps.map((s) => [s.step, s.done]));
+    expect(done).toMatchObject({ profile: true, certificate: true, sequences: true });
+    expect(done.first_document).toBe(false);
+
+    await Organization.updateOne({ _id: organizationId }, { ambiente: 'certecf' });
+    expect(apiOnboardingResponseSchema.parse((await api().get('/onboarding')).body)).toMatchObject({
+      environment: 'certecf',
+      certification: 'in_progress',
+    });
+    await Organization.updateOne({ _id: organizationId }, { ambiente: 'ecf' });
+    expect(apiOnboardingResponseSchema.parse((await api().get('/onboarding')).body)).toMatchObject({
+      environment: 'ecf',
+      certification: 'certified',
+    });
+  });
+});
+
+describe('GET /v1/documents', () => {
+  const list = async (query = '', token = key) => {
+    const res = await api(token).get(`/documents${query}`);
+    expect(res.status).toBe(200);
+    return documentListResponseSchema.parse(res.body);
+  };
+
+  it('lists the Organization’s documents newest first, with filters and pages', async () => {
+    await api().post('/invoices', EXAMPLES.invoices, 'a');
+    clock(1000);
+    await api().post('/invoices', { ...EXAMPLES.invoices, type: '32' }, 'b');
+    clock(1000);
+    await api().post('/invoices', EXAMPLES.invoices, 'c');
+
+    const all = await list();
+    expect(all).toMatchObject({ total: 3, page: 1, pageSize: DOCUMENTS_PAGE_SIZE });
+    expect(all.documents.map((d) => d.encf)).toEqual([
+      'E310000000002',
+      'E320000000001',
+      'E310000000001',
+    ]);
+    expect((await list('?type=32')).documents.map((d) => d.encf)).toEqual(['E320000000001']);
+    // A consumer invoice's summary is answered at once; the others wait for DGII.
+    expect((await list('?status=accepted')).documents.map((d) => d.encf)).toEqual([
+      'E320000000001',
+    ]);
+    expect((await list('?status=in_process')).total).toBe(2);
+    expect((await list('?q=0000002')).documents.map((d) => d.encf)).toEqual(['E310000000002']);
+    expect((await list('?from=2026-10-23')).total).toBe(0);
+    expect((await list('?from=2026-10-22&to=2026-10-22')).total).toBe(3);
+    expect((await list('?page=2')).documents).toEqual([]);
+  });
+
+  it('refuses an invalid filter, and shows only the key’s Organization', async () => {
+    await api().post('/invoices', EXAMPLES.invoices, 'mine');
+    const other = await billingOrganization(context, '131000002');
+    const otherKey = (await issueKey(other.admin, 'Other')).key;
+
+    expect((await api().get('/documents?type=99')).status).toBe(400);
+    expect((await api().get('/documents?from=2026-10-23&to=2026-10-01')).status).toBe(400);
+    expect((await list('', otherKey)).total).toBe(0);
+  });
+});
+
+describe('/v1/sequences', () => {
+  it('lists the authorized ranges and records another', async () => {
+    const before = sequenceListResponseSchema.parse((await api().get('/sequences')).body);
+    expect(before.sequences).toHaveLength(10);
+    expect(before.sequences[0]).toMatchObject({ rangeStart: 1, rangeEnd: 100, usable: true });
+
+    const recorded = await api().post('/sequences', {
+      ...EXAMPLES.sequence,
+      rangeStart: 101,
+      rangeEnd: 200,
+    });
+
+    expect(recorded.status).toBe(201);
+    expect(sequenceResponseSchema.parse(recorded.body).sequence).toMatchObject({
+      documentType: '31',
+      rangeStart: 101,
+      rangeEnd: 200,
+      remaining: 100,
+    });
+    const after = sequenceListResponseSchema.parse((await api().get('/sequences')).body);
+    expect(after.sequences).toHaveLength(11);
+  });
+
+  it('refuses an overlapping range and an expiry that does not suit the type', async () => {
+    const overlap = await api().post('/sequences', { ...EXAMPLES.sequence, rangeStart: 50 });
+    const noExpiry = await api().post('/sequences', {
+      documentType: '31',
+      rangeStart: 101,
+      rangeEnd: 200,
+    });
+    const needlessExpiry = await api().post('/sequences', {
+      documentType: '32',
+      rangeStart: 101,
+      rangeEnd: 200,
+      expiresOn: '2027-12-31',
+    });
+
+    expect(overlap.status).toBe(409);
+    expect(noExpiry.status).toBe(400);
+    expect(apiErrorBodySchema.parse(noExpiry.body).error.fields).toHaveProperty('expiresOn');
+    expect(needlessExpiry.status).toBe(400);
+  });
+});
+
+describe('/v1/webhook', () => {
+  it('registers itself: the secret once, then the URL alone, rotation and removal', async () => {
+    expect(webhookResponseSchema.parse((await api().get('/webhook')).body).webhook).toBeNull();
+
+    const first = webhookSecretResponseSchema.parse(
+      (await api().put('/webhook', { url: 'https://8.8.8.8/hooks/billingsoft' })).body,
+    );
+    expect(first.secret).toMatch(/^whsec_/);
+    const again = webhookSecretResponseSchema.parse(
+      (await api().put('/webhook', { url: 'https://8.8.4.4/other' })).body,
+    );
+    expect(again).toMatchObject({ webhook: { url: 'https://8.8.4.4/other' } });
+    expect(again.secret).toBeUndefined();
+
+    const rotated = webhookSecretResponseSchema.parse(
+      (await api().post('/webhook/rotate-secret')).body,
+    );
+    expect(rotated.secret).toMatch(/^whsec_/);
+    expect(rotated.secret).not.toBe(first.secret);
+
+    expect((await api().delete('/webhook')).status).toBe(204);
+    expect(webhookResponseSchema.parse((await api().get('/webhook')).body).webhook).toBeNull();
+    const events = await runWithTenant(organizationId, () =>
+      AuditEvent.find({ action: /^webhook/ })
+        .sort({ _id: 1 })
+        .lean(),
+    );
+    expect(events.map((e) => [e.action, e.actor.startsWith('apiClient:')])).toEqual([
+      ['webhook.set', true],
+      ['webhook.set', true],
+      ['webhook.secret_rotated', true],
+    ]);
+  });
+
+  it('refuses a URL that is not https or not public, and rotating without a webhook', async () => {
+    expect((await api().put('/webhook', { url: 'http://example.com/hook' })).status).toBe(400);
+    expect((await api().put('/webhook', { url: 'https://127.0.0.1/hook' })).status).toBe(400);
+    expect((await api().post('/webhook/rotate-secret')).status).toBe(404);
   });
 });

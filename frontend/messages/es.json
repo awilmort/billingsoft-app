@@ -39,7 +39,8 @@
     "onboarding": "Primeros pasos",
     "onboardingBoard": "Incorporación",
     "integrations": "Integraciones",
-    "certification": "Certificación como emisor"
+    "certification": "Certificación como emisor",
+    "subscription": "Suscripción"
   },
   "notFound": {
     "title": "Página no encontrada",
@@ -115,7 +116,8 @@
       "users": "Usuarios",
       "contingency": "Contingencia",
       "integrations": "Integraciones",
-      "certification": "Certificación"
+      "certification": "Certificación",
+      "subscription": "Suscripción"
     },
     "home": {
       "greeting": "Hola, {name}",
@@ -969,6 +971,7 @@
           "dgiiSaid": "La DGII indicó:",
           "hint": {
             "representative": "Actualice los datos de su representante en la Oficina Virtual (Solicitudes → Actualización al RNC). Deben coincidir con el titular del certificado digital. Luego pulse «Reintentar».",
+            "representative_ofv": "Su representante debe activar su Oficina Virtual: en www.dgii.gov.do, sección «Oficina Virtual», elegir «Solicitar Clave». La DGII le enviará allí la notificación con el rol asignado. Cuando tenga acceso, pulse «Reintentar». Si cambió de representante, cancele la postulación en el portal y reinicie con el nuevo.",
             "certificate": "Verifique que su certificado digital esté vigente y sea del representante registrado ante la DGII. Si lo renovó o cambió, súbalo de nuevo en Certificado digital y pulse «Reintentar».",
             "rnc_status": "Ponga al día su RNC y sus obligaciones tributarias en la Oficina Virtual. Luego pulse «Reintentar».",
             "portal_down": "El portal de la DGII no responde. Cuando vuelva a estar disponible, pulse «Reintentar».",
@@ -982,6 +985,10 @@
         "guided": "Le guiamos paso a paso por el proceso de la DGII para que su empresa pueda emitir comprobantes fiscales electrónicos (e-CF). BillingSoft hace por usted lo que se puede hacer aquí y le dice qué hacer en el portal de la DGII.",
         "automated": "BillingSoft completa por usted el proceso de certificación de la DGII para que su empresa pueda emitir comprobantes fiscales electrónicos (e-CF): inicia sesión en el portal de certificación y hace cada paso, mostrándole en todo momento lo que está haciendo."
       }
+    },
+    "noApiAccess": {
+      "title": "La API no está incluida en su plan",
+      "description": "El acceso por API es otra forma de usar BillingSoft y todavía no forma parte de los planes. Si lo necesita, escríbanos."
     }
   },
   "permissions": {
@@ -1021,6 +1028,9 @@
       },
       "certification": {
         "manage": "Gestionar la certificación como emisor electrónico"
+      },
+      "subscription": {
+        "manage": "Ver y cambiar el plan de la organización"
       }
     }
   },
@@ -1072,7 +1082,16 @@
       "backToList": "Volver a organizaciones",
       "save": "Guardar cambios",
       "saving": "Guardando…",
-      "addressHint": "Como aparecerá en sus comprobantes: la DGII la exige."
+      "addressHint": "Como aparecerá en sus comprobantes: la DGII la exige.",
+      "partnerTitle": "Socio",
+      "partnerHint": "Un socio crea organizaciones para sus propios clientes mediante la API y emite comprobantes por ellos, con todas las funciones de cualquier otra organización.",
+      "isPartner": "Esta organización es un socio.",
+      "makePartner": "Convertir en socio",
+      "removePartner": "Quitar acceso de socio",
+      "billingInterval": "Periodo de pago",
+      "trialTitle": "Prueba gratis",
+      "trialHint": "Cuando la organización se suscriba, marque la prueba como terminada.",
+      "endTrial": "Marcar como suscrita"
     },
     "ambientes": {
       "testecf": "Pruebas (testecf)",
@@ -1143,7 +1162,7 @@
       "about": "Nosotros",
       "contact": "Contacto",
       "signIn": "Iniciar sesión",
-      "requestDemo": "Solicitar demostración",
+      "startTrial": "Probar gratis",
       "menu": "Menú",
       "otherLanguage": "English",
       "otherLanguageLabel": "Read this page in English"
@@ -1161,22 +1180,22 @@
     },
     "cta": {
       "title": "Facture electrónicamente, sin complicaciones",
-      "description": "Cuéntenos sobre su empresa y le mostramos BillingSoft funcionando con sus propios casos.",
-      "primary": "Solicitar una demostración",
+      "description": "Cree su cuenta en un minuto y pruebe BillingSoft sin tarjeta de crédito. Si prefiere una demostración, escríbanos desde Contacto.",
+      "primary": "Probar {days} días gratis",
       "secondary": "Ver precios"
     },
     "meta": {
       "home": {
         "title": "BillingSoft · Facturación electrónica e-CF para República Dominicana",
-        "description": "Genere, firme y transmita sus comprobantes fiscales electrónicos (e-CF) a la DGII desde una aplicación o integrando su sistema por API."
+        "description": "Genere, firme y transmita sus comprobantes fiscales electrónicos (e-CF) a la DGII desde una sola aplicación."
       },
       "product": {
         "title": "Producto",
-        "description": "Todos los tipos de e-CF, firma digital con custodia cifrada, transmisión a la DGII con seguimiento de estado, recepción de comprobantes, contingencias y una API para integrar su ERP, POS o PMS."
+        "description": "Todos los tipos de e-CF, firma digital con custodia cifrada, transmisión a la DGII con seguimiento de estado, recepción de comprobantes y contingencias."
       },
       "pricing": {
         "title": "Precios",
-        "description": "Planes según su volumen de comprobantes y su forma de emitir: desde la aplicación, integrando su sistema por API o administrando varios RNC."
+        "description": "Los planes Esencial, Pro y Max en pesos dominicanos, mensuales o anuales con descuento. Pruebe BillingSoft gratis, sin tarjeta."
       },
       "about": {
         "title": "Nosotros",
@@ -1193,13 +1212,17 @@
       "privacy": {
         "title": "Política de privacidad",
         "description": "Cómo BillingSoft trata los datos personales conforme a la Ley 172-13."
+      },
+      "trial": {
+        "title": "Prueba gratis",
+        "description": "Pruebe BillingSoft gratis, sin tarjeta de crédito, y empiece a emitir en el ambiente de pruebas de la DGII."
       }
     },
     "home": {
       "eyebrow": "Facturación electrónica e-CF · República Dominicana",
       "title": "Facturación electrónica sin complicaciones",
-      "lead": "BillingSoft genera, firma y envía sus comprobantes fiscales electrónicos a la DGII, y le avisa del resultado de cada uno. Emita desde nuestra aplicación o conecte su propio sistema por API.",
-      "primaryCta": "Solicitar una demostración",
+      "lead": "BillingSoft genera, firma y envía sus comprobantes fiscales electrónicos a la DGII, y le avisa del resultado de cada uno, todo desde nuestra aplicación.",
+      "primaryCta": "Probar {days} días gratis",
       "secondaryCta": "Conocer el producto",
       "highlights": {
         "types": "Los 10 tipos de e-CF",
@@ -1270,7 +1293,7 @@
           },
           "issue": {
             "title": "Emita sus comprobantes",
-            "description": "Desde la aplicación o por API. BillingSoft asigna el e-NCF, arma el XML que exige la DGII y lo firma."
+            "description": "Desde la aplicación. BillingSoft asigna el e-NCF, arma el XML que exige la DGII y lo firma."
           },
           "submit": {
             "title": "BillingSoft lo envía a la DGII",
@@ -1278,7 +1301,7 @@
           },
           "track": {
             "title": "Usted conoce cada resultado",
-            "description": "Vea el estado en el panel o recíbalo en su sistema por webhook. Descargue el PDF y el XML cuando los necesite."
+            "description": "Vea el estado de cada comprobante en el panel. Descargue el PDF y el XML cuando los necesite."
           }
         }
       },
@@ -1293,7 +1316,7 @@
           },
           "integrators": {
             "title": "Desarrolladores e integradores",
-            "description": "Su ERP, POS o PMS emite comprobantes con una API REST y recibe los resultados por webhooks firmados, sin tratar con la DGII directamente.",
+            "description": "Su ERP, POS o PMS emite comprobantes con una API REST y recibe los resultados por webhooks firmados. La API no está incluida en los planes Esencial, Pro y Max: está disponible con un plan personalizado.",
             "link": "Conocer la API"
           },
           "firms": {
@@ -1306,7 +1329,7 @@
       "api": {
         "eyebrow": "Para desarrolladores",
         "title": "Una API para integrarse una sola vez",
-        "lead": "Envíe un JSON con los datos del comprobante. BillingSoft se encarga del e-NCF, el XML, la firma y la comunicación con la DGII.",
+        "lead": "Envíe un JSON con los datos del comprobante. BillingSoft se encarga del e-NCF, el XML, la firma y la comunicación con la DGII. La API no está incluida en los planes Esencial, Pro y Max: está disponible con un plan personalizado.",
         "points": {
           "keys": "Claves de API por sistema, que se rotan sin interrupciones",
           "idempotency": "Un reintento con la misma Idempotency-Key nunca emite un comprobante dos veces",
@@ -1366,7 +1389,7 @@
         },
         "system": {
           "question": "¿Puedo seguir usando mi sistema actual?",
-          "answer": "Sí. Su ERP, POS o PMS puede emitir por nuestra API y recibir los resultados por webhook. Si prefiere no integrar nada, emita desde la aplicación de BillingSoft."
+          "answer": "BillingSoft se usa desde su aplicación. La API para conectar un ERP, POS o PMS no forma parte de los planes Esencial, Pro y Max: está disponible con un plan personalizado, y puede pedirnos una propuesta."
         },
         "offline": {
           "question": "¿Qué pasa si la DGII no está disponible?",
@@ -1378,7 +1401,7 @@
         },
         "price": {
           "question": "¿Cuánto cuesta?",
-          "answer": "Depende de cuántos comprobantes emite al mes, de si emite desde la aplicación o por API y de cuántos RNC administra. Escríbanos y le enviamos una propuesta."
+          "answer": "Hay tres planes —Esencial, Pro y Max— que se diferencian por los usuarios y las transacciones mensuales que incluyen, en pesos dominicanos. Si paga un año por adelantado, ahorra. Y si necesita más, le preparamos una propuesta."
         },
         "onboarding": {
           "question": "¿Me acompañan en la incorporación?",
@@ -1386,7 +1409,7 @@
         },
         "integrate": {
           "question": "¿Tengo que integrar mi sistema?",
-          "answer": "No. El plan Aplicación le permite emitir desde el navegador, sin integrar nada. Si más adelante conecta su sistema, el plan API lo permite."
+          "answer": "No. Puede emitir desde el navegador, sin integrar nada."
         }
       }
     },
@@ -1429,7 +1452,7 @@
           "points": {
             "qr": "PDF con código QR y código de seguridad para verificarlo en la DGII",
             "xml": "XML firmado, tal como se envió",
-            "anytime": "Disponibles en el panel y por API"
+            "anytime": "Disponibles en el panel"
           }
         },
         "receiving": {
@@ -1452,7 +1475,7 @@
         },
         "integration": {
           "title": "API y webhooks",
-          "description": "Su ERP, POS o PMS crea comprobantes con una API REST y recibe cada cambio de estado por webhooks firmados.",
+          "description": "Su ERP, POS o PMS crea comprobantes con una API REST y recibe cada cambio de estado por webhooks firmados. No está incluida en los planes Esencial, Pro y Max: está disponible con un plan personalizado.",
           "points": {
             "rest": "API REST con documentación OpenAPI",
             "idempotency": "Idempotencia: un reintento nunca duplica un comprobante",
@@ -1482,46 +1505,50 @@
     },
     "pricing": {
       "eyebrow": "Precios",
-      "title": "Precios a la medida de su volumen",
-      "lead": "El precio depende de cuántos comprobantes emite al mes y de cómo los emite. Escríbanos y le enviamos una propuesta.",
+      "title": "Planes simples, en pesos dominicanos",
+      "lead": "Todos los planes emiten todos los tipos de e-CF. Elija según cuántos usuarios y transacciones necesita, y pruébelo 15 días gratis, sin tarjeta.",
+      "interval": {
+        "label": "Periodo de pago",
+        "save": "Ahorre {percent}%"
+      },
       "plans": {
-        "app": {
-          "name": "Aplicación",
-          "description": "Para negocios que emiten sus comprobantes desde BillingSoft."
+        "essential": {
+          "description": "Para empezar a emitir, con una sola persona."
         },
-        "api": {
-          "name": "API",
-          "description": "Para empresas que integran su ERP, POS o PMS."
+        "pro": {
+          "description": "Para un equipo pequeño que emite a diario."
         },
-        "firms": {
-          "name": "Firmas y grupos",
-          "description": "Para quienes gestionan varios RNC."
+        "max": {
+          "description": "Para un negocio con más usuarios y más volumen."
         }
       },
-      "quote": "Precio según volumen",
-      "requestQuote": "Solicitar propuesta",
-      "factors": {
-        "title": "Cómo calculamos su precio",
-        "items": {
-          "volume": {
-            "title": "Volumen",
-            "description": "Cuántos comprobantes emite al mes."
-          },
-          "channel": {
-            "title": "Forma de emitir",
-            "description": "Desde la aplicación o integrando su sistema por API."
-          },
-          "organizations": {
-            "title": "Organizaciones",
-            "description": "Cuántos RNC administra con BillingSoft."
-          }
-        }
+      "perMonth": "/mes",
+      "billedMonthly": "Se factura cada mes",
+      "billedAnnually": "{amount} al año, en un solo pago",
+      "annualSavings": "Ahorra {amount} al año",
+      "startTrial": "Probar {days} días gratis",
+      "noCard": "Sin tarjeta de crédito",
+      "features": {
+        "users": "{count, plural, one {# usuario} other {# usuarios}}",
+        "transactions": "{count, plural, one {# transacción al mes} other {# transacciones al mes}}",
+        "issue": "Emisión de todos los tipos de e-CF",
+        "printing": "PDF con QR y XML de cada comprobante",
+        "receiving": "Recepción y aprobación comercial",
+        "storage": "Conservación de sus comprobantes"
       },
-      "compare": {
-        "title": "Compare los planes",
-        "feature": "Función",
-        "included": "Incluido",
-        "notIncluded": "No incluido"
+      "custom": {
+        "title": "Personalizado",
+        "description": "¿Necesita más usuarios o más transacciones, o conectar otros sistemas? Le preparamos una propuesta a la medida.",
+        "cta": "Solicitar propuesta"
+      },
+      "extra": {
+        "title": "Si emite más de lo incluido, no se detiene",
+        "description": "BillingSoft nunca bloquea un comprobante por haber alcanzado el límite del plan.",
+        "plan": "Plan",
+        "included": "Incluye",
+        "price": "Transacción adicional",
+        "definitionTitle": "¿Qué es una transacción?",
+        "definition": "Cada e-CF que emite, de cualquier tipo, cuenta como una transacción en el mes calendario en que lo emite, sin importar la respuesta de la DGII. Recibir comprobantes y aprobarlos no cuenta."
       },
       "includedTitle": "Incluido en todos los planes",
       "included": {
@@ -1529,20 +1556,6 @@
         "updates": "Actualizaciones cuando la DGII cambia sus especificaciones",
         "security": "Certificado custodiado con cifrado y registro de cada firma",
         "onboarding": "Acompañamiento hasta su primer comprobante aceptado"
-      },
-      "features": {
-        "issue": "Emisión de todos los tipos de e-CF",
-        "users": "Usuarios con roles y permisos",
-        "printing": "PDF con QR y XML de cada comprobante",
-        "receiving": "Recepción y aprobación comercial",
-        "storage": "Conservación de sus comprobantes",
-        "everythingInApp": "Todo lo de Aplicación",
-        "api": "API REST",
-        "webhooks": "Webhooks firmados",
-        "keys": "Claves de API por sistema, con rotación",
-        "everythingInApi": "Todo lo de API",
-        "organizations": "Varias organizaciones en un mismo acceso",
-        "onboarding": "Acompañamiento en la incorporación de cada RNC"
       }
     },
     "about": {
@@ -1610,7 +1623,7 @@
         },
         "proposal": {
           "title": "Le enviamos una propuesta",
-          "description": "Según su volumen y su forma de emitir: aplicación, API o varios RNC."
+          "description": "Según su volumen y lo que necesite: más usuarios, más transacciones u otras integraciones."
         }
       },
       "includeTitle": "Para ayudarle mejor, cuéntenos",
@@ -1627,6 +1640,33 @@
       "title": "Página no encontrada",
       "description": "La página que busca no existe o fue movida.",
       "home": "Ir al inicio"
+    },
+    "trial": {
+      "eyebrow": "Prueba gratis",
+      "title": "Empiece su prueba de {days} días",
+      "lead": "Cree su cuenta en un minuto, sin tarjeta de crédito. Emitirá en el ambiente de pruebas de la DGII mientras completa su certificación como emisor.",
+      "plan": "Plan",
+      "interval": "Pago al terminar la prueba",
+      "razonSocial": "Razón social",
+      "rnc": "RNC",
+      "address": "Dirección",
+      "addressHint": "Como aparecerá en sus comprobantes: la DGII la exige.",
+      "adminSection": "Administrador de la cuenta",
+      "name": "Su nombre",
+      "email": "Su correo",
+      "emailHint": "Le enviaremos el enlace para elegir su contraseña.",
+      "terms": "Al continuar acepta los términos del servicio y la política de privacidad.",
+      "termsLink": "Términos del servicio",
+      "privacyLink": "Política de privacidad",
+      "submit": "Comenzar mi prueba gratis",
+      "submitting": "Creando su cuenta…",
+      "sent": "Revise su correo: enviamos a {email} el enlace para elegir su contraseña y entrar a BillingSoft. Su prueba dura {days} días.",
+      "stepsTitle": "Qué incluye la prueba",
+      "steps": {
+        "plan": "Todas las funciones del plan que elija, con sus límites.",
+        "dgii": "Emisión en el ambiente de pruebas de la DGII, sin valor fiscal, hasta que complete la certificación.",
+        "end": "Al terminar, nos escribe para suscribirse: no le pedimos tarjeta ahora ni le cobramos sin su aprobación."
+      }
     }
   },
   "security": {
@@ -1800,6 +1840,57 @@
         "failed": "Fallido"
       },
       "attempts": "{count, plural, one {1 intento} other {# intentos}}"
+    }
+  },
+  "plans": {
+    "names": {
+      "essential": "Esencial",
+      "pro": "Pro",
+      "max": "Max",
+      "custom": "Personalizado"
+    },
+    "intervals": {
+      "monthly": "Mensual",
+      "annual": "Anual"
+    }
+  },
+  "subscription": {
+    "title": "Plan y uso",
+    "planLine": "Plan {plan} · pago {interval}",
+    "trialActive": "Prueba gratis hasta el {date}.",
+    "trialExpired": "Su prueba gratis terminó el {date}. Escríbanos para suscribirse.",
+    "users": "Usuarios",
+    "transactions": "Transacciones este mes",
+    "ofLimit": "{used} de {limit}",
+    "unlimited": "{used} (sin límite)",
+    "resets": "Se reinicia el {date}.",
+    "nearLimit": "Ha usado el {percent} % de las transacciones incluidas. Si las supera, puede seguir emitiendo.",
+    "overLimit": "Superó las transacciones incluidas. Sigue emitiendo sin interrupción.",
+    "extra": "{count, plural, one {1 transacción adicional} other {# transacciones adicionales}}: {amount} ({unit} cada una).",
+    "extraNoAmount": "{count, plural, one {1 transacción adicional} other {# transacciones adicionales}}.",
+    "usersFull": "Su plan no tiene más usuarios disponibles.",
+    "billedByPartner": "Su plan lo cobra su proveedor; BillingSoft no le factura.",
+    "page": {
+      "title": "Suscripción",
+      "description": "Su plan, lo que ha usado este mes y cómo cambiarlo.",
+      "currentTitle": "Su plan",
+      "plansTitle": "Cambiar de plan",
+      "plansLead": "El cambio se aplica de inmediato. Mientras no esté disponible el pago en línea, el cobro de su plan se coordina con BillingSoft.",
+      "interval": "Periodo de pago",
+      "save": "Ahorre {percent}%",
+      "perMonth": "/mes",
+      "billedAnnually": "{amount} al año, en un solo pago",
+      "billedMonthly": "Se paga cada mes",
+      "extraPrice": "Transacción adicional: {amount}",
+      "current": "Plan actual",
+      "choose": "Elegir {plan}",
+      "switchInterval": "Cambiar al pago {interval}",
+      "applied": "Listo: su suscripción se actualizó.",
+      "partnerManaged": "Su plan lo gestiona su proveedor. Para cambiarlo, hable con él.",
+      "customManaged": "Su plan es personalizado. Para cambiarlo, escríbanos.",
+      "paymentsTitle": "Pagos",
+      "paymentsNote": "Aquí verá los pagos que haya hecho cuando el pago en línea esté disponible.",
+      "yourPlan": "Es su plan"
     }
   }
 }

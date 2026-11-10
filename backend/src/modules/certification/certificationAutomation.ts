@@ -696,6 +696,7 @@ export function createCertificationAutomation({
       err instanceof PortalUnavailableError ||
       (err instanceof AppError && err.code === 'DGII_ERROR')
     ) {
+      logger.warn({ err, failures: failures + 1 }, 'The DGII portal could not be used');
       if (failures + 1 >= MAX_UNAVAILABLE_FAILURES) {
         return {
           phase: 'blocked',

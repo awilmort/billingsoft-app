@@ -22,6 +22,10 @@ import { certificatesRouter } from './modules/certificates/certificates.routes';
 import { dashboardRouter } from './modules/dashboard/dashboard.routes';
 import type { DataKeyProvider } from './modules/certificates/dataKeys';
 import { contactRouter } from './modules/contact/contact.routes';
+import { signupRouter } from './modules/signup/signup.routes';
+import { createSignup } from './modules/signup/signup.service';
+import { subscriptionRouter } from './modules/subscriptions/subscriptions.routes';
+import { createSubscriptions } from './modules/subscriptions/subscriptions.service';
 import { customersRouter } from './modules/customers/customers.routes';
 import { createDgiiClients } from './modules/dgii/clients';
 import { createDirectory } from './modules/directory/directory.service';
@@ -32,6 +36,7 @@ import { apiKeysRouter } from './modules/apiClients/apiKeys.routes';
 import { createWebhooks } from './modules/webhooks/webhooks.service';
 import { webhooksRouter } from './modules/webhooks/webhooks.routes';
 import { v1Router } from './modules/api/v1.routes';
+import { createPartners } from './modules/partners/partners.service';
 import { createAnnulments } from './modules/sequences/annulment.service';
 import { certificationRouter, isSetUpload } from './modules/certification/certification.routes';
 import { createCertification } from './modules/certification/certification.service';
@@ -61,6 +66,7 @@ import { createPlatformOrganizationsService } from './modules/platform/platformO
 import { PlatformUser } from './modules/platform/platformUser.model';
 import { requirePermission } from './modules/roles/permissions';
 import { permissionsRouter } from './modules/roles/permissions.routes';
+import { requireApiAccess } from './modules/organizations/apiAccess';
 import { organizationSettingsRouter } from './modules/organizations/organizationSettings.routes';
 import { sequencesRouter } from './modules/sequences/sequences.routes';
 import { createSequences } from './modules/sequences/sequences.service';
@@ -157,13 +163,19 @@ export function createApp(
   });
   const platformAuth = createPlatformAuthService({ logger, totpSecrets });
   const twoFactor = createTwoFactorService(totpSecrets);
-  const organizations = createPlatformOrganizationsService({ logger, auth });
-  const team = createTeam({ logger, auth, now });
+  const subscriptions = createSubscriptions({ logger, now });
+  const team = createTeam({ logger, auth, subscriptions, now });
   const certificateCustody = createCertificateCustody({ dataKeys, logger, now });
 
   // Issuing and sending documents (implementation plans 2–6), each Organization with its own DGII
   // session, in the DGII environment it is certified against.
   const webhooks = createWebhooks({ secrets: totpSecrets, logger, now });
+  const organizations = createPlatformOrganizationsService({
+    logger,
+    auth,
+    events: webhooks,
+    subscriptions,
+  });
   const apiKeys = createApiKeys({ logger, now });
   const sequences = createSequences({ logger, now, events: webhooks });
   const ecfSigning = createEcfSigning({ custody: certificateCustody, now });
@@ -227,14 +239,22 @@ export function createApp(
   browserApi.use(requireEdgeSecret(config.EDGE_SECRET));
   browserApi.use(globalRateLimit());
 
-  // billingsoft.net: the contact form, the only thing the public site calls.
-  const marketing = Router();
-  marketing.use(csrfGuard(config.MARKETING_ORIGIN));
-  marketing.use(
-    contactRouter({ emailSender, logger, notificationEmail: config.CONTACT_NOTIFICATION_EMAIL }),
+  // billingsoft.net: the contact form and the free-trial sign-up, the only things the public site
+  // calls. Each answers to the marketing origin alone, and to nothing but itself.
+  const marketingEndpoint = (endpoint: Router): Router => {
+    const router = Router();
+    router.use(csrfGuard(config.MARKETING_ORIGIN));
+    router.use(endpoint);
+    router.use(notFound);
+    return router;
+  };
+  browserApi.use(
+    '/contact',
+    marketingEndpoint(
+      contactRouter({ emailSender, logger, notificationEmail: config.CONTACT_NOTIFICATION_EMAIL }),
+    ),
   );
-  marketing.use(notFound);
-  browserApi.use('/contact', marketing);
+  browserApi.use('/signup', marketingEndpoint(signupRouter(createSignup({ logger, auth, now }))));
 
   // admin.billingsoft.net: platform operators only.
   browserApi.use(
@@ -329,9 +349,27 @@ export function createApp(
         organizationSettingsRouter(logger),
       );
       router.use('/onboarding', requireAuth, tenantFromSession, onboardingRouter(onboarding));
-      router.use('/api-keys', requireAuth, tenantFromSession, apiKeysRouter(apiKeys, now));
-      router.use('/webhook', requireAuth, tenantFromSession, webhooksRouter(webhooks));
+      router.use(
+        '/api-keys',
+        requireAuth,
+        tenantFromSession,
+        requireApiAccess,
+        apiKeysRouter(apiKeys, now),
+      );
+      router.use(
+        '/webhook',
+        requireAuth,
+        tenantFromSession,
+        requireApiAccess,
+        webhooksRouter(webhooks),
+      );
       router.use('/users', requireAuth, tenantFromSession, usersRouter(team));
+      router.use(
+        '/subscription',
+        requireAuth,
+        tenantFromSession,
+        subscriptionRouter(subscriptions),
+      );
       router.use(
         '/contingencies',
         requireAuth,
@@ -366,6 +404,11 @@ export function createApp(
       }),
       directory,
       sequences,
+      onboarding,
+      approvals,
+      webhooks,
+      partners: createPartners({ logger, auth, now }),
+      subscriptions,
       now,
     }),
   );

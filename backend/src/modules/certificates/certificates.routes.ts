@@ -13,6 +13,7 @@ import mongoose, { Types } from 'mongoose';
 import type { Logger } from '../../lib/logger';
 import { pageSchema, pageWindow } from '../../lib/pagination';
 import { validateBody } from '../../middleware/validate';
+import { userActor } from '../../lib/actor';
 import { recordAudit } from '../audit/audit';
 import { User } from '../users/user.model';
 import { Certificate, type CertificateAttributes } from './certificate.model';
@@ -116,7 +117,7 @@ export function certificatesRouter(
     await mongoose.connection.transaction((session) =>
       recordAudit(
         {
-          userId: req.user!.userId,
+          actor: userActor(req.user!.userId),
           action: 'certificate.uploaded',
           details: {
             thumbprintSha256: certificate.thumbprintSha256,

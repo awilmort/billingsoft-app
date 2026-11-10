@@ -1372,6 +1372,24 @@ describe('runDue, at the sworn declaration (step 13)', () => {
     expect((await stored()).automation.declarationSubmittedAt).toBeUndefined();
   });
 
+  it('tells the Organization its representative must activate their Oficina Virtual', async () => {
+    atStep(13);
+    session.exportDeclaration.mockRejectedValue(
+      new PortalError(
+        'El portal no generó el archivo de la declaración jurada: El representante RNC/Cédula 40223194610 debe activar su Oficina Virtual (OFV).',
+      ),
+    );
+    await started();
+
+    await runDue();
+
+    expect(await progress()).toMatchObject({
+      phase: 'blocked',
+      activity: 'portal_error',
+      hint: 'representative_ofv',
+    });
+  });
+
   it('does not upload, and stops, when the portal’s file is not the declaration', async () => {
     atStep(13);
     session.exportDeclaration.mockResolvedValue('<?xml version="1.0"?><Otro/>');

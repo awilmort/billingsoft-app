@@ -370,6 +370,20 @@ describe('createPortalClient', () => {
   });
 
   describe('when the portal cannot be reached', () => {
+    it('keeps which request failed and why, for the logs', async () => {
+      const failure = new DOMException('The operation was aborted due to timeout', 'TimeoutError');
+      const fetcher = (() => Promise.reject(failure)) as typeof fetch;
+
+      const error = await createPortalClient({ fetch: fetcher })
+        .sessionFor('1', 'x')
+        .catch((err: unknown) => err);
+
+      expect(error).toBeInstanceOf(PortalUnavailableError);
+      const request = (error as Error).cause as Error;
+      expect(request.message).toBe(`GET ${ROOT}/Login`);
+      expect(request.cause).toBe(failure);
+    });
+
     it('says it is unavailable, so the attempt can be repeated later', async () => {
       const fetcher = (() => Promise.reject(new TypeError('fetch failed'))) as typeof fetch;
       await expect(

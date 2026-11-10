@@ -187,6 +187,27 @@ const exportRecord = (document: ListedDocument) =>
   ]);
 
 /**
+ * The Organization's documents, filtered (`type`, `status`, `customerId`, `from`, `to`, `q`) and
+ * paged, newest first: the dashboard's list and the public API's (`GET /v1/documents`).
+ */
+export const listDocuments: RequestHandler = async (req, res) => {
+  const page = pageSchema.parse(req.query.page);
+  const query = documentQuery(parseQuery(documentFiltersSchema, req.query));
+  const { skip, limit } = pageWindow(page, DOCUMENTS_PAGE_SIZE);
+  const [documents, total] = await Promise.all([
+    EcfDocument.find(query, WITHOUT_XML).sort(NEWEST_FIRST).skip(skip).limit(limit),
+    EcfDocument.countDocuments(query),
+  ]);
+  const body: DocumentListResponse = {
+    documents: documents.map(toSummary),
+    page,
+    pageSize: DOCUMENTS_PAGE_SIZE,
+    total,
+  };
+  res.json(body);
+};
+
+/**
  * `/api/documents`: the Organization's issued documents (implementation plans 6.1–6.2, 8.1) — the
  * list, filtered and exported, a document, its XML and its printed representation (PDF) — and the
  * notes issued on one. Mounted behind `tenantFromSession`. Reading needs `billing.invoices.view`;
@@ -204,22 +225,7 @@ export function documentsRouter(
   const canVoidIfVoiding: RequestHandler = (req, res, next) =>
     (req.body as IssueNote).modification === 'void' ? canVoid(req, res, next) : next();
 
-  router.get('/', canView, async (req, res) => {
-    const page = pageSchema.parse(req.query.page);
-    const query = documentQuery(parseQuery(documentFiltersSchema, req.query));
-    const { skip, limit } = pageWindow(page, DOCUMENTS_PAGE_SIZE);
-    const [documents, total] = await Promise.all([
-      EcfDocument.find(query, WITHOUT_XML).sort(NEWEST_FIRST).skip(skip).limit(limit),
-      EcfDocument.countDocuments(query),
-    ]);
-    const body: DocumentListResponse = {
-      documents: documents.map(toSummary),
-      page,
-      pageSize: DOCUMENTS_PAGE_SIZE,
-      total,
-    };
-    res.json(body);
-  });
+  router.get('/', canView, listDocuments);
 
   // Every document the filters select, as CSV, written as it is read.
   router.get('/export', canView, async (req, res) => {

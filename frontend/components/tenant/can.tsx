@@ -4,7 +4,7 @@ import type { Permission } from '@billingsoft/shared';
 import { ShieldAlert } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import type { ReactNode } from 'react';
-import { usePermission } from '@/components/tenant/tenant-session';
+import { usePermission, useTenantSession } from '@/components/tenant/tenant-session';
 
 /**
  * Renders `children` only when the active membership grants `permission`. It mirrors the API's
@@ -44,5 +44,19 @@ export function RequirePermission({
     >
       {children}
     </Can>
+  );
+}
+
+/** A page of the API, which not every plan includes: an explanation instead when this one does not. */
+export function RequireApiAccess({ children }: { children: ReactNode }) {
+  const t = useTranslations('tenant.noApiAccess');
+  const { organization } = useTenantSession();
+  if (organization.apiAccess) return children;
+  return (
+    <section className="flex max-w-md flex-col gap-2 rounded-xl border bg-card p-6">
+      <ShieldAlert className="size-6 text-warning" aria-hidden />
+      <h1 className="text-lg font-semibold">{t('title')}</h1>
+      <p className="text-sm text-muted-foreground">{t('description')}</p>
+    </section>
   );
 }

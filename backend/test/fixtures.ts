@@ -27,7 +27,7 @@ export const ORGANIZATION_ADDRESS = 'Av. Winston Churchill 1099, Santo Domingo';
 
 export async function createOrganization(rnc: string, razonSocial = `Empresa ${rnc}`) {
   return (
-    await Organization.create({ razonSocial, rnc, plan: 'standard', address: ORGANIZATION_ADDRESS })
+    await Organization.create({ razonSocial, rnc, plan: 'custom', address: ORGANIZATION_ADDRESS })
   )._id;
 }
 

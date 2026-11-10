@@ -12,12 +12,14 @@ export function meBody({
   permissions = [...PERMISSIONS] as Permission[],
   emailVerified = true,
   totpEnabled = false,
+  apiAccess = true,
 }: {
   organizations?: (typeof ALFA)[];
   active?: typeof ALFA | null;
   permissions?: Permission[];
   emailVerified?: boolean;
   totpEnabled?: boolean;
+  apiAccess?: boolean;
 } = {}): MeResponse {
   return {
     user: { ...USER, emailVerified, totpEnabled },
@@ -28,6 +30,7 @@ export function meBody({
       isOrgOwner: false,
       permissions,
       defaultTax: 'itbis18',
+      apiAccess,
     },
   };
 }

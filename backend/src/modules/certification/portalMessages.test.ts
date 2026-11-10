@@ -11,6 +11,10 @@ describe('meaningOf', () => {
 
   it.each([
     ['Error: el representante no corresponde al registrado', 'representative'],
+    [
+      'El representante RNC/Cédula 40223194610 debe activar su Oficina Virtual (OFV). Para obtener acceso a la OFV, su representante debe ingresar a www.dgii.gov.do sección "Oficina Virtual" y seleccionar la opción "Solicitar Clave"',
+      'representative_ofv',
+    ],
     ['La firma digital no es válida', 'certificate'],
     ['Certificado digital rechazado: vencido', 'certificate'],
     ['Error: el contribuyente no está al día con sus obligaciones tributarias', 'rnc_status'],

@@ -16,6 +16,7 @@ export const ORGANIZATIONS_QUERY_KEY = ['platform', 'organizations'] as const;
 export function OrganizationsList() {
   const t = useTranslations('platform.organizations');
   const tCommon = useTranslations('common');
+  const tPlans = useTranslations('plans.names');
   const organizations = useQuery({
     queryKey: ORGANIZATIONS_QUERY_KEY,
     queryFn: platformApi.organizations,
@@ -83,7 +84,7 @@ export function OrganizationsList() {
                     </Link>
                   </td>
                   <td className="px-4 py-3 tabular-nums">{organization.rnc}</td>
-                  <td className="px-4 py-3">{organization.plan}</td>
+                  <td className="px-4 py-3">{tPlans(organization.plan)}</td>
                   <td className="px-4 py-3">
                     <code className="text-xs">{organization.ambiente}</code>
                   </td>
