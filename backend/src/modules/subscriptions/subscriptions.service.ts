@@ -1,6 +1,7 @@
 import {
   overageAmountOf,
   overageUnitPriceOf,
+  planChargeOf,
   pricedPlanOf,
   termsOf,
   type ChangeSubscriptionRequest,
@@ -16,6 +17,7 @@ import { recordAudit } from '../audit/audit';
 import { EcfDocument } from '../documents/ecfDocument.model';
 import { OrganizationMembership } from '../memberships/membership.model';
 import { Organization } from '../organizations/organization.model';
+import { planDiscountOf } from '../organizations/planDiscount';
 
 export interface SubscriptionsDependencies {
   logger: Logger;
@@ -27,7 +29,8 @@ const plural = (count: number, one: string, many: string) => `${count} ${count =
 /**
  * The current Organization's subscription and what it has used of it (shared `plans.ts`): its
  * active users, and the e-CF it issued this calendar month — every type, whatever DGII answered,
- * received documents excluded. Only users are limited: transactions beyond the plan's are issued,
+ * received documents excluded. What its plan costs is worked out with the discount an operator
+ * granted it. Only users are limited: transactions beyond the plan's are issued,
  * and counted as extra, to be charged at the plan's per-transaction price.
  */
 export function createSubscriptions({ logger, now }: SubscriptionsDependencies) {
@@ -49,6 +52,7 @@ export function createSubscriptions({ logger, now }: SubscriptionsDependencies) 
     if (!organization) throw new Error(`Organization ${String(organizationId())} not found`);
 
     const { plan, trialEndsAt } = organization;
+    const discount = planDiscountOf(organization);
     const priced = pricedPlanOf(plan);
     const terms = termsOf(plan);
     const extra = terms ? Math.max(0, issued - terms.transactions) : 0;
@@ -58,6 +62,8 @@ export function createSubscriptions({ logger, now }: SubscriptionsDependencies) 
       status: !trialEndsAt ? 'active' : trialEndsAt > instant ? 'trial' : 'trial_expired',
       trialEndsAt: trialEndsAt?.toISOString(),
       billedBy: organization.partnerId ? 'partner' : 'billingsoft',
+      discount,
+      charge: priced ? planChargeOf(priced, organization.billingInterval, discount) : null,
       period: { start: period.start.toISOString(), end: period.end.toISOString() },
       users: { used: users, limit: terms?.users ?? null },
       transactions: {

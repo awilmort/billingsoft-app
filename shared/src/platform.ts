@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { emailSchema } from './auth';
 import { dgiiEnvironmentSchema } from './dgii';
 import { ecfTextSchema } from './ecf';
-import { billingIntervalSchema, planIdSchema } from './plans';
+import { billingIntervalSchema, planDiscountSchema, planIdSchema } from './plans';
 
 /**
  * Contracts of the platform console's API, `/api/platform/*` (BILLINGSOFT_ARCHITECTURE.md §5.4):
@@ -52,6 +52,8 @@ export const platformOrganizationSchema = z.object({
   billingInterval: billingIntervalSchema,
   /** While it tries BillingSoft without paying: when that ends. Absent once subscribed. */
   trialEndsAt: z.iso.datetime().optional(),
+  /** The discount on its plan's price an operator granted; absent when it has none. */
+  discount: planDiscountSchema.optional(),
   /** Absent on Organizations provisioned before it was asked for; they cannot issue until set. */
   address: z.string().optional(),
   ambiente: dgiiEnvironmentSchema,
@@ -117,6 +119,8 @@ export const updateOrganizationRequestSchema = z
     billingInterval: billingIntervalSchema,
     /** `null` ends the trial: the Organization has subscribed. */
     trialEndsAt: z.iso.datetime().nullable(),
+    /** Grants a discount on the plan's price, replacing any; `null` takes it away. */
+    discount: planDiscountSchema.nullable(),
     address: addressSchema,
     ambiente: dgiiEnvironmentSchema,
     isActive: z.boolean(),

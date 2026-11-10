@@ -10,6 +10,7 @@ const SUBSCRIPTION: Subscription = {
   billingInterval: 'annual',
   status: 'active',
   billedBy: 'billingsoft',
+  charge: { price: 8640, discountAmount: 0, total: 8640 },
   period: { start: '2026-11-01T04:00:00.000Z', end: '2026-12-01T04:00:00.000Z' },
   users: { used: 2, limit: 3 },
   transactions: { used: 100, included: 1000, extra: 0, overageUnitPrice: 2.4, overageAmount: 0 },
@@ -54,6 +55,52 @@ describe('SubscriptionSummary', () => {
     expect(notice.textContent).toContain(
       '250 transacciones adicionales: RD$600 (RD$2.40 cada una)',
     );
+  });
+
+  it('says nothing of a discount an Organization does not have', () => {
+    show();
+
+    expect(screen.queryByText(/descuento/)).toBeNull();
+  });
+
+  it('shows a percentage discount with the price it comes to', () => {
+    show({
+      discount: { kind: 'percent', value: 10 },
+      charge: { price: 8640, discountAmount: 864, total: 7776 },
+    });
+
+    expect(
+      screen.getByText(
+        'Con su descuento de 10 % (−RD$864 sobre RD$8,640), el plan se cobra a RD$7,776 por año.',
+      ),
+    ).toBeDefined();
+  });
+
+  it('shows a discount in pesos with the price it comes to, a month’s on a monthly plan', () => {
+    show({
+      billingInterval: 'monthly',
+      discount: { kind: 'amount', value: 100 },
+      charge: { price: 800, discountAmount: 100, total: 700 },
+    });
+
+    expect(
+      screen.getByText(
+        'Con su descuento de RD$100 (−RD$100 sobre RD$800), el plan se cobra a RD$700 por mes.',
+      ),
+    ).toBeDefined();
+  });
+
+  it('keeps the discount from an Organization whose plan its partner charges', () => {
+    show(
+      {
+        billedBy: 'partner',
+        discount: { kind: 'percent', value: 10 },
+        charge: { price: 8640, discountAmount: 864, total: 7776 },
+      },
+      false,
+    );
+
+    expect(screen.queryByText(/descuento/)).toBeNull();
   });
 
   it('leaves out the amounts for an Organization whose plan its partner charges', () => {

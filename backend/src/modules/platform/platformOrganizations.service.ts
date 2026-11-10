@@ -1,9 +1,12 @@
-import type {
-  CreateOrganizationResponse,
-  PlatformOrganization,
-  Subscription,
-  UpdateOrganizationRequest,
-  createOrganizationRequestSchema,
+import {
+  planChargeOf,
+  pricedPlanOf,
+  type CreateOrganizationResponse,
+  type PlanDiscount,
+  type PlatformOrganization,
+  type Subscription,
+  type UpdateOrganizationRequest,
+  type createOrganizationRequestSchema,
 } from '@billingsoft/shared';
 import mongoose, { Types, type ClientSession } from 'mongoose';
 import type { z } from 'zod';
@@ -13,6 +16,7 @@ import type { OrganizationDocument } from '../../tenancy/organizationResolution'
 import { runAsPlatform, runWithTenant } from '../../tenancy/tenantContext';
 import type { AuthService } from '../auth/auth.service';
 import { Organization } from '../organizations/organization.model';
+import { planDiscountOf } from '../organizations/planDiscount';
 import {
   duplicateOrganizationError,
   inviteAdmin,
@@ -37,6 +41,36 @@ const EDITABLE_FIELDS = [
 
 const notFound = () => new AppError(404, 'NOT_FOUND', 'Recurso no encontrado.');
 
+const sameDiscount = (a: PlanDiscount | null, b: PlanDiscount | null): boolean =>
+  a?.kind === b?.kind && a?.value === b?.value;
+
+/**
+ * Refuses the Organization a discount unless it has a price to take it off: BillingSoft sets none
+ * for a custom plan (it is negotiated) and charges nothing to a partner's customer (the partner
+ * does). Checked whenever the discount, the plan or the interval changes, so a plan change cannot
+ * leave a discount that applies to nothing.
+ */
+function assertDiscountApplies(organization: OrganizationDocument): void {
+  if (!organization.discount) return;
+  const message = organization.partnerId
+    ? 'Su socio es quien le cobra: BillingSoft no aplica descuentos a sus clientes.'
+    : organization.plan === 'custom'
+      ? 'Un plan personalizado no tiene precio publicado que descontar. Quite el descuento o elija otro plan.'
+      : undefined;
+  if (message) throw new AppError(409, 'CONFLICT', message, { discount: message });
+}
+
+/** Refuses an amount in pesos that is more than one charge of the Organization's plan. */
+function assertDiscountWithinPrice(discount: PlanDiscount, organization: OrganizationDocument) {
+  const plan = pricedPlanOf(organization.plan);
+  if (discount.kind !== 'amount' || !plan) return;
+  const { price } = planChargeOf(plan, organization.billingInterval);
+  if (discount.value > price) {
+    const message = `El monto no puede pasar del precio del plan (${price}).`;
+    throw new AppError(400, 'VALIDATION_ERROR', message, { discount: message });
+  }
+}
+
 export function toPlatformOrganization(organization: OrganizationDocument): PlatformOrganization {
   return {
     id: String(organization._id),
@@ -45,6 +79,7 @@ export function toPlatformOrganization(organization: OrganizationDocument): Plat
     plan: organization.plan,
     billingInterval: organization.billingInterval,
     trialEndsAt: organization.trialEndsAt?.toISOString(),
+    discount: planDiscountOf(organization),
     address: organization.address ?? undefined,
     ambiente: organization.ambiente,
     onboardingStatus: organization.onboardingStatus,
@@ -184,6 +219,18 @@ export function createPlatformOrganizationsService({
               diff.trialEndsAt = { from, to };
               current.set('trialEndsAt', to ?? undefined);
             }
+          }
+          if (changes.discount !== undefined) {
+            // `null` takes the discount away.
+            const from = planDiscountOf(current) ?? null;
+            if (!sameDiscount(from, changes.discount)) {
+              diff.discount = { from, to: changes.discount };
+              current.set('discount', changes.discount ?? undefined);
+            }
+          }
+          if (diff.discount || diff.plan || diff.billingInterval) assertDiscountApplies(current);
+          if (diff.discount && changes.discount) {
+            assertDiscountWithinPrice(changes.discount, current);
           }
           if (Object.keys(diff).length === 0) return { organization: current, certified: false };
 

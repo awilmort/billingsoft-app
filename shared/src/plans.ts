@@ -82,6 +82,63 @@ export function overageUnitPriceOf(plan: PricedPlanId): number {
 export const overageAmountOf = (plan: PricedPlanId, extraTransactions: number): number =>
   toCentavos(extraTransactions * overageUnitPriceOf(plan));
 
+const hasAtMostCentavos = (value: number): boolean => toCentavos(value) === value;
+
+/**
+ * A discount an operator grants an Organization on what its plan costs, until the operator removes
+ * it. `percent` is a share of the plan's price, `amount` is pesos off each charge (a month's on a
+ * monthly plan, a year's on an annual one). It never touches what extra transactions cost, and a
+ * custom plan, which has no published price, takes none.
+ */
+export const DISCOUNT_KINDS = ['percent', 'amount'] as const;
+
+export const planDiscountSchema = z.discriminatedUnion('kind', [
+  z.object({
+    kind: z.literal('percent'),
+    value: z
+      .number()
+      .gt(0, 'Ingrese un porcentaje mayor que 0.')
+      .max(100, 'El porcentaje no puede pasar de 100.')
+      .refine(hasAtMostCentavos, 'Use a lo sumo dos decimales.'),
+  }),
+  z.object({
+    kind: z.literal('amount'),
+    value: z
+      .number()
+      .gt(0, 'Ingrese un monto mayor que 0.')
+      .refine(hasAtMostCentavos, 'Use a lo sumo dos decimales.'),
+  }),
+]);
+export type PlanDiscount = z.infer<typeof planDiscountSchema>;
+
+/** What one charge for a plan comes to: its price, the discount taken off it, and what is owed. */
+export const planChargeSchema = z.object({
+  price: z.number(),
+  discountAmount: z.number(),
+  total: z.number(),
+});
+export type PlanCharge = z.infer<typeof planChargeSchema>;
+
+/**
+ * What the plan charges for one `interval` once `discount` is taken off its price (the annual
+ * saving already included). A discount in pesos never takes more than the price: the charge is
+ * then nothing, not negative.
+ */
+export function planChargeOf(
+  plan: PricedPlanId,
+  interval: BillingInterval,
+  discount?: PlanDiscount,
+): PlanCharge {
+  const price = priceOf(plan, interval);
+  const wanted = !discount
+    ? 0
+    : discount.kind === 'percent'
+      ? toCentavos((price * discount.value) / 100)
+      : discount.value;
+  const discountAmount = Math.min(price, wanted);
+  return { price, discountAmount, total: toCentavos(price - discountAmount) };
+}
+
 /** `GET /v1/plans` — the plans on offer, with current prices. */
 export const plansResponseSchema = z.object({
   currency: z.literal(CURRENCY),
@@ -139,6 +196,13 @@ export const subscriptionSchema = z.object({
    * plan sets its limits, and the amounts here are for the partner's accounting.
    */
   billedBy: z.enum(['billingsoft', 'partner']),
+  /** The discount on the plan's price its operator granted, if any. */
+  discount: planDiscountSchema.optional(),
+  /**
+   * What one billing period of the plan costs, `null` on a custom plan (negotiated, so no price to
+   * work out).
+   */
+  charge: planChargeSchema.nullable(),
   period: z.object({ start: z.iso.datetime(), end: z.iso.datetime() }),
   users: z.object({ used: z.number(), limit: z.number().nullable() }),
   transactions: z.object({

@@ -1091,7 +1091,19 @@
       "billingInterval": "Billing",
       "trialTitle": "Free trial",
       "trialHint": "Once the organization subscribes, mark the trial as ended.",
-      "endTrial": "Mark as subscribed"
+      "endTrial": "Mark as subscribed",
+      "discountTitle": "Discount",
+      "discountHint": "Taken off the plan's price on every charge, until removed. It does not change the price of extra transactions.",
+      "discountKind": "Discount type",
+      "discountKinds": {
+        "percent": "Percentage (%)",
+        "amount": "Amount (RD$ per charge)"
+      },
+      "discountValue": "Value",
+      "saveDiscount": "Save discount",
+      "removeDiscount": "Remove discount",
+      "discountCustom": "A custom plan has no published price to discount.",
+      "discountPartner": "Their partner charges them: BillingSoft does not discount its customers."
     },
     "ambientes": {
       "testecf": "Testing (testecf)",
@@ -1870,6 +1882,7 @@
     "extraNoAmount": "{count, plural, one {1 extra transaction} other {# extra transactions}}.",
     "usersFull": "Your plan has no users left.",
     "billedByPartner": "Your plan is charged by your provider; BillingSoft does not bill you.",
+    "discounted": "With your {discount} discount (−{amount} off {price}), the plan is charged at {total} {interval, select, annual {per year} other {per month}}.",
     "page": {
       "title": "Subscription",
       "description": "Your plan, what you have used this month and how to change it.",

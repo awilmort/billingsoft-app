@@ -18,6 +18,7 @@ import { intervalOptions, planOptions } from '@/components/platform/plan-options
 import { SubscriptionSummary } from '@/components/subscription/subscription-summary';
 import { ActiveBadge, OnboardingBadge } from '@/components/platform/organization-badges';
 import { ORGANIZATIONS_QUERY_KEY } from '@/components/platform/organizations-list';
+import { PlanDiscountSection } from '@/components/platform/plan-discount';
 import { ORGANIZATIONS_PATH } from '@/lib/platform-routes';
 import { Button } from '@/components/ui/button';
 import { platformApi } from '@/lib/api';
@@ -202,6 +203,8 @@ function OrganizationEditor({ organization }: { organization: PlatformOrganizati
           </div>
         )}
       </section>
+
+      <PlanDiscountSection organization={organization} onChange={update} />
 
       <section className="flex flex-col gap-3 rounded-xl border bg-card p-6">
         <h2 className="font-semibold">{t('form.partnerTitle')}</h2>

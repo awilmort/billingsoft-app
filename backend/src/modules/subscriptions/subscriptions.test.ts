@@ -94,6 +94,71 @@ describe('GET /api/subscription', () => {
     expect(current.trialEndsAt).toBeUndefined();
   });
 
+  it('reports what the plan costs for its billing interval', async () => {
+    await setPlan('pro');
+    expect((await subscription()).charge).toEqual({ price: 800, discountAmount: 0, total: 800 });
+    expect((await subscription()).discount).toBeUndefined();
+
+    await setPlan('pro', { billingInterval: 'annual' });
+    expect((await subscription()).charge).toEqual({
+      price: 8640,
+      discountAmount: 0,
+      total: 8640,
+    });
+  });
+
+  it.each([
+    [
+      { kind: 'percent', value: 25 },
+      { price: 800, discountAmount: 200, total: 600 },
+    ],
+    [
+      { kind: 'amount', value: 150 },
+      { price: 800, discountAmount: 150, total: 650 },
+    ],
+  ] as const)('takes the discount %o off the plan’s price', async (discount, charge) => {
+    await setPlan('pro', { discount });
+
+    expect(await subscription()).toMatchObject({ discount, charge });
+  });
+
+  it('applies the discount to the plan’s price and never to the extra transactions', async () => {
+    await setPlan('essential', { discount: { kind: 'percent', value: 50 } });
+    const first = await issue();
+    await seedDocuments(first, 301);
+
+    expect((await subscription()).transactions).toMatchObject({
+      extra: 2,
+      overageUnitPrice: 4.75,
+      overageAmount: 9.5,
+    });
+  });
+
+  it('keeps the discount when the Organization changes its own plan', async () => {
+    await setPlan('essential', { discount: { kind: 'percent', value: 10 } });
+
+    const res = await admin.patch('/subscription', { plan: 'pro' });
+
+    expect(res.status).toBe(200);
+    expect(subscriptionResponseSchema.parse(res.body).subscription).toMatchObject({
+      plan: 'pro',
+      discount: { kind: 'percent', value: 10 },
+      charge: { price: 800, discountAmount: 80, total: 720 },
+    });
+  });
+
+  it('charges nothing, never less, when a discount in pesos is more than the plan’s price', async () => {
+    await setPlan('essential', { discount: { kind: 'amount', value: 600 } });
+
+    expect((await subscription()).charge).toEqual({ price: 475, discountAmount: 475, total: 0 });
+  });
+
+  it('has no charge to work out on a custom plan', async () => {
+    await setPlan('custom');
+
+    expect((await subscription()).charge).toBeNull();
+  });
+
   it('counts the documents of this month only, whatever DGII answered', async () => {
     await setPlan('essential');
     const first = await issue();

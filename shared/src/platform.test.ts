@@ -78,6 +78,28 @@ describe('updateOrganizationRequestSchema', () => {
     });
   });
 
+  it('grants a discount, in percent or pesos, and takes it away with null', () => {
+    expect(
+      updateOrganizationRequestSchema.parse({ discount: { kind: 'percent', value: 15 } }),
+    ).toEqual({ discount: { kind: 'percent', value: 15 } });
+    expect(
+      updateOrganizationRequestSchema.parse({ discount: { kind: 'amount', value: 100 } }),
+    ).toEqual({ discount: { kind: 'amount', value: 100 } });
+    expect(updateOrganizationRequestSchema.parse({ discount: null })).toEqual({ discount: null });
+  });
+
+  it('refuses a discount that is not one', () => {
+    expect(
+      updateOrganizationRequestSchema.safeParse({ discount: { kind: 'percent', value: 101 } })
+        .success,
+    ).toBe(false);
+    expect(
+      updateOrganizationRequestSchema.safeParse({ discount: { kind: 'amount', value: -1 } })
+        .success,
+    ).toBe(false);
+    expect(updateOrganizationRequestSchema.safeParse({ discount: 20 }).success).toBe(false);
+  });
+
   it('refuses an empty update', () => {
     expect(updateOrganizationRequestSchema.safeParse({}).success).toBe(false);
   });

@@ -18,6 +18,7 @@ const SUBSCRIPTION: Subscription = {
   billingInterval: 'monthly',
   status: 'active',
   billedBy: 'billingsoft',
+  charge: { price: 800, discountAmount: 0, total: 800 },
   period: { start: '2026-11-01T04:00:00.000Z', end: '2026-12-01T04:00:00.000Z' },
   users: { used: 2, limit: 3 },
   transactions: { used: 100, included: 1000, extra: 0, overageUnitPrice: 2.4, overageAmount: 0 },

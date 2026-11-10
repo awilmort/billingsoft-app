@@ -42,7 +42,7 @@ export function SubscriptionSummary({
   const tNames = useTranslations('plans.names');
   const tIntervals = useTranslations('plans.intervals');
   const moment = useMoment();
-  const { users, transactions, trialEndsAt, status } = subscription;
+  const { users, transactions, trialEndsAt, status, discount, charge } = subscription;
   const percentUsed =
     transactions.included === null
       ? null
@@ -71,6 +71,18 @@ export function SubscriptionSummary({
         </span>
         {status === 'trial' && <Badge>{t('trialActive', { date: moment(trialEndsAt!) })}</Badge>}
       </p>
+      {showAmounts && discount && charge && (
+        <p>
+          {t('discounted', {
+            discount:
+              discount.kind === 'percent' ? `${discount.value} %` : formatPesos(discount.value),
+            amount: formatPesos(charge.discountAmount),
+            price: formatPesos(charge.price),
+            total: formatPesos(charge.total),
+            interval: subscription.billingInterval,
+          })}
+        </p>
+      )}
       {status === 'trial_expired' && (
         <p className="rounded-lg border border-warning/40 bg-warning/5 p-3">
           {t('trialExpired', { date: moment(trialEndsAt!) })}

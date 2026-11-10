@@ -657,6 +657,162 @@ describe('PATCH /api/platform/organizations/:id', () => {
     expect(await PlatformAuditEvent.countDocuments({ action: 'organization.update' })).toBe(0);
   });
 
+  describe('discount', () => {
+    const patch = (body: Record<string, unknown>) =>
+      asOperator(token).patch(`/organizations/${String(org)}`, body);
+    const updates = () => PlatformAuditEvent.find({ action: 'organization.update' });
+
+    beforeEach(async () => {
+      await Organization.updateOne({ _id: org }, { plan: 'pro' });
+    });
+
+    it.each([
+      { kind: 'percent', value: 20 },
+      { kind: 'amount', value: 100 },
+    ] as const)('grants %o, shows it and records who granted what', async (discount) => {
+      const res = await patch({ discount });
+
+      expect(res.status).toBe(200);
+      expect(platformOrganizationResponseSchema.parse(res.body).organization.discount).toEqual(
+        discount,
+      );
+      expect((await Organization.findById(org))!.discount).toMatchObject(discount);
+      const [event] = await updates();
+      expect(event!.actorId).toEqual(operatorId);
+      expect(event!.details).toEqual({ discount: { from: null, to: discount } });
+    });
+
+    it('is the price the Organization then sees, for the operator who bills it', async () => {
+      await patch({ discount: { kind: 'percent', value: 20 } });
+
+      const res = await asOperator(token).get(`/organizations/${String(org)}/subscription`);
+
+      expect(subscriptionResponseSchema.parse(res.body).subscription).toMatchObject({
+        discount: { kind: 'percent', value: 20 },
+        charge: { price: 800, discountAmount: 160, total: 640 },
+      });
+    });
+
+    it('replaces the discount it had, recording both', async () => {
+      await patch({ discount: { kind: 'percent', value: 20 } });
+      await patch({ discount: { kind: 'amount', value: 50 } });
+
+      expect((await Organization.findById(org))!.discount).toMatchObject({
+        kind: 'amount',
+        value: 50,
+      });
+      expect((await updates()).at(-1)!.details).toEqual({
+        discount: {
+          from: { kind: 'percent', value: 20 },
+          to: { kind: 'amount', value: 50 },
+        },
+      });
+    });
+
+    it('takes it away with null, recording it', async () => {
+      await patch({ discount: { kind: 'percent', value: 20 } });
+
+      const res = await patch({ discount: null });
+
+      expect(
+        platformOrganizationResponseSchema.parse(res.body).organization.discount,
+      ).toBeUndefined();
+      expect((await Organization.findById(org))!.discount).toBeUndefined();
+      expect((await updates()).at(-1)!.details).toEqual({
+        discount: { from: { kind: 'percent', value: 20 }, to: null },
+      });
+    });
+
+    it('records nothing when the discount is already what it is told to be', async () => {
+      await patch({ discount: null });
+      expect(await updates()).toHaveLength(0);
+
+      await patch({ discount: { kind: 'percent', value: 20 } });
+      await patch({ discount: { kind: 'percent', value: 20 } });
+      expect(await updates()).toHaveLength(1);
+    });
+
+    it('is recorded with the other changes of the same update', async () => {
+      await patch({ billingInterval: 'annual', discount: { kind: 'percent', value: 5 } });
+
+      expect((await updates())[0]!.details).toEqual({
+        billingInterval: { from: 'monthly', to: 'annual' },
+        discount: { from: null, to: { kind: 'percent', value: 5 } },
+      });
+    });
+
+    it.each([
+      { kind: 'percent', value: 0 },
+      { kind: 'percent', value: 120 },
+      { kind: 'amount', value: -5 },
+      { kind: 'amount', value: 'much' },
+      { kind: 'rebate', value: 5 },
+    ])('refuses %o', async (discount) => {
+      const res = await patch({ discount });
+
+      expect(res.status).toBe(400);
+      expect((await Organization.findById(org))!.discount).toBeUndefined();
+    });
+
+    it('refuses an amount above one charge of the plan, and grants nothing', async () => {
+      const res = await patch({ discount: { kind: 'amount', value: 801 } });
+
+      expect(res.status).toBe(400);
+      expect(errorOf(res).fields).toHaveProperty('discount');
+      expect((await Organization.findById(org))!.discount).toBeUndefined();
+      expect(await updates()).toHaveLength(0);
+    });
+
+    it('measures that amount against the billing interval of the same update', async () => {
+      const res = await patch({
+        billingInterval: 'annual',
+        discount: { kind: 'amount', value: 801 },
+      });
+
+      expect(res.status).toBe(200);
+    });
+
+    it('refuses a custom plan, which has no published price to discount', async () => {
+      await Organization.updateOne({ _id: org }, { plan: 'custom' });
+
+      const res = await patch({ discount: { kind: 'percent', value: 10 } });
+
+      expect(res.status).toBe(409);
+      expect(errorOf(res).fields).toHaveProperty('discount');
+      expect((await Organization.findById(org))!.discount).toBeUndefined();
+    });
+
+    it('refuses to move a discounted Organization to a custom plan, until the discount is removed', async () => {
+      await patch({ discount: { kind: 'percent', value: 10 } });
+
+      const refused = await patch({ plan: 'custom' });
+      expect(refused.status).toBe(409);
+      expect((await Organization.findById(org))!.plan).toBe('pro');
+
+      const both = await patch({ plan: 'custom', discount: null });
+      expect(both.status).toBe(200);
+    });
+
+    it('refuses a partner’s customer, whom the partner charges and BillingSoft does not', async () => {
+      const partner = await createOrganization('101000002', 'Socio');
+      await Organization.updateOne({ _id: partner }, { isPartner: true });
+      const customer = await Organization.create({
+        razonSocial: 'Cliente',
+        rnc: '131000009',
+        plan: 'pro',
+        partnerId: partner,
+        externalRef: 'tenant-1',
+      });
+
+      const res = await asOperator(token).patch(`/organizations/${String(customer._id)}`, {
+        discount: { kind: 'percent', value: 10 },
+      });
+
+      expect(res.status).toBe(409);
+      expect((await Organization.findById(customer._id))!.discount).toBeUndefined();
+    });
+  });
+
   it('refuses to change the RNC', async () => {
     const res = await asOperator(token).patch(`/organizations/${String(org)}`, {
       rnc: '101000999',

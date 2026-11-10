@@ -33,6 +33,7 @@ const SUBSCRIPTION: Subscription = {
   billingInterval: 'monthly',
   status: 'active',
   billedBy: 'billingsoft',
+  charge: { price: 475, discountAmount: 0, total: 475 },
   period: { start: '2026-11-01T04:00:00.000Z', end: '2026-12-01T04:00:00.000Z' },
   users: { used: 1, limit: 1 },
   transactions: { used: 120, included: 300, extra: 0, overageUnitPrice: 4.75, overageAmount: 0 },
@@ -335,6 +336,126 @@ describe('OrganizationDetail', () => {
     await vi.waitFor(() => expect(requestsMade(fetchMock)).toContain(`PATCH ${ORGANIZATION_PATH}`));
     const index = requestsMade(fetchMock).indexOf(`PATCH ${ORGANIZATION_PATH}`);
     expect(sentBody(fetchMock, index)).toEqual({ trialEndsAt: null });
+  });
+
+  describe('discount', () => {
+    const open = (organization: PlatformOrganization = ORGANIZATION, patched = organization) => {
+      const fetchMock = stubApi({
+        ...SUBSCRIPTION_ROUTE,
+        [ORGANIZATION_PATH]: { status: 200, body: { organization } },
+        [`PATCH ${ORGANIZATION_PATH}`]: { status: 200, body: { organization: patched } },
+      });
+      renderWithProviders(<OrganizationDetail id={ORGANIZATION.id} />);
+      return fetchMock;
+    };
+    const lastPatch = (fetchMock: ReturnType<typeof open>) =>
+      sentBody(fetchMock, requestsMade(fetchMock).indexOf(`PATCH ${ORGANIZATION_PATH}`));
+
+    it('grants a percentage', async () => {
+      const fetchMock = open();
+
+      await screen.findByRole('heading', { name: 'Descuento' });
+      type('Valor', '20');
+      fireEvent.click(screen.getByRole('button', { name: 'Guardar descuento' }));
+
+      await vi.waitFor(() =>
+        expect(requestsMade(fetchMock)).toContain(`PATCH ${ORGANIZATION_PATH}`),
+      );
+      expect(lastPatch(fetchMock)).toEqual({ discount: { kind: 'percent', value: 20 } });
+    });
+
+    it('grants an amount in pesos', async () => {
+      const fetchMock = open();
+
+      await screen.findByRole('heading', { name: 'Descuento' });
+      type('Tipo de descuento', 'amount');
+      type('Valor', '99.50');
+      fireEvent.click(screen.getByRole('button', { name: 'Guardar descuento' }));
+
+      await vi.waitFor(() =>
+        expect(requestsMade(fetchMock)).toContain(`PATCH ${ORGANIZATION_PATH}`),
+      );
+      expect(lastPatch(fetchMock)).toEqual({ discount: { kind: 'amount', value: 99.5 } });
+    });
+
+    it('cannot be saved without a value, nor with one that is not a number', async () => {
+      const fetchMock = open();
+
+      await screen.findByRole('heading', { name: 'Descuento' });
+      const save = screen.getByRole('button', { name: 'Guardar descuento' }) as HTMLButtonElement;
+      expect(save.disabled).toBe(true);
+      type('Valor', 'veinte');
+      expect(save.disabled).toBe(true);
+      type('Valor', '20');
+      expect(save.disabled).toBe(false);
+      expect(requestsMade(fetchMock)).not.toContain(`PATCH ${ORGANIZATION_PATH}`);
+    });
+
+    it('starts from the discount the Organization has, and takes it away', async () => {
+      const discounted = { ...ORGANIZATION, discount: { kind: 'amount', value: 100 } } as const;
+      const fetchMock = open(discounted, ORGANIZATION);
+
+      await screen.findByRole('heading', { name: 'Descuento' });
+      expect((screen.getByLabelText('Tipo de descuento') as HTMLSelectElement).value).toBe(
+        'amount',
+      );
+      expect((screen.getByLabelText('Valor') as HTMLInputElement).value).toBe('100');
+      fireEvent.click(screen.getByRole('button', { name: 'Quitar descuento' }));
+
+      await vi.waitFor(() =>
+        expect(requestsMade(fetchMock)).toContain(`PATCH ${ORGANIZATION_PATH}`),
+      );
+      expect(lastPatch(fetchMock)).toEqual({ discount: null });
+    });
+
+    it('offers nothing to remove when there is no discount', async () => {
+      open();
+
+      await screen.findByRole('heading', { name: 'Descuento' });
+      expect(screen.queryByRole('button', { name: 'Quitar descuento' })).toBeNull();
+    });
+
+    it('shows the API’s refusal next to the value', async () => {
+      stubApi({
+        ...SUBSCRIPTION_ROUTE,
+        [ORGANIZATION_PATH]: { status: 200, body: { organization: ORGANIZATION } },
+        [`PATCH ${ORGANIZATION_PATH}`]: {
+          status: 400,
+          body: {
+            error: {
+              code: 'VALIDATION_ERROR',
+              message: 'Revise los datos ingresados.',
+              fields: { discount: 'El monto no puede pasar del precio del plan (475).' },
+            },
+          },
+        },
+      });
+      renderWithProviders(<OrganizationDetail id={ORGANIZATION.id} />);
+
+      await screen.findByRole('heading', { name: 'Descuento' });
+      type('Tipo de descuento', 'amount');
+      type('Valor', '900');
+      fireEvent.click(screen.getByRole('button', { name: 'Guardar descuento' }));
+
+      expect(
+        await screen.findByText('El monto no puede pasar del precio del plan (475).'),
+      ).toBeDefined();
+    });
+
+    it.each([
+      ['a custom plan', { ...ORGANIZATION, plan: 'custom' }, /plan personalizado/],
+      [
+        'a partner’s customer',
+        { ...ORGANIZATION, partnerId: 'a'.repeat(24) },
+        /no aplica descuentos/,
+      ],
+    ] as const)('is not offered for %s', async (_name, organization, reason) => {
+      open(organization);
+
+      await screen.findByRole('heading', { name: 'Descuento' });
+      expect(screen.getByText(reason)).toBeDefined();
+      expect(screen.queryByRole('button', { name: 'Guardar descuento' })).toBeNull();
+    });
   });
 
   it('offers no trial to end for an Organization that has none', async () => {

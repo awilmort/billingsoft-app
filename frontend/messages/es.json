@@ -1091,7 +1091,19 @@
       "billingInterval": "Periodo de pago",
       "trialTitle": "Prueba gratis",
       "trialHint": "Cuando la organización se suscriba, marque la prueba como terminada.",
-      "endTrial": "Marcar como suscrita"
+      "endTrial": "Marcar como suscrita",
+      "discountTitle": "Descuento",
+      "discountHint": "Se descuenta del precio del plan en cada cobro, hasta que se quite. No afecta el precio de las transacciones adicionales.",
+      "discountKind": "Tipo de descuento",
+      "discountKinds": {
+        "percent": "Porcentaje (%)",
+        "amount": "Monto (RD$ por cobro)"
+      },
+      "discountValue": "Valor",
+      "saveDiscount": "Guardar descuento",
+      "removeDiscount": "Quitar descuento",
+      "discountCustom": "Un plan personalizado no tiene precio publicado que descontar.",
+      "discountPartner": "Su socio es quien le cobra: BillingSoft no aplica descuentos a sus clientes."
     },
     "ambientes": {
       "testecf": "Pruebas (testecf)",
@@ -1870,6 +1882,7 @@
     "extraNoAmount": "{count, plural, one {1 transacción adicional} other {# transacciones adicionales}}.",
     "usersFull": "Su plan no tiene más usuarios disponibles.",
     "billedByPartner": "Su plan lo cobra su proveedor; BillingSoft no le factura.",
+    "discounted": "Con su descuento de {discount} (−{amount} sobre {price}), el plan se cobra a {total} {interval, select, annual {por año} other {por mes}}.",
     "page": {
       "title": "Suscripción",
       "description": "Su plan, lo que ha usado este mes y cómo cambiarlo.",

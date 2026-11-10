@@ -1,11 +1,21 @@
 import {
   BILLING_INTERVALS,
   DGII_ENVIRONMENTS,
+  DISCOUNT_KINDS,
   LINE_TAXES,
   ONBOARDING_STATUSES,
   PLAN_IDS,
 } from '@billingsoft/shared';
 import { model, Schema, type InferSchemaType } from 'mongoose';
+
+/** A discount on the plan's price (shared `planDiscountSchema`): a percentage or an amount in pesos. */
+const discountSchema = new Schema(
+  {
+    kind: { type: String, enum: DISCOUNT_KINDS, required: true },
+    value: { type: Number, required: true, min: 0 },
+  },
+  { _id: false },
+);
 
 /**
  * One BillingSoft customer: one Dominican taxpayer (BILLINGSOFT_ARCHITECTURE.md §4.3). Global, not
@@ -29,6 +39,11 @@ const organizationSchema = new Schema(
     plan: { type: String, enum: PLAN_IDS, required: true },
     /** How it pays for the plan: monthly, or a year at a time with the annual discount. */
     billingInterval: { type: String, enum: BILLING_INTERVALS, required: true, default: 'monthly' },
+    /**
+     * A discount an operator granted on the plan's price, until an operator removes it. Never on a
+     * custom plan or a partner's customer: neither is charged a published price by BillingSoft.
+     */
+    discount: { type: discountSchema },
     /**
      * Set when it signed up for a free trial: the trial ends then. Absent once subscribed, and for
      * Organizations an operator or a partner provisioned.
