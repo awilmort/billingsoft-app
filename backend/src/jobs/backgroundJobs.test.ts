@@ -64,14 +64,22 @@ describe('startBackgroundJobs', () => {
 
   it('charges the month that ended when told monthly billing runs here, and not otherwise', async () => {
     const outbox = new TestOutbox();
-    await Organization.create({
+    const hotel = await Organization.create({
       razonSocial: 'Hotel',
       rnc: '131000500',
       plan: 'pro',
       address: 'Calle 1',
       email: 'hotel@example.com',
-      createdAt: new Date('2026-08-01T12:00:00Z'),
     });
+    await Organization.collection.updateOne(
+      { _id: hotel._id },
+      {
+        $set: {
+          createdAt: new Date('2026-08-01T12:00:00Z'),
+          'contract.startedAt': new Date('2026-08-01T12:00:00Z'),
+        },
+      },
+    );
     const config = { DGII_ENVIRONMENT: 'testecf' as const, TOTP_ENCRYPTION_KEY: TEST_TOTP_KEY };
     const deps = {
       emailSender: outbox,

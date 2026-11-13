@@ -20,15 +20,35 @@ export const round2 = (amount: number): number => fromCents(toCents(amount));
 const divRound = (n: number, d: number) => Math.floor((n * 2 + d) / (d * 2));
 
 /**
- * The share of `period` a plan that began at `startedAt` is charged for: all of it, but the month
- * it began, which counts from the day it began (inclusive), in Dominican time. A plan that began
- * after the period is charged all of it too: whatever it was then is not known.
+ * The days of `period` a term of a plan covers, in Dominican time: `from` and `to` are day numbers
+ * (inclusive) out of the month's `of` days, and `count` how many of them. The day a term began is
+ * its first day, and the day it ended (a plan change takes effect that day) is the first day of the
+ * next one, so consecutive terms never share a day. A term that began after the period, or ended
+ * before it, covers none.
  */
-export function proration(period: string, startedAt: Date): number {
-  if (dominicanPeriod(startedAt) !== period) return 1;
-  const days = Number(dominicanDate(new Date(periodBounds(period).end.getTime() - 1)).slice(8));
-  const startDay = Number(dominicanDate(startedAt).slice(8));
-  return Math.round(((days - startDay + 1) / days) * 10_000) / 10_000;
+export function termDays(
+  period: string,
+  startedAt: Date,
+  endedAt?: Date,
+): { from: number; to: number; of: number; count: number } {
+  const of = Number(dominicanDate(new Date(periodBounds(period).end.getTime() - 1)).slice(8));
+  const dayIn = (instant: Date, before: number, after: number) => {
+    const month = dominicanPeriod(instant);
+    return month < period
+      ? before
+      : month > period
+        ? after
+        : Number(dominicanDate(instant).slice(8));
+  };
+  const from = dayIn(startedAt, 1, of + 1);
+  const to = endedAt ? dayIn(endedAt, 1, of + 1) - 1 : of;
+  return { from, to, of, count: Math.max(0, to - from + 1) };
+}
+
+/** The share of `period` a term covers (`termDays`), to four decimals. */
+export function termShare(period: string, startedAt: Date, endedAt?: Date): number {
+  const { count, of } = termDays(period, startedAt, endedAt);
+  return Math.round((count / of) * 10_000) / 10_000;
 }
 
 /**

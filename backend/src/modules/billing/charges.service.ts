@@ -1,8 +1,10 @@
 import {
   planChargeOf,
   pricedPlanOf,
+  type BillingInterval,
   type ChargeLine,
   type MonthlyPrices,
+  type PlanId,
   type PricedPlanId,
   type RunBillingResponse,
 } from '@billingsoft/shared';
@@ -25,7 +27,14 @@ import { billingOf } from '../subscriptions/billing';
 import { transactionsByOrganization } from '../subscriptions/usage';
 import { BillingCharge, type BillingChargeAttributes } from './billingCharge.model';
 import { BillingPayment } from './billingPayment.model';
-import { annualTermStartsIn, chargeTotals, periodLabelEs, pesos, proration } from './chargeMath';
+import {
+  annualTermStartsIn,
+  chargeTotals,
+  periodLabelEs,
+  pesos,
+  termDays,
+  termShare,
+} from './chargeMath';
 import { nextSequence } from './counter.model';
 import { currentPrices } from './planPrices';
 import { billingRecipient } from './recipient';
@@ -62,71 +71,172 @@ export function notChargedReason(
 const shorten = (text: string, length: number) =>
   text.length > length ? `${text.slice(0, length - 1)}…` : text;
 
+type CustomerRef = { id: string; razonSocial: string; rnc: string };
+
+/** One stretch of an Organization's life on one plan and billing interval. */
+interface Term {
+  plan: PlanId;
+  billingInterval: BillingInterval;
+  /** What the plan cost a month under it; the price list's for an Organization that predates it. */
+  monthlyPrice?: number;
+  startedAt: Date;
+  /** Absent on the term it is on now. */
+  endedAt?: Date;
+}
+
 /**
- * The lines one Organization's plan and extra transactions come to for `period`: the plan (a month,
- * prorated from the day it began in its first month, or a year in the month an annual term begins)
- * and the transactions beyond those it includes. For a partner's customer, `customer` names it on
- * each line: it is the partner that is charged.
+ * The terms of `organization` that are charged, oldest first: the ones a plan or interval change,
+ * or a deactivation, ended (`previousContracts`) and the one it is on, if it is active and its
+ * plan has a price.
  */
-export function linesOf(input: {
+export function termsOf(organization: OrganizationDocument): Term[] {
+  const previous: Term[] = organization.previousContracts.map(
+    ({ plan, billingInterval, monthlyPrice, startedAt, endedAt }) => ({
+      plan,
+      billingInterval,
+      monthlyPrice,
+      startedAt,
+      endedAt,
+    }),
+  );
+  if (!organization.isActive || !pricedPlanOf(organization.plan)) return previous;
+  return [
+    ...previous,
+    {
+      plan: organization.plan,
+      billingInterval: organization.billingInterval,
+      monthlyPrice: organization.contract?.monthlyPrice,
+      startedAt: organization.contract?.startedAt ?? organization.createdAt,
+    },
+  ];
+}
+
+interface LineInput {
+  organization: OrganizationDocument;
+  term: Term;
+  prices: MonthlyPrices;
+  /** For a partner's customer: names it on the line, since it is the partner that is charged. */
+  customer?: CustomerRef;
+}
+
+const subjectOf = (customer?: CustomerRef) =>
+  customer ? `Cliente ${shorten(customer.razonSocial, 80)} — ` : '';
+
+/** What `organization` is billed as under `term`: its discount, with the term's plan and price. */
+const billedUnder = (organization: OrganizationDocument, term: Term) => ({
+  ...organization.toObject(),
+  plan: term.plan,
+  billingInterval: term.billingInterval,
+  contract:
+    term.monthlyPrice === undefined
+      ? undefined
+      : { monthlyPrice: term.monthlyPrice, startedAt: term.startedAt },
+});
+
+/**
+ * The plan's line of the charge for `period` for one term: the days of the month the term covers
+ * (all of it, but the month the plan began and the month it was changed in, which are charged in
+ * parts), or a year in the month an annual term began. None when the term costs nothing in
+ * `period`: it covers none of it, an annual term began in another month, or a discount covers it.
+ */
+export function planLine({
+  organization,
+  term,
+  period,
+  prices,
+  customer,
+}: LineInput & { period: string }): ChargeLine | undefined {
+  const priced = pricedPlanOf(term.plan);
+  if (!priced) return undefined;
+  const billing = billingOf(billedUnder(organization, term), 0, prices);
+  const annual = term.billingInterval === 'annual';
+  const days = termDays(period, term.startedAt, term.endedAt);
+  const share = termShare(period, term.startedAt, term.endedAt);
+  const plan = annual
+    ? annualTermStartsIn(period, term.startedAt)
+      ? planChargeOf(priced, 'annual', billing.discount, billing.monthlyPrice)
+      : undefined
+    : planChargeOf(priced, 'monthly', billing.discount, billing.monthlyPrice, share);
+  if (!plan || plan.total <= 0) return undefined;
+
+  const discount = billing.discount && plan.discountAmount > 0 ? billing.discount : undefined;
+  const prorated = !annual && share < 1;
+  const product = customer
+    ? ''
+    : priced === 'partner'
+      ? 'Tarifa de plataforma BillingSoft — '
+      : 'Suscripción BillingSoft — ';
+  const label = periodLabelEs(period);
+  const description =
+    `${subjectOf(customer)}${product}plan ${PLAN_NAME_ES[priced]}` +
+    (annual ? `, pago anual (desde ${label})` : ` (${label})`) +
+    (prorated
+      ? `, proporcional ${Math.round(share * 100)}% (del ${days.from} al ${days.to})`
+      : '') +
+    (discount
+      ? `, descuento ${discount.kind === 'percent' ? `${discount.value}%` : pesos(discount.value)}`
+      : '');
+  return {
+    kind: 'plan',
+    description,
+    amount: plan.total,
+    ...(discount && { discount: { ...discount, amount: plan.discountAmount } }),
+    ...(prorated && { proration: share }),
+    ...(customer && { customer }),
+  };
+}
+
+/**
+ * The line for the transactions an Organization issued in `period` beyond those the plan it ended
+ * the month on includes, at that plan's price: the last of its `terms` that covers the month.
+ */
+export function overageLine({
+  organization,
+  terms,
+  period,
+  used,
+  prices,
+  customer,
+}: Omit<LineInput, 'term'> & { terms: Term[]; period: string; used: number }):
+  ChargeLine | undefined {
+  const last = terms.findLast(
+    (term) => pricedPlanOf(term.plan) && termDays(period, term.startedAt, term.endedAt).count > 0,
+  );
+  if (!last) return undefined;
+  const billing = billingOf(billedUnder(organization, last), used, prices);
+  if (!(billing.extra > 0 && billing.overageAmount && billing.overageUnitPrice)) return undefined;
+  return {
+    kind: 'overage',
+    description: `${subjectOf(customer)}${billing.extra} transacciones adicionales × ${pesos(billing.overageUnitPrice)} (${periodLabelEs(period)})`,
+    amount: billing.overageAmount,
+    ...(customer && { customer }),
+  };
+}
+
+/** Every line one Organization adds to the charge for `period`: its plan terms, then its extras. */
+function linesOf(input: {
   organization: OrganizationDocument;
   period: string;
   used: number;
   prices: MonthlyPrices;
-  customer?: { id: string; razonSocial: string; rnc: string };
+  customer?: CustomerRef;
 }): ChargeLine[] {
   const { organization, period, used, prices, customer } = input;
-  const priced = pricedPlanOf(organization.plan);
-  if (!priced) return [];
-  const billing = billingOf(organization, used, prices);
-  const startedAt = organization.contract?.startedAt ?? organization.createdAt;
-  const subject = customer ? `Cliente ${shorten(customer.razonSocial, 80)} — ` : '';
-  const label = periodLabelEs(period);
-  const lines: ChargeLine[] = [];
-
-  const share = proration(period, startedAt);
-  const plan =
-    organization.billingInterval === 'monthly'
-      ? planChargeOf(priced, 'monthly', billing.discount, billing.monthlyPrice, share)
-      : annualTermStartsIn(period, startedAt)
-        ? planChargeOf(priced, 'annual', billing.discount, billing.monthlyPrice)
-        : undefined;
-  if (plan && plan.total > 0) {
-    const discount = billing.discount && plan.discountAmount > 0 ? billing.discount : undefined;
-    const prorated = organization.billingInterval === 'monthly' && share < 1;
-    const product = customer
-      ? ''
-      : priced === 'partner'
-        ? 'Tarifa de plataforma BillingSoft — '
-        : 'Suscripción BillingSoft — ';
-    const description =
-      `${subject}${product}plan ${PLAN_NAME_ES[priced]}` +
-      (organization.billingInterval === 'annual'
-        ? `, pago anual (desde ${label})`
-        : ` (${label})`) +
-      (prorated ? `, proporcional ${Math.round(share * 100)}%` : '') +
-      (discount
-        ? `, descuento ${discount.kind === 'percent' ? `${discount.value}%` : pesos(discount.value)}`
-        : '');
-    lines.push({
-      kind: 'plan',
-      description,
-      amount: plan.total,
-      ...(discount && { discount: { ...discount, amount: plan.discountAmount } }),
-      ...(prorated && { proration: share }),
-      ...(customer && { customer }),
-    });
-  }
-  if (billing.extra > 0 && billing.overageAmount && billing.overageUnitPrice) {
-    lines.push({
-      kind: 'overage',
-      description: `${subject}${billing.extra} transacciones adicionales × ${pesos(billing.overageUnitPrice)} (${label})`,
-      amount: billing.overageAmount,
-      ...(customer && { customer }),
-    });
-  }
-  return lines;
+  const terms = termsOf(organization);
+  return [
+    ...terms.map((term) => planLine({ organization, term, period, prices, customer })),
+    overageLine({ organization, terms, period, used, prices, customer }),
+  ].filter((line): line is ChargeLine => line !== undefined);
 }
+
+/**
+ * Which Organizations can owe for `period`: the active ones, and those a deactivation ended a term
+ * of during or after it. A deactivated Organization is still charged for the days it was active
+ * and what it used in them.
+ */
+const mayOweFor = (period: string) => ({
+  $or: [{ isActive: true }, { 'previousContracts.endedAt': { $gte: periodBounds(period).start } }],
+});
 
 export interface ChargesDependencies {
   logger: Logger;
@@ -157,10 +267,11 @@ export interface GenerateOptions {
 
 /**
  * Monthly charges (BILLINGSOFT_ARCHITECTURE.md §4.6): what each Organization owes BillingSoft for a
- * month that has ended — its plan, its extra transactions, and, for a partner, its customers' plans
- * at the partner's price. Generated in arrears, once per Organization and month; the run is
- * idempotent, so running it again, or after the server was down, creates only what is missing.
- * A charge is an amount to collect; the e-CF is issued when a payment is recorded.
+ * month that has ended — its plan (in parts, when it began or changed plan in the month), its extra
+ * transactions, and, for a partner, its customers' plans at the partner's price. Generated in
+ * arrears, once per Organization and month; the run is idempotent, so running it again, or after
+ * the server was down, creates only what is missing. A charge is an amount to collect; the e-CF is
+ * issued when a payment is recorded.
  */
 export function createCharges({ logger, now, emailSender, appOrigin }: ChargesDependencies) {
   /** The id of BillingSoft's own Organization, named by the RNC the API was told. */
@@ -224,10 +335,11 @@ export function createCharges({ logger, now, emailSender, appOrigin }: ChargesDe
       created: false,
       reason,
     });
-    if (
-      notChargedReason(organization, issuerId) ||
-      (options.respectPause && organization.billing?.paused)
-    ) {
+    // A quoted plan is not charged here, but the days an Organization spent on a priced plan
+    // before moving to it are.
+    const reason = notChargedReason(organization, issuerId);
+    const owesPricedTerms = reason === 'custom' && termsOf(organization).length > 0;
+    if ((reason && !owesPricedTerms) || (options.respectPause && organization.billing?.paused)) {
       return skip('not_chargeable');
     }
     if (dominicanPeriod(organization.createdAt) > period) return skip('nothing_to_charge');
@@ -240,7 +352,7 @@ export function createCharges({ logger, now, emailSender, appOrigin }: ChargesDe
     if (existing) return { document: existing, created: false, reason: 'exists' };
 
     const customers = isPartnerPlan(organization.plan)
-      ? await Organization.find({ partnerId: organization._id, isActive: true }).sort({
+      ? await Organization.find({ partnerId: organization._id, ...mayOweFor(period) }).sort({
           createdAt: 1,
           _id: 1,
         })
@@ -253,21 +365,19 @@ export function createCharges({ logger, now, emailSender, appOrigin }: ChargesDe
     );
     const lines = [
       ...linesOf({ organization, period, prices, used: used.get(String(organization._id)) ?? 0 }),
-      ...customers
-        .filter((customer) => dominicanPeriod(customer.createdAt) <= period)
-        .flatMap((customer) =>
-          linesOf({
-            organization: customer,
-            period,
-            prices,
-            used: used.get(String(customer._id)) ?? 0,
-            customer: {
-              id: String(customer._id),
-              razonSocial: customer.razonSocial,
-              rnc: customer.rnc,
-            },
-          }),
-        ),
+      ...customers.flatMap((customer) =>
+        linesOf({
+          organization: customer,
+          period,
+          prices,
+          used: used.get(String(customer._id)) ?? 0,
+          customer: {
+            id: String(customer._id),
+            razonSocial: customer.razonSocial,
+            rnc: customer.rnc,
+          },
+        }),
+      ),
     ];
     if (lines.length === 0) return skip('nothing_to_charge');
 
@@ -323,10 +433,13 @@ export function createCharges({ logger, now, emailSender, appOrigin }: ChargesDe
       const summary = { period, created: 0, existing: 0, skipped: 0, failed: 0 };
       const issuerId = await issuerOrganizationId(issuerRnc);
       const organizations = await Organization.find({
-        isActive: true,
+        $and: [
+          mayOweFor(period),
+          // A quoted plan has nothing to charge, unless it was a priced one earlier.
+          { $or: [{ plan: { $ne: 'custom' } }, { 'previousContracts.0': { $exists: true } }] },
+        ],
         partnerId: null,
         trialEndsAt: null,
-        plan: { $ne: 'custom' },
         'billing.paused': { $ne: true },
         ...(issuerId && { _id: { $ne: issuerId } }),
       }).sort({ createdAt: 1, _id: 1 });

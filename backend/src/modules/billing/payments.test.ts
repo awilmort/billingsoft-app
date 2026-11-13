@@ -194,7 +194,12 @@ describe('recording a payment', () => {
     });
     await Organization.collection.updateOne(
       { _id: other._id },
-      { $set: { createdAt: new Date('2026-09-01T12:00:00Z') } },
+      {
+        $set: {
+          createdAt: new Date('2026-09-01T12:00:00Z'),
+          'contract.startedAt': new Date('2026-09-01T12:00:00Z'),
+        },
+      },
     );
     const next = generateChargeResponseSchema.parse(
       (

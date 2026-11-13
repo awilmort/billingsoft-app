@@ -36,6 +36,10 @@ export function previousPeriod(period: string): string {
     : `${String(year).padStart(4, '0')}-${String(month - 1).padStart(2, '0')}`;
 }
 
+/** The first instant of the Dominican day after the one `instant` falls on. */
+export const nextDominicanMidnight = (instant: Date): Date =>
+  new Date(`${addDays(dominicanDate(instant), 1)}T00:00:00${DOMINICAN_OFFSET}`);
+
 /** Whole months from `from` to `to` (`YYYY-MM`): negative when `to` is earlier. */
 export function monthsBetween(from: string, to: string): number {
   const index = (period: string) => {

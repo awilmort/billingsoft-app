@@ -152,7 +152,37 @@ describe('a monthly charge', () => {
     const charge = await created(id);
 
     expect(charge.lines[0]).toMatchObject({ amount: 412.88, proration: 0.5161 });
-    expect(charge.lines[0]!.description).toContain('proporcional 52%');
+    expect(charge.lines[0]!.description).toContain('proporcional 52% (del 16 al 31)');
+  });
+
+  it('charges the following month in full', async () => {
+    const id = await organization('pro', {}, '2026-10-16T14:00:00Z');
+    await created(id);
+    clock.advance(20 * 24 * 60 * 60 * 1000);
+    // An operator's session lasts 12 hours: a new day's request is a new sign-in.
+    const december = await operatorClient(app, 'december@billingsoft.net');
+
+    const res = await december.post('/billing/charges/generate', {
+      organizationId: String(id),
+      period: '2026-11',
+    });
+
+    expect(generateChargeResponseSchema.parse(res.body).charge!.lines).toEqual([
+      {
+        kind: 'plan',
+        description: 'Suscripción BillingSoft — plan Pro (noviembre 2026)',
+        amount: 800,
+      },
+    ]);
+  });
+
+  it('charges nothing for a month before the plan began', async () => {
+    const id = await organization('pro', {}, '2026-10-10T14:00:00Z');
+
+    expect(generateChargeResponseSchema.parse((await generate(id, '2026-09')).body)).toMatchObject({
+      created: false,
+      reason: 'nothing_to_charge',
+    });
   });
 
   it('takes the discount off the plan: a percentage, or pesos by the share of the month', async () => {
@@ -200,9 +230,24 @@ describe('a monthly charge', () => {
     expect(charge).toMatchObject({ subtotal: 484.5, itbis: 87.21, total: 571.71 });
   });
 
+  it('charges the extra transactions of an annual plan in the months it is not charged', async () => {
+    const context = billingTestApp();
+    const issuer = await billingOrganization(context, '131000200');
+    const template = await productionTemplate(issuer.admin, issuer.customerId);
+    const id = await organization(
+      'essential',
+      { billingInterval: 'annual' },
+      '2026-09-10T14:00:00Z',
+    );
+    await seedTransactions(issuer.organizationId, template, id, 302, { issuedOn: '2026-10-05' });
+
+    const charge = await created(id);
+
+    expect(charge.lines.map((line) => [line.kind, line.amount])).toEqual([['overage', 9.5]]);
+  });
+
   it('charges a year in the month an annual term began, and nothing in the months between', async () => {
     const id = await organization('pro', { billingInterval: 'annual' }, '2026-10-10T14:00:00Z');
-    await Organization.updateOne({ _id: id }, { billingInterval: 'annual' });
 
     const charge = await created(id);
 
@@ -241,6 +286,339 @@ describe('a monthly charge', () => {
   });
 });
 
+/** What a plan change leaves on an Organization: the term it ended, and the one it is on now. */
+async function changedPlan(
+  id: Types.ObjectId,
+  from: {
+    plan: PlanId;
+    billingInterval?: 'monthly' | 'annual';
+    monthlyPrice: number;
+    startedAt: string;
+  },
+  to: { plan: PlanId; monthlyPrice: number; startedAt: string },
+) {
+  await Organization.collection.updateOne(
+    { _id: id },
+    {
+      $set: {
+        plan: to.plan,
+        contract: { monthlyPrice: to.monthlyPrice, startedAt: new Date(to.startedAt) },
+        previousContracts: [
+          {
+            plan: from.plan,
+            billingInterval: from.billingInterval ?? 'monthly',
+            monthlyPrice: from.monthlyPrice,
+            startedAt: new Date(from.startedAt),
+            endedAt: new Date(to.startedAt),
+          },
+        ],
+      },
+    },
+  );
+}
+
+describe('a plan change in the month', () => {
+  const SEP_1 = '2026-09-01T12:00:00Z';
+  const OCT_16 = '2026-10-16T14:00:00Z';
+
+  it('charges each part of the month at the plan it was on: the day of the change is the new plan’s', async () => {
+    const id = await organization('essential', {}, SEP_1);
+    await changedPlan(
+      id,
+      { plan: 'essential', monthlyPrice: 475, startedAt: SEP_1 },
+      { plan: 'pro', monthlyPrice: 800, startedAt: OCT_16 },
+    );
+
+    const charge = await created(id);
+
+    // 1 to 15 October on Esencial (15/31 of 475), 16 to 31 on Pro (16/31 of 800).
+    expect(charge.lines.map((line) => [line.description, line.amount, line.proration])).toEqual([
+      [
+        'Suscripción BillingSoft — plan Esencial (octubre 2026), proporcional 48% (del 1 al 15)',
+        229.85,
+        0.4839,
+      ],
+      [
+        'Suscripción BillingSoft — plan Pro (octubre 2026), proporcional 52% (del 16 al 31)',
+        412.88,
+        0.5161,
+      ],
+    ]);
+    expect(charge.subtotal).toBe(642.73);
+  });
+
+  it('keeps charging the price each part contracted, not the list price', async () => {
+    const id = await organization('essential', {}, SEP_1);
+    await changedPlan(
+      id,
+      { plan: 'essential', monthlyPrice: 400, startedAt: SEP_1 },
+      { plan: 'pro', monthlyPrice: 700, startedAt: OCT_16 },
+    );
+    await setPlanPrice('essential', 600, 'ops@billingsoft.net', TODAY);
+    await setPlanPrice('pro', 1000, 'ops@billingsoft.net', TODAY);
+
+    const charge = await created(id);
+
+    expect(charge.lines.map((line) => line.amount)).toEqual([193.56, 361.27]);
+  });
+
+  it('charges a change made after the month in the month it happened, not the one before', async () => {
+    const id = await organization('essential', {}, SEP_1);
+    await changedPlan(
+      id,
+      { plan: 'essential', monthlyPrice: 475, startedAt: SEP_1 },
+      { plan: 'pro', monthlyPrice: 800, startedAt: '2026-11-05T14:00:00Z' },
+    );
+
+    const charge = await created(id);
+
+    expect(charge.lines.map((line) => [line.description, line.amount])).toEqual([
+      ['Suscripción BillingSoft — plan Esencial (octubre 2026)', 475],
+    ]);
+  });
+
+  it('charges the extra transactions by the plan the Organization ended the month on', async () => {
+    const context = billingTestApp();
+    const issuer = await billingOrganization(context, '131000200');
+    const template = await productionTemplate(issuer.admin, issuer.customerId);
+    const id = await organization('pro', {}, SEP_1);
+    // Moved down to Esencial (300 transactions) on the 16th: 400 issued is 100 over.
+    await changedPlan(
+      id,
+      { plan: 'pro', monthlyPrice: 800, startedAt: SEP_1 },
+      { plan: 'essential', monthlyPrice: 475, startedAt: OCT_16 },
+    );
+    await seedTransactions(issuer.organizationId, template, id, 400, { issuedOn: '2026-10-20' });
+
+    const charge = await created(id);
+
+    expect(charge.lines.map((line) => line.kind)).toEqual(['plan', 'plan', 'overage']);
+    expect(charge.lines[2]).toMatchObject({
+      description: '100 transacciones adicionales × RD$4.75 (octubre 2026)',
+      amount: 475,
+    });
+  });
+
+  it('charges the months of a plan that went from annual to monthly, and not a year again', async () => {
+    const id = await organization(
+      'essential',
+      { billingInterval: 'annual' },
+      '2026-01-10T14:00:00Z',
+    );
+    await changedPlan(
+      id,
+      {
+        plan: 'essential',
+        billingInterval: 'annual',
+        monthlyPrice: 475,
+        startedAt: '2026-01-10T14:00:00Z',
+      },
+      { plan: 'essential', monthlyPrice: 475, startedAt: OCT_16 },
+    );
+    await Organization.collection.updateOne({ _id: id }, { $set: { billingInterval: 'monthly' } });
+
+    const charge = await created(id);
+
+    // The annual term was charged in January; October has only the monthly part, from the 16th.
+    expect(charge.lines.map((line) => [line.amount, line.proration])).toEqual([[245.15, 0.5161]]);
+  });
+
+  it('names each customer’s parts on a partner’s charge, and charges a customer from the day it joined', async () => {
+    const partner = await organization('partner', {}, SEP_1);
+    const changed = await customerOf(partner, 'essential', {}, SEP_1);
+    await changedPlan(
+      changed,
+      { plan: 'essential', monthlyPrice: 475, startedAt: SEP_1 },
+      { plan: 'pro', monthlyPrice: 800, startedAt: OCT_16 },
+    );
+    await customerOf(partner, 'essential', {}, '2026-10-20T14:00:00Z');
+
+    const charge = await created(partner);
+
+    expect(charge.lines.map((line) => line.customer?.razonSocial ?? 'partner')).toEqual([
+      'partner',
+      'Cliente essential',
+      'Cliente essential',
+      'Cliente essential',
+    ]);
+    // 475 × 15/31, 800 × 16/31 and 475 × 12/31, each less the partner's 30%.
+    expect(charge.lines.map((line) => line.amount)).toEqual([1500, 160.89, 289.02, 128.71]);
+  });
+});
+
+/**
+ * What a deactivation leaves on an Organization: the term it ended (the deactivation ends it with
+ * its day, so `endedAt` is the next midnight in Santo Domingo, 04:00 UTC), and, when it was
+ * reactivated, the contract it began again from `reactivatedAt`.
+ */
+async function deactivated(
+  id: Types.ObjectId,
+  term: { plan: PlanId; monthlyPrice: number; startedAt: string },
+  endedAt: string,
+  reactivatedAt?: string,
+) {
+  await Organization.collection.updateOne(
+    { _id: id },
+    {
+      $set: {
+        isActive: reactivatedAt !== undefined,
+        ...(reactivatedAt && {
+          contract: { monthlyPrice: term.monthlyPrice, startedAt: new Date(reactivatedAt) },
+        }),
+        previousContracts: [
+          {
+            plan: term.plan,
+            billingInterval: 'monthly',
+            monthlyPrice: term.monthlyPrice,
+            startedAt: new Date(term.startedAt),
+            endedAt: new Date(endedAt),
+          },
+        ],
+      },
+    },
+  );
+}
+
+describe('a deactivation in the month', () => {
+  const SEP_1 = '2026-09-01T12:00:00Z';
+  // Deactivated on 20 October: that day is charged, so the term ends at the start of the 21st.
+  const OCT_20_END = '2026-10-21T04:00:00Z';
+
+  it('charges a partner for the days its customer was active, and what it used in them', async () => {
+    const context = billingTestApp();
+    const issuer = await billingOrganization(context, '131000200');
+    const template = await productionTemplate(issuer.admin, issuer.customerId);
+    const partner = await organization('partner', {}, SEP_1);
+    const customer = await customerOf(partner, 'essential', {}, SEP_1);
+    await seedTransactions(issuer.organizationId, template, customer, 302, {
+      issuedOn: '2026-10-05',
+    });
+    await deactivated(
+      customer,
+      { plan: 'essential', monthlyPrice: 475, startedAt: SEP_1 },
+      OCT_20_END,
+    );
+
+    const charge = await created(partner);
+
+    // 1 to 20 October, the 20th included: 20/31 of 475, less the partner's 30%; and its 2 extra
+    // transactions at RD$4.75.
+    expect(charge.lines.map((line) => [line.kind, line.amount, line.proration])).toEqual([
+      ['plan', 1500, undefined],
+      ['plan', 214.53, 0.6452],
+      ['overage', 9.5, undefined],
+    ]);
+    expect(charge.lines[1]!.description).toContain('(del 1 al 20)');
+    expect(charge.lines[2]!.customer).toMatchObject({ razonSocial: 'Cliente essential' });
+  });
+
+  it('charges the following month nothing for it', async () => {
+    const partner = await organization('partner', {}, SEP_1);
+    const customer = await customerOf(partner, 'essential', {}, SEP_1);
+    await deactivated(
+      customer,
+      { plan: 'essential', monthlyPrice: 475, startedAt: SEP_1 },
+      OCT_20_END,
+    );
+    clock.advance(20 * 24 * 60 * 60 * 1000);
+    const december = await operatorClient(app, 'december@billingsoft.net');
+
+    const res = await december.post('/billing/charges/generate', {
+      organizationId: String(partner),
+      period: '2026-11',
+    });
+
+    expect(generateChargeResponseSchema.parse(res.body).charge!.lines).toHaveLength(1);
+  });
+
+  it('charges the days of both stretches of a customer that was reactivated, and not the gap', async () => {
+    const partner = await organization('partner', {}, SEP_1);
+    const customer = await customerOf(partner, 'essential', {}, SEP_1);
+    // Active until 10 October (that day included), active again from the 20th.
+    await deactivated(
+      customer,
+      { plan: 'essential', monthlyPrice: 475, startedAt: SEP_1 },
+      '2026-10-11T04:00:00Z',
+      '2026-10-20T14:00:00Z',
+    );
+
+    const charge = await created(partner);
+
+    expect(charge.lines.map((line) => line.description.match(/\(del \d+ al \d+\)/)?.[0])).toEqual([
+      undefined,
+      '(del 1 al 10)',
+      '(del 20 al 31)',
+    ]);
+  });
+
+  it('charges an Organization the monthly run would have skipped for being inactive: its last month', async () => {
+    const recent = await organization('pro', {}, SEP_1);
+    await deactivated(recent, { plan: 'pro', monthlyPrice: 800, startedAt: SEP_1 }, OCT_20_END);
+    const longAgo = await organization('pro', {}, SEP_1);
+    await deactivated(
+      longAgo,
+      { plan: 'pro', monthlyPrice: 800, startedAt: SEP_1 },
+      '2026-09-15T04:00:00Z',
+    );
+
+    const summary = runBillingResponseSchema.parse(
+      (await operator.post('/billing/charges/run')).body,
+    );
+
+    expect(summary).toMatchObject({ period: '2026-10', created: 1 });
+    const [charge] = await BillingCharge.find().lean();
+    expect(String(charge!.organizationId)).toBe(String(recent));
+    // 1 to 20 October: 20/31 of 800, the share rounded to four decimals first.
+    expect(charge!.lines[0]).toMatchObject({ amount: 516.16, proration: 0.6452 });
+  });
+
+  it('charges the days an Organization deactivated on the day it began was active: that one', async () => {
+    const id = await organization('pro', {}, '2026-10-20T14:00:00Z');
+    await deactivated(
+      id,
+      { plan: 'pro', monthlyPrice: 800, startedAt: '2026-10-20T14:00:00Z' },
+      OCT_20_END,
+    );
+
+    const charge = await created(id);
+
+    expect(charge.lines[0]).toMatchObject({ amount: 25.84, proration: 0.0323 });
+  });
+});
+
+describe('a move to a quoted plan in the month', () => {
+  it('charges the days spent on the priced plan before it, and nothing after', async () => {
+    const id = await organization('pro', {}, '2026-09-01T12:00:00Z');
+    await Organization.collection.updateOne(
+      { _id: id },
+      {
+        $set: {
+          plan: 'custom',
+          previousContracts: [
+            {
+              plan: 'pro',
+              billingInterval: 'monthly',
+              monthlyPrice: 800,
+              startedAt: new Date('2026-09-01T12:00:00Z'),
+              endedAt: new Date('2026-10-11T14:00:00Z'),
+            },
+          ],
+        },
+        $unset: { contract: '' },
+      },
+    );
+
+    const summary = runBillingResponseSchema.parse(
+      (await operator.post('/billing/charges/run')).body,
+    );
+
+    expect(summary).toMatchObject({ period: '2026-10', created: 1 });
+    const [charge] = await BillingCharge.find().lean();
+    // 1 to 10 October: 10/31 of 800.
+    expect(charge!.lines.map((line) => [line.amount, line.proration])).toEqual([[258.08, 0.3226]]);
+  });
+});
+
 describe('a partner’s charge', () => {
   it('is its platform fee and each active customer’s plan at the partner’s price', async () => {
     const partner = await organization('partner');
@@ -253,7 +631,7 @@ describe('a partner’s charge', () => {
     expect(charge.lines.map((line) => [line.description, line.amount])).toEqual([
       ['Tarifa de plataforma BillingSoft — plan Socio (octubre 2026)', 1500],
       [
-        'Cliente Cliente essential — plan Esencial (octubre 2026), proporcional 97%, descuento 30%',
+        'Cliente Cliente essential — plan Esencial (octubre 2026), proporcional 97% (del 2 al 31), descuento 30%',
         321.76,
       ],
       ['Cliente Cliente pro — plan Pro, pago anual (desde octubre 2026), descuento 30%', 6048],
@@ -318,7 +696,7 @@ describe('who is not charged', () => {
   it('an Organization that began after the month: it owes nothing for it', async () => {
     const id = await organization('pro', { createdAt: new Date('2026-11-02T12:00:00Z') });
 
-    expect(generateChargeResponseSchema.parse((await generate(id)).body).reason).toBe(
+    expect(generateChargeResponseSchema.parse((await generate(id, '2026-10')).body).reason).toBe(
       'nothing_to_charge',
     );
   });

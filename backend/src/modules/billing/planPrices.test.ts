@@ -1,7 +1,7 @@
 import { billingPlansResponseSchema, planCatalog } from '@billingsoft/shared';
 import type { Express } from 'express';
 import request from 'supertest';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { adminHeaders, buildTestApp } from '../../../test/app';
 import { useTestDatabase } from '../../../test/database';
 import { operatorClient, type OperatorClient } from '../../../test/operator';
@@ -129,6 +129,120 @@ describe('what an Organization contracts', () => {
     annual.billingInterval = 'annual';
     await annual.save();
     expect((await contractOf(org._id))!.startedAt.getTime()).toBeGreaterThan(first.getTime());
+  });
+
+  describe('what a change leaves behind', () => {
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    const on = (instant: string) => {
+      vi.useFakeTimers({ toFake: ['Date'], now: new Date(instant) });
+    };
+    const subscribe = (fields: Record<string, unknown> = {}) =>
+      Organization.create({
+        razonSocial: 'Hotel',
+        rnc: '131000001',
+        plan: 'essential',
+        address: 'Calle 1',
+        ...fields,
+      });
+    const previousOf = async (id: unknown) =>
+      (await Organization.findById(id).lean())!.previousContracts;
+
+    it('keeps the contract a plan change or an interval change ends, ended that day', async () => {
+      on('2026-11-01T14:00:00Z');
+      const org = await subscribe();
+      on('2026-11-16T14:00:00Z');
+
+      const changed = (await Organization.findById(org._id))!;
+      changed.plan = 'pro';
+      await changed.save();
+      on('2026-12-02T14:00:00Z');
+      const annual = (await Organization.findById(org._id))!;
+      annual.billingInterval = 'annual';
+      await annual.save();
+
+      expect(await previousOf(org._id)).toEqual([
+        {
+          plan: 'essential',
+          billingInterval: 'monthly',
+          monthlyPrice: 475,
+          startedAt: new Date('2026-11-01T14:00:00Z'),
+          endedAt: new Date('2026-11-16T14:00:00Z'),
+        },
+        {
+          plan: 'pro',
+          billingInterval: 'monthly',
+          monthlyPrice: 800,
+          startedAt: new Date('2026-11-16T14:00:00Z'),
+          endedAt: new Date('2026-12-02T14:00:00Z'),
+        },
+      ]);
+      expect((await contractOf(org._id))!.startedAt).toEqual(new Date('2026-12-02T14:00:00Z'));
+    });
+
+    it('keeps the price a term contracted, whatever the list says by then', async () => {
+      on('2026-11-01T14:00:00Z');
+      const org = await subscribe();
+      await setPlanPrice('essential', 600, 'ops@billingsoft.net', NOW);
+      on('2026-11-16T14:00:00Z');
+
+      const changed = (await Organization.findById(org._id))!;
+      changed.plan = 'pro';
+      await changed.save();
+
+      expect((await previousOf(org._id))[0]!.monthlyPrice).toBe(475);
+    });
+
+    it('keeps nothing when something else changes', async () => {
+      const org = await subscribe();
+
+      const renamed = (await Organization.findById(org._id))!;
+      renamed.razonSocial = 'Hotel Nuevo';
+      await renamed.save();
+
+      expect(await previousOf(org._id)).toEqual([]);
+    });
+
+    it('keeps the term of a plan that moves to a custom one, and nothing of a custom one', async () => {
+      on('2026-11-01T14:00:00Z');
+      const org = await subscribe();
+      on('2026-11-10T14:00:00Z');
+      const custom = (await Organization.findById(org._id))!;
+      custom.plan = 'custom';
+      await custom.save();
+      expect(await previousOf(org._id)).toHaveLength(1);
+
+      const priced = (await Organization.findById(org._id))!;
+      priced.plan = 'pro';
+      await priced.save();
+      // The custom plan was quoted, not charged: there is nothing to keep of it.
+      expect(await previousOf(org._id)).toHaveLength(1);
+    });
+
+    it('keeps nothing of a trial, which is not charged, and begins the subscription when it ends', async () => {
+      on('2026-11-01T14:00:00Z');
+      const org = await subscribe({ trialEndsAt: new Date('2026-11-16T14:00:00Z') });
+      await setPlanPrice('essential', 600, 'ops@billingsoft.net', NOW);
+      on('2026-11-05T14:00:00Z');
+      const choosing = (await Organization.findById(org._id))!;
+      choosing.plan = 'pro';
+      await choosing.save();
+      expect(await previousOf(org._id)).toEqual([]);
+
+      on('2026-11-14T14:00:00Z');
+      const ending = (await Organization.findById(org._id))!;
+      ending.set('trialEndsAt', undefined);
+      await ending.save();
+
+      expect(await previousOf(org._id)).toEqual([]);
+      // The price it chose on 5 November, and billing from the day the trial ended.
+      expect(await contractOf(org._id)).toMatchObject({
+        monthlyPrice: 800,
+        startedAt: new Date('2026-11-14T14:00:00Z'),
+      });
+    });
   });
 
   it('has no contract on a custom plan, which is quoted, and drops it when it moves there', async () => {

@@ -8,6 +8,7 @@ import {
 } from '@billingsoft/shared';
 import { model, Schema, type InferSchemaType } from 'mongoose';
 import { pricedPlanOf } from '@billingsoft/shared';
+import { nextDominicanMidnight } from '../../lib/dominicanTime';
 import { currentPrice } from '../billing/planPrices';
 
 /** A discount on the plan's price (shared `planDiscountSchema`): a percentage or an amount in pesos. */
@@ -54,9 +55,9 @@ const organizationSchema = new Schema(
     /**
      * What it contracted: the plan's monthly price on the day it subscribed or last changed plan
      * (a later edit of the price list does not reach it), and when that plan, or its billing
-     * interval, began (the day its first month is prorated from, and the anniversary of an annual
-     * plan). Kept by `save` whenever the plan or the interval changes; absent on a custom plan
-     * (quoted) and on Organizations that predate it, which are charged the list price.
+     * interval, began (the day its first month is charged from, and the anniversary of an annual
+     * plan). Kept by `save` whenever the plan, the interval or the trial changes; absent on a custom
+     * plan (quoted) and on Organizations that predate it, which are charged the list price.
      */
     contract: {
       type: new Schema(
@@ -66,6 +67,26 @@ const organizationSchema = new Schema(
         },
         { _id: false },
       ),
+    },
+    /**
+     * The contracts it had before, from the oldest: what a plan or interval change leaves behind,
+     * so the month it happened in is charged in parts, each at the plan it was on. Only contracts
+     * that were being charged (not a trial's, not a custom plan's). Appended by `save`.
+     */
+    previousContracts: {
+      type: [
+        new Schema(
+          {
+            plan: { type: String, enum: PLAN_IDS, required: true },
+            billingInterval: { type: String, enum: BILLING_INTERVALS, required: true },
+            monthlyPrice: { type: Number, required: true, min: 0 },
+            startedAt: { type: Date, required: true },
+            endedAt: { type: Date, required: true },
+          },
+          { _id: false },
+        ),
+      ],
+      default: [],
     },
     /** How BillingSoft bills it (§4.6). */
     billing: {
@@ -121,21 +142,65 @@ const organizationSchema = new Schema(
 );
 
 /**
- * Keeps `contract`: a plan chosen locks the list price of that day, and a new billing interval
- * restarts the term, whoever changes it (the Organization, its partner, an operator, a sign-up).
- * Updates that bypass `save` (tests) leave it as it is.
+ * Keeps `contract` and `previousContracts` (BILLINGSOFT_ARCHITECTURE.md §4.6): a plan chosen locks
+ * the list price of that day, and a new billing interval restarts the term, whoever changes it (the
+ * Organization, its partner, an operator, a sign-up). The contract that was being charged is kept
+ * in `previousContracts` when it ends, so the month is charged in parts, each at the plan it was on:
+ * - a plan or interval change takes effect now, and the day of the change belongs to the new one;
+ * - a deactivation ends it with the day, which is charged: what an Organization used that day is
+ *   owed, so the term runs to the end of it;
+ * - a reactivation begins a new one at the same price, from now, or from the next day if the
+ *   Organization is reactivated on the day it was deactivated (a day is charged once).
+ * A trial's contract is not kept, since nothing was charged; a trial that ends begins the
+ * subscription that day, at the price chosen when it signed up. Updates that bypass `save` (tests)
+ * leave it as it is.
  */
 organizationSchema.pre('save', async function () {
-  if (!this.isNew && !this.isModified('plan') && !this.isModified('billingInterval')) return;
+  const endsTrial = !this.isNew && this.isModified('trialEndsAt') && !this.trialEndsAt;
+  const changesPlan = this.isModified('plan') || this.isModified('billingInterval');
+  const activation = !this.isNew && this.isModified('isActive');
+  const deactivates = activation && !this.isActive;
+  const reactivates = activation && this.isActive;
+  if (!this.isNew && !endsTrial && !changesPlan && !deactivates && !reactivates) return;
+
+  const now = new Date();
+  if (!this.isNew && (changesPlan || deactivates)) {
+    const before = await model('Organization')
+      .findById(this._id)
+      .session(this.$session())
+      .select('plan billingInterval contract trialEndsAt isActive createdAt')
+      .lean<
+        Pick<
+          OrganizationAttributes,
+          'plan' | 'billingInterval' | 'contract' | 'trialEndsAt' | 'isActive' | 'createdAt'
+        >
+      >();
+    const was = before && pricedPlanOf(before.plan);
+    // An inactive Organization's term was ended when it was deactivated.
+    if (before?.isActive && was && !before.trialEndsAt) {
+      this.previousContracts.push({
+        plan: before.plan,
+        billingInterval: before.billingInterval,
+        monthlyPrice: before.contract?.monthlyPrice ?? (await currentPrice(was)),
+        startedAt: before.contract?.startedAt ?? before.createdAt,
+        endedAt: deactivates ? nextDominicanMidnight(now) : now,
+      });
+    }
+  }
+  // Deactivating changes nothing of the contract it was on: it is no longer current, and
+  // reactivating begins the next.
+  if (deactivates && !changesPlan) return;
+
   const priced = pricedPlanOf(this.plan);
   if (!priced) {
     this.contract = undefined;
     return;
   }
   const keepsPrice = !this.isNew && !this.isModified('plan') && this.contract;
+  const lastEnded = this.previousContracts.at(-1)?.endedAt;
   this.contract = {
     monthlyPrice: keepsPrice ? this.contract!.monthlyPrice : await currentPrice(priced),
-    startedAt: new Date(),
+    startedAt: reactivates && lastEnded && lastEnded > now ? lastEnded : now,
   };
 });
 
