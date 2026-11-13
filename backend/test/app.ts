@@ -56,7 +56,10 @@ export class TestClock {
   }
 }
 
-export function buildTestApp(overrides: Partial<AppDependencies> = {}) {
+export function buildTestApp(
+  overrides: Partial<AppDependencies> = {},
+  config: Partial<AppConfig> = {},
+) {
   const outbox = new TestOutbox();
   const clock = new TestClock();
   const logger = pino({ level: 'silent' });
@@ -71,7 +74,7 @@ export function buildTestApp(overrides: Partial<AppDependencies> = {}) {
   });
   const dataKeys = new LocalDataKeys();
   const documentEvents = createDocumentEvents();
-  const app = createApp(testConfig, logger, {
+  const app = createApp({ ...testConfig, ...config }, logger, {
     monitoring,
     metrics,
     pingMongo: () => Promise.resolve(true),

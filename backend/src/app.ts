@@ -37,6 +37,8 @@ import { createWebhooks } from './modules/webhooks/webhooks.service';
 import { webhooksRouter } from './modules/webhooks/webhooks.routes';
 import { v1Router } from './modules/api/v1.routes';
 import { createPartners } from './modules/partners/partners.service';
+import { partnerRouter } from './modules/partners/statement.routes';
+import { createPartnerStatement } from './modules/partners/statement.service';
 import { createAnnulments } from './modules/sequences/annulment.service';
 import { certificationRouter, isSetUpload } from './modules/certification/certification.routes';
 import { createCertification } from './modules/certification/certification.service';
@@ -62,6 +64,12 @@ import { receivedRouter } from './modules/receiving/received.routes';
 import { createPeerReceiver } from './modules/receiving/receiver.service';
 import { createPlatformAuthService } from './modules/platform/platformAuth.service';
 import { recordPlatformAudit } from './modules/platform/platformAudit';
+import { createBillingReads } from './modules/billing/billing.reads';
+import { billingRouter } from './modules/billing/billing.routes';
+import { publicRouter } from './modules/billing/public.routes';
+import { createCharges } from './modules/billing/charges.service';
+import { createPayments } from './modules/billing/payments.service';
+import { createIssuerResolver } from './modules/billing/issuer';
 import { createPlatformOrganizationsService } from './modules/platform/platformOrganizations.service';
 import { PlatformUser } from './modules/platform/platformUser.model';
 import { requirePermission } from './modules/roles/permissions';
@@ -164,6 +172,16 @@ export function createApp(
   const platformAuth = createPlatformAuthService({ logger, totpSecrets });
   const twoFactor = createTwoFactorService(totpSecrets);
   const subscriptions = createSubscriptions({ logger, now });
+  // What BillingSoft charges its Organizations (§4.6), issuing from the company's own Organization.
+  const billingIssuer = createIssuerResolver({ rnc: config.DGII_DIRECTORY_RNC, logger, now });
+  const billingCharges = createCharges({
+    logger,
+    now,
+    emailSender,
+    appOrigin: config.APP_ORIGIN,
+  });
+  const billingReads = createBillingReads({ issuer: billingIssuer, logger, now });
+  const partnerStatements = createPartnerStatement({ logger, now });
   const team = createTeam({ logger, auth, subscriptions, now });
   const certificateCustody = createCertificateCustody({ dataKeys, logger, now });
 
@@ -175,6 +193,7 @@ export function createApp(
     auth,
     events: webhooks,
     subscriptions,
+    statements: partnerStatements,
   });
   const apiKeys = createApiKeys({ logger, now });
   const sequences = createSequences({ logger, now, events: webhooks });
@@ -206,6 +225,14 @@ export function createApp(
   });
   const contingencies = createContingencies({ transmission, logger, now, events: webhooks });
   const invoicing = createInvoicing({ issuing, contingencies, transmission, logger, now });
+  const billingPayments = createPayments({
+    logger,
+    now,
+    emailSender,
+    appOrigin: config.APP_ORIGIN,
+    issuer: billingIssuer,
+    invoicing,
+  });
   const certification = createCertification({
     ecfSigning,
     custody: certificateCustody,
@@ -238,6 +265,9 @@ export function createApp(
   const browserApi = Router();
   browserApi.use(requireEdgeSecret(config.EDGE_SECRET));
   browserApi.use(globalRateLimit());
+
+  // What BillingSoft publishes without a session: its plans and their prices, to every site.
+  browserApi.use('/public', publicRouter());
 
   // billingsoft.net: the contact form and the free-trial sign-up, the only things the public site
   // calls. Each answers to the marketing origin alone, and to nothing but itself.
@@ -284,6 +314,14 @@ export function createApp(
           contingencies,
           onboarding,
           monitoring: dependencies.monitoring,
+          billing: billingRouter({
+            logger,
+            now,
+            charges: billingCharges,
+            payments: billingPayments,
+            reads: billingReads,
+            issuer: billingIssuer,
+          }),
           now,
         }),
       );
@@ -370,6 +408,7 @@ export function createApp(
         tenantFromSession,
         subscriptionRouter(subscriptions),
       );
+      router.use('/partner', requireAuth, tenantFromSession, partnerRouter(partnerStatements));
       router.use(
         '/contingencies',
         requireAuth,
@@ -408,6 +447,7 @@ export function createApp(
       approvals,
       webhooks,
       partners: createPartners({ logger, auth, now }),
+      statements: partnerStatements,
       subscriptions,
       now,
     }),

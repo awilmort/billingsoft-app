@@ -9,6 +9,8 @@ export interface EmailMessage {
   html?: string;
   /** Where replies go, when not to the sender (e.g. the visitor who filled in the contact form). */
   replyTo?: string;
+  /** Files sent with it: a receipt's PDF and XML. */
+  attachments?: { filename: string; content: Buffer }[];
 }
 
 /** Sends transactional email. Injected into the app so tests capture messages instead. */
@@ -25,7 +27,7 @@ export function resendEmailSender(
   fetchFn: typeof fetch = fetch,
 ): EmailSender {
   return {
-    async send({ to, subject, text, html, replyTo }) {
+    async send({ to, subject, text, html, replyTo, attachments }) {
       const res = await fetchFn(RESEND_API_URL, {
         method: 'POST',
         headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
@@ -36,6 +38,12 @@ export function resendEmailSender(
           text,
           ...(html && { html }),
           ...(replyTo && { reply_to: replyTo }),
+          ...(attachments?.length && {
+            attachments: attachments.map(({ filename, content }) => ({
+              filename,
+              content: content.toString('base64'),
+            })),
+          }),
         }),
       });
       if (!res.ok) throw new Error(`Resend refused the email with status ${res.status}`);
@@ -49,8 +57,14 @@ export function resendEmailSender(
  */
 export function logEmailSender(logger: Logger): EmailSender {
   return {
-    send(message) {
-      logger.info({ email: message }, 'Email not sent (EMAIL_TRANSPORT=log)');
+    send({ attachments, ...message }) {
+      logger.info(
+        {
+          email: message,
+          ...(attachments?.length && { attachments: attachments.map((file) => file.filename) }),
+        },
+        'Email not sent (EMAIL_TRANSPORT=log)',
+      );
       return Promise.resolve();
     },
   };

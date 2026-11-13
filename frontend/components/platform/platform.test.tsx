@@ -24,7 +24,6 @@ const ORGANIZATION: PlatformOrganization = {
   ambiente: 'testecf',
   onboardingStatus: 'pending',
   isActive: true,
-  isPartner: false,
   createdAt: '2026-10-06T12:00:00.000Z',
 };
 const ORGANIZATION_PATH = `/api/platform/organizations/${ORGANIZATION.id}`;
@@ -266,27 +265,97 @@ describe('OrganizationDetail', () => {
     expect(requestsMade(fetchMock).some((request) => request.startsWith('DELETE'))).toBe(false);
   });
 
-  it('makes an Organization a partner, and takes it back', async () => {
-    let organization = ORGANIZATION;
-    const fetchMock = stubApi({
-      ...SUBSCRIPTION_ROUTE,
-      [ORGANIZATION_PATH]: () => ({ status: 200, body: { organization } }),
-      [`PATCH ${ORGANIZATION_PATH}`]: () => {
-        organization = { ...organization, isPartner: !organization.isPartner };
-        return { status: 200, body: { organization } };
-      },
+  describe('partnership', () => {
+    const show = (organization: PlatformOrganization) => {
+      stubApi({
+        ...SUBSCRIPTION_ROUTE,
+        [ORGANIZATION_PATH]: { status: 200, body: { organization } },
+      });
+      renderWithProviders(<OrganizationDetail id={ORGANIZATION.id} />);
+    };
+
+    it('is the Partner plan: chosen in the plan field, like any other', async () => {
+      const fetchMock = stubApi({
+        ...SUBSCRIPTION_ROUTE,
+        [ORGANIZATION_PATH]: { status: 200, body: { organization: ORGANIZATION } },
+        [`PATCH ${ORGANIZATION_PATH}`]: {
+          status: 200,
+          body: { organization: { ...ORGANIZATION, plan: 'partner' } },
+        },
+      });
+      renderWithProviders(<OrganizationDetail id={ORGANIZATION.id} />);
+
+      await screen.findByRole('heading', { name: 'Hotel Ejemplo SRL' });
+      type('Plan', 'partner');
+      fireEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }));
+
+      await screen.findByRole('status');
+      const index = requestsMade(fetchMock).indexOf(`PATCH ${ORGANIZATION_PATH}`);
+      expect(sentBody(fetchMock, index)).toEqual({ plan: 'partner' });
+      // There is no longer a separate switch for it.
+      expect(screen.queryByRole('button', { name: /socio/i })).toBeNull();
     });
-    renderWithProviders(<OrganizationDetail id={ORGANIZATION.id} />);
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Convertir en socio' }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Quitar acceso de socio' }));
-    await screen.findByRole('button', { name: 'Convertir en socio' });
+    it('tells an Organization on another plan how to become a partner', async () => {
+      show(ORGANIZATION);
 
-    const patches = requestsMade(fetchMock)
-      .map((request, index) => [request, index] as const)
-      .filter(([request]) => request.startsWith('PATCH'))
-      .map(([, index]) => sentBody(fetchMock, index));
-    expect(patches).toEqual([{ isPartner: true }, { isPartner: false }]);
+      expect(await screen.findByText(/Elija el plan Socio/)).toBeDefined();
+    });
+
+    it('says what a partner pays: the platform fee, and its customers’ plans below retail', async () => {
+      show({ ...ORGANIZATION, plan: 'partner' });
+
+      expect(await screen.findByText(/Esta organización es un socio/)).toBeDefined();
+      expect(screen.getByText(/RD\$1,500 al mes/)).toBeDefined();
+      expect(screen.getByText(/30% menos que el precio al público/)).toBeDefined();
+    });
+
+    it('shows the operator what a partner owes, and asks for it only for a partner', async () => {
+      const statement = {
+        currency: 'DOP',
+        period: SUBSCRIPTION.period,
+        platform: {
+          plan: 'partner',
+          billingInterval: 'monthly',
+          charge: { price: 1500, discountAmount: 0, total: 1500 },
+          transactions: { used: 0, included: 3000, extra: 0 },
+          overageAmount: 0,
+        },
+        customers: [],
+        totals: { monthly: 1500, annual: 0 },
+      };
+      const fetchMock = stubApi({
+        ...SUBSCRIPTION_ROUTE,
+        [ORGANIZATION_PATH]: {
+          status: 200,
+          body: { organization: { ...ORGANIZATION, plan: 'partner' } },
+        },
+        [`${ORGANIZATION_PATH}/statement`]: { status: 200, body: { statement } },
+      });
+      renderWithProviders(<OrganizationDetail id={ORGANIZATION.id} />);
+
+      expect(await screen.findByRole('heading', { name: 'Estado de cuenta' })).toBeDefined();
+      expect(await screen.findByText(/Aún no hay clientes/)).toBeDefined();
+      expect(requestsMade(fetchMock)).toContain(`GET ${ORGANIZATION_PATH}/statement`);
+    });
+
+    it('does not ask for a statement for an Organization that is not a partner', async () => {
+      const fetchMock = stubApi({
+        ...SUBSCRIPTION_ROUTE,
+        [ORGANIZATION_PATH]: { status: 200, body: { organization: ORGANIZATION } },
+      });
+      renderWithProviders(<OrganizationDetail id={ORGANIZATION.id} />);
+
+      await screen.findByRole('heading', { name: 'Hotel Ejemplo SRL' });
+      expect(requestsMade(fetchMock).some((request) => request.endsWith('/statement'))).toBe(false);
+    });
+
+    it('has nothing to say to a partner’s own customer, which cannot be one', async () => {
+      show({ ...ORGANIZATION, partnerId: '0123456789abcdef00000001', externalRef: 't1' });
+
+      await screen.findByRole('heading', { name: 'Hotel Ejemplo SRL' });
+      expect(screen.queryByRole('heading', { name: 'Socio' })).toBeNull();
+    });
   });
 
   it('shows the plan and what it has used this month', async () => {
@@ -447,7 +516,7 @@ describe('OrganizationDetail', () => {
       [
         'a partner’s customer',
         { ...ORGANIZATION, partnerId: 'a'.repeat(24) },
-        /no aplica descuentos/,
+        /precio de mayorista/,
       ],
     ] as const)('is not offered for %s', async (_name, organization, reason) => {
       open(organization);
@@ -455,6 +524,13 @@ describe('OrganizationDetail', () => {
       await screen.findByRole('heading', { name: 'Descuento' });
       expect(screen.getByText(reason)).toBeDefined();
       expect(screen.queryByRole('button', { name: 'Guardar descuento' })).toBeNull();
+    });
+
+    it('is offered for the partner plan, whose platform fee an operator may reduce or waive', async () => {
+      open({ ...ORGANIZATION, plan: 'partner' });
+
+      await screen.findByRole('heading', { name: 'Descuento' });
+      expect(screen.getByRole('button', { name: 'Guardar descuento' })).toBeDefined();
     });
   });
 

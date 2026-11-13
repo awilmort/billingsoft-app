@@ -78,6 +78,12 @@ const envSchema = z
      * sales inbox. Required in production, where a silent failure is the thing being guarded against.
      */
     OPERATIONS_ALERT_EMAIL: z.preprocess((value) => value || undefined, z.email().optional()),
+    /**
+     * Whether the monthly billing job (`modules/billing`) starts by itself. It emails each
+     * Organization its charge, so it runs by itself in production only: `true` opts in elsewhere,
+     * `false` switches it off in production too (an operator can always run it from the console).
+     */
+    BILLING_AUTORUN: z.enum(['true', 'false']).optional(),
     /** `log` writes emails to the log instead of sending them (development only); `resend` sends. */
     EMAIL_TRANSPORT: z.enum(['log', 'resend']).default('log'),
     /** Sender, e.g. `BillingSoft <no-reply@billingsoft.net>`. Required with `resend`. */

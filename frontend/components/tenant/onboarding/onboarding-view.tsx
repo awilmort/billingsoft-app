@@ -1,11 +1,13 @@
 'use client';
 
+import { onboardingStepsFor } from '@billingsoft/shared';
 import { useQuery } from '@tanstack/react-query';
 import { Check, Circle } from 'lucide-react';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { PageHeader } from '@/components/shell/page-header';
 import { QueryStatus } from '@/components/tenant/billing/loading';
+import { useTenantSession } from '@/components/tenant/tenant-session';
 import { api } from '@/lib/api';
 import {
   CERTIFICATE_PATH,
@@ -24,10 +26,15 @@ const STEP_LINKS = {
   first_document: `${DOCUMENTS_PATH}/nuevo`,
 } as const;
 
-/** The Organization's steps from provisioning to issuing: done, or what to do next and where. */
+/**
+ * The Organization's steps from provisioning to issuing that this member can act on: done, or what
+ * to do next and where.
+ */
 export function OnboardingView() {
   const t = useTranslations('onboarding');
+  const { organization } = useTenantSession();
   const onboarding = useQuery({ queryKey: ONBOARDING_QUERY_KEY, queryFn: api.onboarding });
+  const mine = onboardingStepsFor(onboarding.data?.steps ?? [], organization.permissions);
 
   return (
     <div className="flex max-w-2xl flex-col gap-6">
@@ -42,8 +49,13 @@ export function OnboardingView() {
               {t('complete')}
             </p>
           )}
+          {!onboarding.data.complete && mine.every(({ done }) => done) && (
+            <p role="status" className="rounded-xl border bg-card p-4 text-sm">
+              {t('nothingForYou')}
+            </p>
+          )}
           <ol className="flex flex-col gap-3">
-            {onboarding.data.steps.map(({ step, done }) => (
+            {mine.map(({ step, done }) => (
               <li key={step} className="flex gap-3 rounded-xl border bg-card p-4">
                 {done ? (
                   <Check className="mt-0.5 size-5 shrink-0 text-success" aria-label={t('done')} />

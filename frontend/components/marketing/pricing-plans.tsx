@@ -2,13 +2,12 @@
 
 import {
   ANNUAL_DISCOUNT_PERCENT,
-  PLAN_TERMS,
-  PRICED_PLAN_IDS,
-  priceOf,
+  planIncludesApi,
   TRIAL_DAYS,
   type BillingInterval,
   type Locale,
-  type PricedPlanId,
+  type OfferedPlanId,
+  type PlansResponse,
 } from '@billingsoft/shared';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
@@ -22,16 +21,17 @@ import { cn } from '@/lib/utils';
 const SHARED_FEATURES = ['issue', 'printing', 'receiving', 'storage'] as const;
 
 /** Where a plan's call to action goes: the trial form with the plan and interval preselected. */
-export function trialHref(plan: PricedPlanId, interval: BillingInterval, locale: Locale): string {
+export function trialHref(plan: OfferedPlanId, interval: BillingInterval, locale: Locale): string {
   return `${marketingPath('trial', locale)}?plan=${plan}&interval=${interval}`;
 }
 
 /**
  * The plans with their prices, monthly or annual (a year up front, less `ANNUAL_DISCOUNT_PERCENT`).
- * Prices and limits come from the shared catalog, the same the API serves partners. The annual
- * price is shown per month too, so the two can be compared at a glance.
+ * Prices and limits come from the published catalog (`GET /api/public/plans`), the one an operator
+ * edits and the API serves partners. The annual price is shown per month too, so the two can be
+ * compared at a glance.
  */
-export function PricingPlans({ locale }: { locale: Locale }) {
+export function PricingPlans({ locale, catalog }: { locale: Locale; catalog: PlansResponse }) {
   const t = useTranslations('marketing.pricing');
   const tNames = useTranslations('plans.names');
   const tIntervals = useTranslations('plans.intervals');
@@ -74,10 +74,9 @@ export function PricingPlans({ locale }: { locale: Locale }) {
       </div>
 
       <ul className="grid gap-6 lg:grid-cols-3">
-        {PRICED_PLAN_IDS.map((plan) => {
-          const terms = PLAN_TERMS[plan];
+        {catalog.plans.map(({ id: plan, users, transactions, price }) => {
           const annual = interval === 'annual';
-          const perMonth = annual ? priceOf(plan, 'annual') / 12 : terms.monthlyPrice;
+          const perMonth = annual ? price.annual / 12 : price.monthly;
           return (
             <li
               key={plan}
@@ -98,14 +97,14 @@ export function PricingPlans({ locale }: { locale: Locale }) {
                 </p>
                 <p className="min-h-10 text-sm text-muted-foreground">
                   {annual
-                    ? t('billedAnnually', { amount: formatPesos(priceOf(plan, 'annual')) })
+                    ? t('billedAnnually', { amount: formatPesos(price.annual) })
                     : t('billedMonthly')}
                   {annual && (
                     <>
                       <br />
                       <span className="font-medium text-primary-deep">
                         {t('annualSavings', {
-                          amount: formatPesos(terms.monthlyPrice * 12 - priceOf(plan, 'annual')),
+                          amount: formatPesos(price.monthly * 12 - price.annual),
                         })}
                       </span>
                     </>
@@ -122,9 +121,10 @@ export function PricingPlans({ locale }: { locale: Locale }) {
               </div>
               <CheckList
                 items={[
-                  t('features.users', { count: terms.users }),
-                  t('features.transactions', { count: terms.transactions }),
+                  t('features.users', { count: users }),
+                  t('features.transactions', { count: transactions }),
                   ...SHARED_FEATURES.map((feature) => t(`features.${feature}`)),
+                  ...(planIncludesApi(plan) ? [t('features.api')] : []),
                 ]}
                 className="border-t pt-6 text-sm"
               />

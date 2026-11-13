@@ -6,6 +6,7 @@ import {
   platformMeResponseSchema,
   platformOrganizationListResponseSchema,
   platformOrganizationResponseSchema,
+  partnerStatementResponseSchema,
   subscriptionResponseSchema,
 } from '@billingsoft/shared';
 import type { Express } from 'express';
@@ -516,6 +517,50 @@ describe('GET /api/platform/organizations/:id/subscription', () => {
   });
 });
 
+describe('GET /api/platform/organizations/:id/statement', () => {
+  it('reports what a partner owes BillingSoft this month, for the operator who bills it', async () => {
+    const partner = await createOrganization('101000001', 'Socio');
+    await Organization.updateOne({ _id: partner }, { plan: 'partner' });
+    await Organization.create({
+      razonSocial: 'Cliente',
+      rnc: '131000009',
+      plan: 'pro',
+      partnerId: partner,
+      externalRef: 'tenant-1',
+    });
+    const token = await loginOperator();
+
+    const res = await asOperator(token).get(`/organizations/${String(partner)}/statement`);
+
+    expect(res.status).toBe(200);
+    expect(partnerStatementResponseSchema.parse(res.body).statement).toMatchObject({
+      platform: { plan: 'partner', charge: { total: 1500 } },
+      customers: [{ plan: 'pro', charge: { price: 800, total: 560 } }],
+      totals: { monthly: 2060, annual: 0 },
+    });
+    expect(res.headers['cache-control']).toBe('no-store');
+  });
+
+  it('answers 409 for an Organization that is not a partner, 404 for an unknown one, and 401 to anyone but an operator', async () => {
+    const org = await createOrganization('101000001', 'Primera');
+    const token = await loginOperator();
+
+    expect((await asOperator(token).get(`/organizations/${String(org)}/statement`)).status).toBe(
+      409,
+    );
+    expect(
+      (await asOperator(token).get('/organizations/0123456789abcdef01234567/statement')).status,
+    ).toBe(404);
+    expect(
+      (
+        await request(app)
+          .get(`/api/platform/organizations/${String(org)}/statement`)
+          .set(adminHeaders)
+      ).status,
+    ).toBe(401);
+  });
+});
+
 describe('PATCH /api/platform/organizations/:id', () => {
   let org: Types.ObjectId;
   let token: string;
@@ -550,22 +595,43 @@ describe('PATCH /api/platform/organizations/:id', () => {
     });
   });
 
-  it('makes an Organization a partner, and takes it back, recording both', async () => {
-    const patch = (isPartner: boolean) =>
-      asOperator(token).patch(`/organizations/${String(org)}`, { isPartner });
+  it('makes an Organization a partner by giving it the partner plan, and takes it back', async () => {
+    const patch = (plan: string) =>
+      asOperator(token).patch(`/organizations/${String(org)}`, { plan });
+    const before = (await Organization.findById(org))!.plan;
 
-    const made = await patch(true);
-    expect(platformOrganizationResponseSchema.parse(made.body).organization.isPartner).toBe(true);
-    await patch(false);
+    const made = await patch('partner');
+    expect(platformOrganizationResponseSchema.parse(made.body).organization.plan).toBe('partner');
+    await patch('essential');
 
-    expect((await Organization.findById(org))!.isPartner).toBe(false);
+    expect((await Organization.findById(org))!.plan).toBe('essential');
     const events = await PlatformAuditEvent.find({ action: 'organization.update' }).sort({
       _id: 1,
     });
     expect(events.map((event) => event.details as unknown)).toEqual([
-      { isPartner: { from: false, to: true } },
-      { isPartner: { from: true, to: false } },
+      { plan: { from: before, to: 'partner' } },
+      { plan: { from: 'partner', to: 'essential' } },
     ]);
+  });
+
+  it('refuses the partner plan to a partner’s customer, which cannot be a partner', async () => {
+    const partner = await createOrganization('101000002', 'Socio');
+    await Organization.updateOne({ _id: partner }, { plan: 'partner' });
+    const customer = await Organization.create({
+      razonSocial: 'Cliente',
+      rnc: '131000009',
+      plan: 'pro',
+      partnerId: partner,
+      externalRef: 'tenant-1',
+    });
+
+    const res = await asOperator(token).patch(`/organizations/${String(customer._id)}`, {
+      plan: 'partner',
+    });
+
+    expect(res.status).toBe(409);
+    expect(errorOf(res).fields).toHaveProperty('plan');
+    expect((await Organization.findById(customer._id))!.plan).toBe('pro');
   });
 
   it('tells the Organization’s webhook once DGII has certified it, and only then', async () => {
@@ -772,6 +838,20 @@ describe('PATCH /api/platform/organizations/:id', () => {
       expect(res.status).toBe(200);
     });
 
+    it('applies to the partner plan’s platform fee, which an operator may waive', async () => {
+      await Organization.updateOne({ _id: org }, { plan: 'partner' });
+
+      const granted = await patch({ discount: { kind: 'percent', value: 100 } });
+      const res = await asOperator(token).get(`/organizations/${String(org)}/subscription`);
+
+      expect(granted.status).toBe(200);
+      expect(subscriptionResponseSchema.parse(res.body).subscription.charge).toEqual({
+        price: 1500,
+        discountAmount: 1500,
+        total: 0,
+      });
+    });
+
     it('refuses a custom plan, which has no published price to discount', async () => {
       await Organization.updateOne({ _id: org }, { plan: 'custom' });
 
@@ -793,9 +873,9 @@ describe('PATCH /api/platform/organizations/:id', () => {
       expect(both.status).toBe(200);
     });
 
-    it('refuses a partner’s customer, whom the partner charges and BillingSoft does not', async () => {
+    it('refuses a partner’s customer, who already has the partner’s wholesale price', async () => {
       const partner = await createOrganization('101000002', 'Socio');
-      await Organization.updateOne({ _id: partner }, { isPartner: true });
+      await Organization.updateOne({ _id: partner }, { plan: 'partner' });
       const customer = await Organization.create({
         razonSocial: 'Cliente',
         rnc: '131000009',

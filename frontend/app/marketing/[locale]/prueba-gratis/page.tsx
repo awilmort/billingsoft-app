@@ -6,6 +6,7 @@ import { MarketingPage, PageIntro } from '@/components/marketing/marketing-page'
 import { CheckList, CONTAINER } from '@/components/marketing/section';
 import { SignupForm } from '@/components/marketing/signup-form';
 import { resolveLocale } from '@/lib/i18n';
+import { fetchPlanCatalog } from '@/lib/plan-catalog';
 import { metadataFor } from '@/lib/marketing-metadata';
 import { marketingPath } from '@/lib/marketing-routes';
 import { cn } from '@/lib/utils';
@@ -20,6 +21,7 @@ export default async function TrialPage({
   const locale = resolveLocale((await params).locale);
   const t = await getTranslations({ locale, namespace: 'marketing.trial' });
   const messages = await getMessages({ locale });
+  const catalog = await fetchPlanCatalog();
 
   return (
     <MarketingPage page="trial" locale={locale}>
@@ -39,6 +41,7 @@ export default async function TrialPage({
           {/* The form reads `?plan=&interval=`, which a statically rendered page learns in the browser. */}
           <Suspense fallback={null}>
             <SignupForm
+              catalog={catalog}
               termsHref={marketingPath('terms', locale)}
               privacyHref={marketingPath('privacy', locale)}
             />

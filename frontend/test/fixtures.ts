@@ -13,6 +13,7 @@ export function meBody({
   emailVerified = true,
   totpEnabled = false,
   apiAccess = true,
+  role = { name: 'admin', isSystem: true },
 }: {
   organizations?: (typeof ALFA)[];
   active?: typeof ALFA | null;
@@ -20,13 +21,14 @@ export function meBody({
   emailVerified?: boolean;
   totpEnabled?: boolean;
   apiAccess?: boolean;
+  role?: { name: string; isSystem: boolean };
 } = {}): MeResponse {
   return {
     user: { ...USER, emailVerified, totpEnabled },
     organizations,
     activeOrganization: active && {
       ...active,
-      role: { name: 'admin', isSystem: true },
+      role,
       isOrgOwner: false,
       permissions,
       defaultTax: 'itbis18',

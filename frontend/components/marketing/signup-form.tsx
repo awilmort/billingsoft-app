@@ -2,14 +2,12 @@
 
 import {
   BILLING_INTERVALS,
-  PLAN_TERMS,
-  PRICED_PLAN_IDS,
   billingIntervalSchema,
-  priceOf,
-  pricedPlanIdSchema,
+  offeredPlanIdSchema,
   TRIAL_DAYS,
   type BillingInterval,
-  type PricedPlanId,
+  type OfferedPlanId,
+  type PlansResponse,
   type SignupResponse,
 } from '@billingsoft/shared';
 import { Loader2 } from 'lucide-react';
@@ -25,20 +23,30 @@ import { useSubmit } from '@/lib/use-submit';
 /**
  * The free-trial sign-up (`POST /api/signup`): the business, the plan it will start on and its
  * administrator, who is emailed the link to choose a password. No card is asked. The pricing page
- * links here with `?plan=&interval=`; anything else starts on Esencial, monthly.
+ * links here with `?plan=&interval=`; anything else starts on Esencial, monthly. The prices it
+ * shows are the published ones (`catalog`).
  */
-export function SignupForm({ termsHref, privacyHref }: { termsHref: string; privacyHref: string }) {
+export function SignupForm({
+  termsHref,
+  privacyHref,
+  catalog,
+}: {
+  termsHref: string;
+  privacyHref: string;
+  catalog: PlansResponse;
+}) {
   const t = useTranslations('marketing.trial');
   const tPricing = useTranslations('marketing.pricing');
   const tNames = useTranslations('plans.names');
   const tIntervals = useTranslations('plans.intervals');
   const params = useSearchParams();
-  const [plan, setPlan] = useState<PricedPlanId>(
-    pricedPlanIdSchema.catch('essential').parse(params.get('plan')),
+  const [plan, setPlan] = useState<OfferedPlanId>(
+    offeredPlanIdSchema.catch('essential').parse(params.get('plan')),
   );
   const [billingInterval, setBillingInterval] = useState<BillingInterval>(
     billingIntervalSchema.catch('monthly').parse(params.get('interval')),
   );
+  const selected = catalog.plans.find((entry) => entry.id === plan)!.price;
   const [razonSocial, setRazonSocial] = useState('');
   const [rnc, setRnc] = useState('');
   const [address, setAddress] = useState('');
@@ -81,10 +89,10 @@ export function SignupForm({ termsHref, privacyHref }: { termsHref: string; priv
         <SelectField
           label={t('plan')}
           value={plan}
-          onChange={(event) => setPlan(event.target.value as PricedPlanId)}
-          options={PRICED_PLAN_IDS.map((value) => ({
-            value,
-            label: `${tNames(value)} · ${formatPesos(PLAN_TERMS[value].monthlyPrice)}${tPricing('perMonth')}`,
+          onChange={(event) => setPlan(event.target.value as OfferedPlanId)}
+          options={catalog.plans.map(({ id, price }) => ({
+            value: id,
+            label: `${tNames(id)} · ${formatPesos(price.monthly)}${tPricing('perMonth')}`,
           }))}
           error={fieldErrors.plan}
         />
@@ -94,7 +102,7 @@ export function SignupForm({ termsHref, privacyHref }: { termsHref: string; priv
           onChange={(event) => setBillingInterval(event.target.value as BillingInterval)}
           options={BILLING_INTERVALS.map((value) => ({
             value,
-            label: `${tIntervals(value)} · ${formatPesos(priceOf(plan, value))}`,
+            label: `${tIntervals(value)} · ${formatPesos(selected[value === 'annual' ? 'annual' : 'monthly'])}`,
           }))}
           error={fieldErrors.billingInterval}
         />

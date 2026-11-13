@@ -1,4 +1,4 @@
-import { ORGANIZATION_HEADER } from '@billingsoft/shared';
+import { ORGANIZATION_HEADER, PARTNER_PLAN_ID } from '@billingsoft/shared';
 import type { RequestHandler } from 'express';
 import { isValidObjectId, type HydratedDocument, type Types } from 'mongoose';
 import { AppError } from '../lib/errors';
@@ -101,7 +101,7 @@ const LAST_USED_GRANULARITY_MS = 60_000;
 async function customerOf(partner: Types.ObjectId, header: string): Promise<OrganizationDocument> {
   const customer =
     isValidObjectId(header) &&
-    (await Organization.exists({ _id: partner, isPartner: true, isActive: true }))
+    (await Organization.exists({ _id: partner, plan: PARTNER_PLAN_ID, isActive: true }))
       ? await Organization.findOne({ _id: header, partnerId: partner })
       : null;
   if (!customer) throw new AppError(404, 'NOT_FOUND', 'Organization not found.');

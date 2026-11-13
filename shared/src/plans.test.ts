@@ -1,10 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import {
+  OFFERED_PLAN_IDS,
   overageAmountOf,
   overageUnitPriceOf,
+  PARTNER_CUSTOMER_DISCOUNT,
   planCatalog,
   planChargeOf,
   planDiscountSchema,
+  PLAN_IDS,
   PLAN_TERMS,
   priceOf,
   termsOf,
@@ -16,12 +19,22 @@ describe('plan terms', () => {
       essential: { users: 1, transactions: 300, monthlyPrice: 475 },
       pro: { users: 3, transactions: 1000, monthlyPrice: 800 },
       max: { users: 5, transactions: 3000, monthlyPrice: 1500 },
+      partner: { users: 5, transactions: 3000, monthlyPrice: 1500 },
     });
   });
 
   it('leave a custom plan without terms: its limits are negotiated, not enforced', () => {
     expect(termsOf('custom')).toBeUndefined();
     expect(termsOf('pro')).toEqual(PLAN_TERMS.pro);
+  });
+
+  it('give the partner plan a platform fee of RD$1,500 a month, with a Max-sized allowance', () => {
+    expect(termsOf('partner')).toEqual({ users: 5, transactions: 3000, monthlyPrice: 1500 });
+  });
+
+  it('keep the partner plan out of what a customer or a partner can pick', () => {
+    expect(OFFERED_PLAN_IDS).toEqual(['essential', 'pro', 'max']);
+    expect(PLAN_IDS).toEqual(['essential', 'pro', 'max', 'partner', 'custom']);
   });
 });
 
@@ -30,6 +43,7 @@ describe('priceOf', () => {
     ['essential', 475, 5130],
     ['pro', 800, 8640],
     ['max', 1500, 16200],
+    ['partner', 1500, 16200],
   ] as const)(
     'charges %s %i a month, or %i a year: twelve months less 10%%',
     (plan, monthly, annual) => {
@@ -45,6 +59,7 @@ describe('overage', () => {
     ['essential', 4.75],
     ['pro', 2.4],
     ['max', 1.5],
+    ['partner', 1.5],
   ] as const)('prices an extra %s transaction at three times its own: %f', (plan, unit) => {
     expect(overageUnitPriceOf(plan)).toBe(unit);
   });
@@ -57,17 +72,61 @@ describe('overage', () => {
 });
 
 describe('planCatalog', () => {
-  it('lists the priced plans with their prices for both intervals', () => {
+  it('lists the offered plans with their prices for both intervals', () => {
     const catalog = planCatalog();
     expect(catalog.currency).toBe('DOP');
     expect(catalog.annualDiscountPercent).toBe(10);
     expect(catalog.plans.map((plan) => plan.id)).toEqual(['essential', 'pro', 'max']);
-    expect(catalog.plans[1]).toEqual({
+    expect(catalog.plans[1]).toMatchObject({
       id: 'pro',
       users: 3,
       transactions: 1000,
       price: { monthly: 800, annual: 8640 },
       overageUnitPrice: 2.4,
+    });
+  });
+
+  it('states the Partner plan’s platform fee, with what it includes', () => {
+    expect(planCatalog().partnerPlan).toEqual({
+      users: 5,
+      transactions: 3000,
+      price: { monthly: 1500, annual: 16200 },
+    });
+  });
+
+  it('follows the prices it is given: the list an operator edited', () => {
+    const catalog = planCatalog({ essential: 500, pro: 1000, max: 2000, partner: 2500 });
+
+    expect(catalog.plans.map((plan) => plan.price.monthly)).toEqual([500, 1000, 2000]);
+    expect(catalog.plans.map((plan) => plan.partnerPrice.monthly)).toEqual([350, 700, 1400]);
+    expect(catalog.plans.map((plan) => plan.overageUnitPrice)).toEqual([5, 3, 2]);
+    expect(catalog.partnerPlan.price).toEqual({ monthly: 2500, annual: 27000 });
+  });
+
+  it('tells a partner what each plan costs it for a customer: 30% below retail', () => {
+    const catalog = planCatalog();
+
+    expect(catalog.partnerDiscountPercent).toBe(30);
+    expect(catalog.plans.map(({ id, partnerPrice }) => [id, partnerPrice])).toEqual([
+      ['essential', { monthly: 332.5, annual: 3591 }],
+      ['pro', { monthly: 560, annual: 6048 }],
+      ['max', { monthly: 1050, annual: 11340 }],
+    ]);
+  });
+});
+
+describe('what a partner’s customers cost the partner', () => {
+  it('is 30% off the plan’s price, whichever the interval', () => {
+    expect(PARTNER_CUSTOMER_DISCOUNT).toEqual({ kind: 'percent', value: 30 });
+    expect(planChargeOf('pro', 'monthly', PARTNER_CUSTOMER_DISCOUNT)).toEqual({
+      price: 800,
+      discountAmount: 240,
+      total: 560,
+    });
+    expect(planChargeOf('pro', 'annual', PARTNER_CUSTOMER_DISCOUNT)).toEqual({
+      price: 8640,
+      discountAmount: 2592,
+      total: 6048,
     });
   });
 });

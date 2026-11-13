@@ -19,7 +19,7 @@ import type { Types } from 'mongoose';
 import { z } from 'zod';
 import { apiClientActor } from '../../lib/actor';
 import { AppError } from '../../lib/errors';
-import { apiKeyRateLimit } from '../../middleware/rateLimit';
+import { apiKeyRateLimit, failedApiKeyRateLimit } from '../../middleware/rateLimit';
 import { parseQuery } from '../../middleware/validate';
 import { currentOrganizationId } from '../../tenancy/tenantContext';
 import { tenantFromApiKey } from '../../tenancy/organizationResolution';
@@ -40,6 +40,9 @@ import { currentEnvironment } from '../organizations/environment';
 import { Organization } from '../organizations/organization.model';
 import { partnerHandlers, requirePartner } from '../partners/partners.routes';
 import type { Partners } from '../partners/partners.service';
+import { currentPrices } from '../billing/planPrices';
+import { statementHandlers } from '../partners/statement.routes';
+import type { PartnerStatementService } from '../partners/statement.service';
 import { subscriptionHandlers } from '../subscriptions/subscriptions.routes';
 import type { Subscriptions } from '../subscriptions/subscriptions.service';
 import { receivedHandlers } from '../receiving/received.routes';
@@ -66,6 +69,7 @@ export interface V1Dependencies {
   approvals: Approvals;
   webhooks: Webhooks;
   partners: Partners;
+  statements: Pick<PartnerStatementService, 'current'>;
   subscriptions: Pick<Subscriptions, 'current'>;
   now: () => Date;
 }
@@ -91,6 +95,7 @@ export function v1Router({
   approvals,
   webhooks,
   partners,
+  statements,
   subscriptions,
   now,
 }: V1Dependencies): Router {
@@ -104,7 +109,7 @@ export function v1Router({
     res.type('html').send(renderDocsPage(spec));
   });
 
-  router.use(tenantFromApiKey, apiKeyRateLimit());
+  router.use(failedApiKeyRateLimit(), tenantFromApiKey, apiKeyRateLimit());
 
   /** The API's answer for a document just issued. */
   async function documentAnswer(
@@ -218,8 +223,8 @@ export function v1Router({
   router.post('/webhook/rotate-secret', webhook.rotateSecret);
   router.delete('/webhook', webhook.remove);
 
-  router.get('/plans', (_req, res) => {
-    res.json(planCatalog());
+  router.get('/plans', async (_req, res) => {
+    res.json(planCatalog(await currentPrices()));
   });
   router.get('/subscription', subscriptionHandlers(subscriptions).get);
 
@@ -228,6 +233,7 @@ export function v1Router({
   router.post('/partner/organizations', requirePartner, ...customers.create);
   router.get('/partner/organizations/:id', requirePartner, customers.get);
   router.patch('/partner/organizations/:id', requirePartner, ...customers.update);
+  router.get('/partner/statement', requirePartner, statementHandlers(statements).get);
 
   router.get('/config/test', async (_req, res) => {
     const organization = await Organization.findById(currentOrganizationId('Checking the API key'));

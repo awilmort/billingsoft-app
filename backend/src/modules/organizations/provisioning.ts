@@ -26,9 +26,13 @@ export interface NewAdmin {
 
 /**
  * Provisions an Organization in `session`: the Organization (onboarding `pending`), its system
- * roles, and its first admin — an existing user gains the membership, a new one is created — as the
- * Organization's owner. Shared by the platform console and by partners; each wraps it in its own
- * transaction, with its own audit record.
+ * roles, and its first admin — an existing user gains the membership, a new one is created. Shared
+ * by the platform console and by partners; each wraps it in its own transaction, with its own audit
+ * record.
+ *
+ * The first admin of an ordinary Organization holds the `admin` role and owns it. A partner's
+ * customer gets the `certifier` role alone, and its admin does not own it: ownership bypasses
+ * every permission, which would undo the restriction (§6.4).
  */
 export async function provisionOrganization(
   organizationFields: NewOrganization,
@@ -43,9 +47,14 @@ export async function provisionOrganization(
   }
   user ??= (await User.create([admin], { session }))[0]!;
 
+  const isPartnerCustomer = !!organizationFields.partnerId;
+  const systemRoles = isPartnerCustomer
+    ? [SYSTEM_ROLES.certifier]
+    : [SYSTEM_ROLES.admin, SYSTEM_ROLES.staff];
+
   const [organization] = await Organization.create([organizationFields], { session });
   const [adminRole] = await Role.create(
-    [SYSTEM_ROLES.admin, SYSTEM_ROLES.staff].map((role) => ({
+    systemRoles.map((role) => ({
       ...role,
       permissions: [...role.permissions],
       isSystem: true,
@@ -59,7 +68,7 @@ export async function provisionOrganization(
         userId: user._id,
         organizationId: organization!._id,
         roleId: adminRole!._id,
-        isOrgOwner: true,
+        isOrgOwner: !isPartnerCustomer,
       },
     ],
     { session },

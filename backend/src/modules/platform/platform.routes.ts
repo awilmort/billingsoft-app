@@ -5,6 +5,7 @@ import {
   type CreateOrganizationResponse,
   type LoginRequest,
   type MonitoringResponse,
+  type PartnerStatementResponse,
   type PlatformMeResponse,
   type PlatformContingencyListResponse,
   type PlatformOnboardingListResponse,
@@ -33,6 +34,8 @@ export interface PlatformRouterDependencies {
   contingencies: Pick<Contingencies, 'listOpen'>;
   onboarding: Pick<Onboarding, 'board'>;
   monitoring: Pick<Monitoring, 'snapshot'>;
+  /** The Billing section's routes (`modules/billing`), under `/billing`. */
+  billing: Router;
   now: () => Date;
 }
 
@@ -46,6 +49,7 @@ export function platformRouter({
   contingencies,
   onboarding,
   monitoring,
+  billing,
   now,
 }: PlatformRouterDependencies): Router {
   const router = Router();
@@ -72,6 +76,7 @@ export function platformRouter({
   });
 
   router.use(requireOperator);
+  router.use('/billing', billing);
 
   router.get('/me', async (req, res) => {
     const operator = await PlatformUser.findById(req.operator!.platformUserId);
@@ -131,6 +136,13 @@ export function platformRouter({
   router.get('/organizations/:id/subscription', async (req, res) => {
     const body: SubscriptionResponse = {
       subscription: await organizations.subscription(req.params.id),
+    };
+    res.set('Cache-Control', 'no-store').json(body);
+  });
+
+  router.get('/organizations/:id/statement', async (req, res) => {
+    const body: PartnerStatementResponse = {
+      statement: await organizations.partnerStatement(req.params.id, req.operator!.platformUserId),
     };
     res.set('Cache-Control', 'no-store').json(body);
   });

@@ -108,6 +108,28 @@ export function peerRateLimit(): RequestHandler {
   });
 }
 
+/** Failed API-key attempts one IP may make in `failedApiKeyRateLimit`'s 15 minutes. */
+export const FAILED_API_KEY_ATTEMPTS_PER_WINDOW = 20;
+
+/**
+ * Missing or invalid API keys per client IP over 15 minutes on `/v1`. The per-key limit below runs
+ * after authentication, so it cannot see a source guessing keys; this one counts only the 401s
+ * authentication answers and, once an IP has used them up, answers 429 to everything from it until
+ * the window ends (a valid key from a shared IP included). Mount before `tenantFromApiKey`. The IP
+ * is the connection's, resolved by Express from `TRUST_PROXY`: `/v1` is called directly, not
+ * through the frontend's edge.
+ */
+export function failedApiKeyRateLimit(limit = FAILED_API_KEY_ATTEMPTS_PER_WINDOW): RequestHandler {
+  return limiter({
+    windowMs: 15 * MINUTE,
+    limit,
+    // A request that authenticated, or was refused for another reason, is not a failed guess.
+    skipSuccessfulRequests: true,
+    requestWasSuccessful: (_req, res) => res.statusCode !== 401,
+    keyGenerator: (req) => ipKeyGenerator(req.ip ?? 'unknown'),
+  });
+}
+
 /** Requests per API key per minute (BILLINGSOFT_ARCHITECTURE.md §6.2): per key, never per IP. */
 export const API_KEY_REQUESTS_PER_MINUTE = 300;
 

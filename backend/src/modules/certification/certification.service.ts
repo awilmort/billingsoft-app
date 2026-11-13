@@ -15,7 +15,7 @@ import {
   type SignedFileResponse,
   type SimulationProgress,
 } from '@billingsoft/shared';
-import type { Types } from 'mongoose';
+import { isValidObjectId, type Types } from 'mongoose';
 import { AppError } from '../../lib/errors';
 import type { Logger } from '../../lib/logger';
 import { currentOrganizationId } from '../../tenancy/tenantContext';
@@ -23,6 +23,7 @@ import { Certificate } from '../certificates/certificate.model';
 import { certificateState } from '../certificates/certificateState';
 import { SigningRefusedError, type CertificateCustody } from '../certificates/certificateCustody';
 import { DgiiRequestError } from '../dgii/http';
+import { EcfDocument } from '../documents/ecfDocument.model';
 import { signXml, XmlSigningError } from '../dgii/xmlSignature';
 import type { EcfSigning } from '../ecf/ecfSigning';
 import { buildRfce, securityCode } from '../ecf/rfce';
@@ -516,6 +517,20 @@ export function createCertification({
     return { fileName: document.fileName, xml: document.xml };
   }
 
+  /**
+   * A document the Organization issued to DGII's certification environment, whose printed
+   * representation the wizard offers at step 5. Only those: a member who may run the certification
+   * does not thereby read what the Organization issued fiscally, which `billing.invoices.view`
+   * guards.
+   */
+  async function simulationDocument(id: string) {
+    const document = isValidObjectId(id)
+      ? await EcfDocument.findOne({ _id: id, environment: 'certecf' })
+      : null;
+    if (!document) throw new AppError(404, 'NOT_FOUND', 'Documento no encontrado.');
+    return document;
+  }
+
   return {
     state,
     start,
@@ -530,6 +545,7 @@ export function createCertification({
     simulationInvoiceUploaded: simulation.consumerInvoiceUploaded,
     simulationPrintedRepresentations: simulation.printedRepresentations,
     documentFile,
+    simulationDocument,
   };
 }
 

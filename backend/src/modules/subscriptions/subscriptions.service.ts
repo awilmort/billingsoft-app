@@ -1,23 +1,17 @@
-import {
-  overageAmountOf,
-  overageUnitPriceOf,
-  planChargeOf,
-  pricedPlanOf,
-  termsOf,
-  type ChangeSubscriptionRequest,
-  type Subscription,
-} from '@billingsoft/shared';
+import { termsOf, type ChangeSubscriptionRequest, type Subscription } from '@billingsoft/shared';
 import mongoose, { type Types } from 'mongoose';
 import { userActor } from '../../lib/actor';
-import { dominicanDate, dominicanMonth } from '../../lib/dominicanTime';
+import { dominicanMonth } from '../../lib/dominicanTime';
 import { AppError } from '../../lib/errors';
 import type { Logger } from '../../lib/logger';
 import { currentOrganizationId } from '../../tenancy/tenantContext';
 import { recordAudit } from '../audit/audit';
 import { EcfDocument } from '../documents/ecfDocument.model';
 import { OrganizationMembership } from '../memberships/membership.model';
+import { isPartnerPlan } from '../organizations/apiAccess';
 import { Organization } from '../organizations/organization.model';
-import { planDiscountOf } from '../organizations/planDiscount';
+import { currentPrices } from '../billing/planPrices';
+import { billingOf, transactionsFilter } from './billing';
 
 export interface SubscriptionsDependencies {
   logger: Logger;
@@ -29,9 +23,10 @@ const plural = (count: number, one: string, many: string) => `${count} ${count =
 /**
  * The current Organization's subscription and what it has used of it (shared `plans.ts`): its
  * active users, and the e-CF it issued this calendar month — every type, whatever DGII answered,
- * received documents excluded. What its plan costs is worked out with the discount an operator
- * granted it. Only users are limited: transactions beyond the plan's are issued,
- * and counted as extra, to be charged at the plan's per-transaction price.
+ * received documents and those issued to DGII's test and certification environments excluded
+ * (`transactionsFilter`).
+ * What its plan costs is worked out by `billingOf`. Only users are limited: transactions beyond the
+ * plan's are issued, and counted as extra, to be charged at the plan's per-transaction price.
  */
 export function createSubscriptions({ logger, now }: SubscriptionsDependencies) {
   const organizationId = () => currentOrganizationId('Reading the subscription');
@@ -42,20 +37,20 @@ export function createSubscriptions({ logger, now }: SubscriptionsDependencies) 
   async function current(): Promise<Subscription> {
     const instant = now();
     const period = dominicanMonth(instant);
-    const [organization, users, issued] = await Promise.all([
+    const [organization, users, issued, prices] = await Promise.all([
       Organization.findById(organizationId()),
       activeUsers(),
-      EcfDocument.countDocuments({
-        issuedOn: { $gte: dominicanDate(period.start), $lt: dominicanDate(period.end) },
-      }),
+      EcfDocument.countDocuments(transactionsFilter(period)),
+      currentPrices(),
     ]);
     if (!organization) throw new Error(`Organization ${String(organizationId())} not found`);
 
     const { plan, trialEndsAt } = organization;
-    const discount = planDiscountOf(organization);
-    const priced = pricedPlanOf(plan);
-    const terms = termsOf(plan);
-    const extra = terms ? Math.max(0, issued - terms.transactions) : 0;
+    const { discount, terms, extra, charge, overageUnitPrice, overageAmount } = billingOf(
+      organization,
+      issued,
+      prices,
+    );
     return {
       plan,
       billingInterval: organization.billingInterval,
@@ -63,15 +58,15 @@ export function createSubscriptions({ logger, now }: SubscriptionsDependencies) 
       trialEndsAt: trialEndsAt?.toISOString(),
       billedBy: organization.partnerId ? 'partner' : 'billingsoft',
       discount,
-      charge: priced ? planChargeOf(priced, organization.billingInterval, discount) : null,
+      charge,
       period: { start: period.start.toISOString(), end: period.end.toISOString() },
       users: { used: users, limit: terms?.users ?? null },
       transactions: {
         used: issued,
         included: terms?.transactions ?? null,
         extra,
-        overageUnitPrice: priced ? overageUnitPriceOf(priced) : null,
-        overageAmount: priced ? overageAmountOf(priced, extra) : null,
+        overageUnitPrice,
+        overageAmount,
       },
     };
   }
@@ -95,7 +90,7 @@ export function createSubscriptions({ logger, now }: SubscriptionsDependencies) 
     /**
      * The Organization changes its own plan and/or billing interval, effective at once, recording
      * what changed. Refused for an Organization whose plan its partner manages or that is on a
-     * custom plan (changed through the partner or BillingSoft), and for a plan with fewer users
+     * custom or partner plan (changed through the partner or BillingSoft), and for a plan with fewer users
      * than the Organization has active: those are deactivated first, never removed on its behalf.
      */
     async change(
@@ -113,6 +108,9 @@ export function createSubscriptions({ logger, now }: SubscriptionsDependencies) 
           'FORBIDDEN',
           'Su plan es personalizado: escríbanos para cambiarlo.',
         );
+      }
+      if (isPartnerPlan(organization.plan)) {
+        throw new AppError(403, 'FORBIDDEN', 'Su plan es de socio: escríbanos para cambiarlo.');
       }
 
       const newTerms = changes.plan ? termsOf(changes.plan) : undefined;

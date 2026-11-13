@@ -1,7 +1,13 @@
 import { z } from 'zod';
 import { emailSchema } from './auth';
 import { dgiiEnvironmentSchema, type DgiiEnvironment } from './dgii';
-import { planIdSchema, pricedPlanIdSchema } from './plans';
+import {
+  billingIntervalSchema,
+  CURRENCY,
+  offeredPlanIdSchema,
+  planChargeSchema,
+  planIdSchema,
+} from './plans';
 import { addressSchema, razonSocialSchema, rncSchema } from './platform';
 
 /**
@@ -69,7 +75,7 @@ export const createPartnerOrganizationRequestSchema = z.object({
   rnc: rncSchema,
   razonSocial: razonSocialSchema,
   address: addressSchema,
-  plan: pricedPlanIdSchema,
+  plan: offeredPlanIdSchema,
   admin: z.object({
     name: z.string().trim().min(1, 'Ingrese el nombre.').max(120),
     email: emailSchema,
@@ -97,7 +103,7 @@ export const updatePartnerOrganizationRequestSchema = z
   .object({
     razonSocial: razonSocialSchema,
     address: addressSchema,
-    plan: pricedPlanIdSchema,
+    plan: offeredPlanIdSchema,
     isActive: z.boolean(),
   })
   .partial()
@@ -120,3 +126,54 @@ export const partnerOrganizationListResponseSchema = z.object({
   total: z.number(),
 });
 export type PartnerOrganizationListResponse = z.infer<typeof partnerOrganizationListResponseSchema>;
+
+/**
+ * One plan's part of a partner's statement: what BillingSoft charges the partner for it, and the
+ * transactions of the month that decide the extra ones.
+ */
+const statementLineSchema = z.object({
+  plan: planIdSchema,
+  billingInterval: billingIntervalSchema,
+  /** What one billing period of the plan costs the partner; `null` on a custom plan (quoted). */
+  charge: planChargeSchema.nullable(),
+  transactions: z.object({
+    used: z.number(),
+    /** `null` on a custom plan, which has no limit BillingSoft enforces. */
+    included: z.number().nullable(),
+    /** Beyond those included. */
+    extra: z.number(),
+  }),
+  /** What the extra transactions of the month cost; `null` on a custom plan. */
+  overageAmount: z.number().nullable(),
+});
+
+/**
+ * What a partner owes BillingSoft (BILLINGSOFT_ARCHITECTURE.md §4.5): its own plan's platform fee
+ * and every active customer's plan at the partner's price, with the extra transactions of the
+ * Dominican calendar month so far. Nothing invoices it yet: it is the figure the partner is billed.
+ */
+export const partnerStatementSchema = z.object({
+  currency: z.literal(CURRENCY),
+  period: z.object({ start: z.iso.datetime(), end: z.iso.datetime() }),
+  /** The partner's own plan: the platform fee, and the transactions it issues itself. */
+  platform: statementLineSchema,
+  /** The partner's active customers, oldest first. */
+  customers: z.array(
+    statementLineSchema.extend({
+      id: z.string(),
+      externalRef: z.string(),
+      razonSocial: z.string(),
+    }),
+  ),
+  totals: z.object({
+    /** Due each month: every plan paid monthly, and every extra transaction of this month. */
+    monthly: z.number(),
+    /** Plans paid a year up front, a whole year's charge each: due when its year starts. */
+    annual: z.number(),
+  }),
+});
+export type PartnerStatement = z.infer<typeof partnerStatementSchema>;
+
+/** `GET /v1/partner/statement` and `GET /api/partner/statement`. */
+export const partnerStatementResponseSchema = z.object({ statement: partnerStatementSchema });
+export type PartnerStatementResponse = z.infer<typeof partnerStatementResponseSchema>;

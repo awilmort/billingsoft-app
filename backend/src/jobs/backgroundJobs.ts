@@ -19,6 +19,9 @@ import { createDgiiClients } from '../modules/dgii/clients';
 import { createInvoicing } from '../modules/documents/invoicing.service';
 import { createIssuing } from '../modules/documents/issuing.service';
 import { createEcfSigning } from '../modules/ecf/ecfSigning';
+import { createCharges } from '../modules/billing/charges.service';
+import { createIssuerResolver } from '../modules/billing/issuer';
+import { createPayments } from '../modules/billing/payments.service';
 import { createSequences } from '../modules/sequences/sequences.service';
 import {
   createDirectory,
@@ -41,6 +44,13 @@ export const POLLING_INTERVAL_MS = 5_000;
 export const APPROVAL_DELIVERY_INTERVAL_MS = 30_000;
 /** How often the contingency job tries to send what was issued while DGII was unreachable. */
 export const CONTINGENCY_RETRY_INTERVAL_MS = 60_000;
+/**
+ * How often the monthly billing job looks for Organizations without a charge for the month that
+ * ended. Idempotent, so a missed hour (or a server that was down on the 1st) catches up by itself.
+ */
+export const MONTHLY_BILLING_INTERVAL_MS = 60 * 60_000;
+/** How often the job looks for e-CF of payments to email, and for ones DGII rejected. */
+export const BILLING_RECEIPTS_INTERVAL_MS = 60_000;
 /** How often the job looks for certificates due an expiry warning e-mail. */
 export const EXPIRY_WARNING_INTERVAL_MS = 6 * 60 * 60_000;
 
@@ -58,6 +68,8 @@ export const FLEET_CHECK_INTERVAL_MS = 15 * 60_000;
 export interface BackgroundJobsDependencies {
   /** Operations monitoring (plan 12.1); none outside production, where nothing is worth alerting. */
   monitoring?: Pick<Monitoring, 'runProbes' | 'runFleetChecks'>;
+  /** Present when monthly billing runs by itself here (`billingAutorun`): where the app lives. */
+  billing?: { appOrigin: string };
   emailSender: EmailSender;
   dataKeys: DataKeyProvider;
   /** Tells the dashboards open on an Organization of the verdicts the polling job receives. */
@@ -96,7 +108,15 @@ async function refreshDirectory(
 export function startBackgroundJobs(
   config: BackgroundJobsConfig,
   logger: Logger,
-  { monitoring, emailSender, dataKeys, documentEvents, now, fetch }: BackgroundJobsDependencies,
+  {
+    monitoring,
+    billing,
+    emailSender,
+    dataKeys,
+    documentEvents,
+    now,
+    fetch,
+  }: BackgroundJobsDependencies,
 ): () => Promise<void> {
   const custody = createCertificateCustody({ dataKeys, logger, now });
   const clients = createDgiiClients({ custody, now, fetch });
@@ -185,6 +205,35 @@ export function startBackgroundJobs(
     );
   } else {
     logger.warn('DGII_DIRECTORY_RNC is not set: the DGII directory cache is not refreshed');
+  }
+
+  if (billing) {
+    const charges = createCharges({ logger, now, emailSender, appOrigin: billing.appOrigin });
+    const payments = createPayments({
+      logger,
+      now,
+      emailSender,
+      appOrigin: billing.appOrigin,
+      issuer: createIssuerResolver({ rnc: directoryRnc, logger, now }),
+      invoicing,
+    });
+    jobs.push(
+      runPeriodically(
+        { name: 'monthly-billing', intervalMs: MONTHLY_BILLING_INTERVAL_MS, logger },
+        async () => {
+          const summary = await charges.runMonthly('system:billing', directoryRnc);
+          if (summary.created > 0 || summary.failed > 0) logger.info(summary, 'Monthly billing');
+        },
+      ),
+      runPeriodically(
+        { name: 'billing-receipts', intervalMs: BILLING_RECEIPTS_INTERVAL_MS, logger },
+        () => payments.sendDueReceipts(),
+      ),
+    );
+  } else {
+    logger.info(
+      'Monthly billing does not run by itself here (production, or BILLING_AUTORUN=true)',
+    );
   }
 
   if (monitoring) {

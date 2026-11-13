@@ -1,6 +1,7 @@
 import {
   createPartnerOrganizationRequestSchema,
   ORGANIZATION_HEADER,
+  PARTNER_PLAN_ID,
   updatePartnerOrganizationRequestSchema,
   type CreatePartnerOrganizationRequest,
   type PartnerOrganizationResponse,
@@ -35,7 +36,7 @@ export const requirePartner: RequestHandler = async (req, _res, next) => {
   }
   const isPartner = await Organization.exists({
     _id: currentOrganizationId('Checking the partner'),
-    isPartner: true,
+    plan: PARTNER_PLAN_ID,
   });
   if (!isPartner) throw new AppError(403, 'FORBIDDEN', 'This Organization is not a partner.');
   next();

@@ -36,6 +36,25 @@ describe('resendEmailSender', () => {
     expect(JSON.parse(init.body as string)).toMatchObject({ reply_to: 'visitante@example.com' });
   });
 
+  it('sends attachments to Resend as base64, and nothing when there are none', async () => {
+    const fetchFn = vi.fn().mockResolvedValue(new Response('{}', { status: 200 }));
+    const sender = resendEmailSender('re_key', 'from', fetchFn);
+
+    await sender.send({
+      ...message,
+      attachments: [{ filename: 'e-cf.pdf', content: Buffer.from('%PDF-1.7') }],
+    });
+    await sender.send({ ...message, attachments: [] });
+
+    const sent = fetchFn.mock.calls.map(
+      ([, init]) => JSON.parse((init as RequestInit).body as string) as Record<string, unknown>,
+    );
+    expect(sent[0]!.attachments).toEqual([
+      { filename: 'e-cf.pdf', content: Buffer.from('%PDF-1.7').toString('base64') },
+    ]);
+    expect(sent[1]).not.toHaveProperty('attachments');
+  });
+
   it('sends the HTML version alongside the text when there is one', async () => {
     const fetchFn = vi.fn().mockResolvedValue(new Response('{}', { status: 200 }));
 

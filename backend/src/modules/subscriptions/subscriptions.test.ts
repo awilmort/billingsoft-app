@@ -7,7 +7,7 @@ import {
   type PlanId,
 } from '@billingsoft/shared';
 import type { Express } from 'express';
-import type { Types } from 'mongoose';
+import { Types } from 'mongoose';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { billingOrganization, billingTestApp, type BillingTestApp } from '../../../test/billing';
 import { dashboardUser, type DashboardUser } from '../../../test/dashboard';
@@ -49,12 +49,24 @@ const issue = async () => {
     lines: [{ name: 'Servicio', kind: 'service', quantity: '1', unitPrice: '100', tax: 'itbis18' }],
   });
   expect(res.status).toBe(201);
-  return issueDocumentResponseSchema.parse(res.body).document.id;
+  const { id } = issueDocumentResponseSchema.parse(res.body).document;
+  // Only what is issued to production counts. These Organizations are not production issuers (that
+  // needs DGII's certification), so what they issue is marked as production once stored.
+  await EcfDocument.collection.updateOne(
+    { _id: new Types.ObjectId(id) },
+    { $set: { environment: 'ecf' } },
+  );
+  return id;
 };
 
 let seeded = 0;
 /** `count` more documents of the Organization, copies of `documentId` issued on `issuedOn`. */
-const seedDocuments = (documentId: string, count: number, issuedOn?: string) =>
+const seedDocuments = (
+  documentId: string,
+  count: number,
+  issuedOn?: string,
+  overrides: Record<string, unknown> = {},
+) =>
   runWithTenant(organizationId, async () => {
     const { _id, ...original } = (await EcfDocument.findById(documentId).lean())!;
     void _id;
@@ -63,6 +75,7 @@ const seedDocuments = (documentId: string, count: number, issuedOn?: string) =>
         ...original,
         encf: `E31${String(9_000_000_000 + ++seeded)}`,
         ...(issuedOn && { issuedOn }),
+        ...overrides,
       })),
     );
   });
@@ -172,6 +185,32 @@ describe('GET /api/subscription', () => {
     expect((await subscription()).transactions.used).toBe(2);
   });
 
+  it.each(['testecf', 'certecf'] as const)(
+    'does not count what is issued to the %s environment: it has no legal value',
+    async (environment) => {
+      await setPlan('essential');
+      const first = await issue();
+      await seedDocuments(first, 400, undefined, { environment });
+
+      // The 400 are neither used nor charged as extra; the one issued to production is.
+      expect((await subscription()).transactions).toMatchObject({
+        used: 1,
+        included: 300,
+        extra: 0,
+        overageAmount: 0,
+      });
+    },
+  );
+
+  it('counts a production document whichever environment the Organization is in now', async () => {
+    await setPlan('essential');
+    await issue();
+    // Fixed with the document: moving the Organization elsewhere does not change what it issued.
+    await Organization.updateOne({ _id: organizationId }, { ambiente: 'certecf' });
+
+    expect((await subscription()).transactions.used).toBe(1);
+  });
+
   it('keeps counting past the plan’s transactions and prices the extra ones, never blocking', async () => {
     await setPlan('essential');
     const first = await issue();
@@ -227,6 +266,97 @@ describe('GET /api/subscription', () => {
     );
 
     expect((await subscription()).billedBy).toBe('partner');
+  });
+
+  describe('for a partner’s customer', () => {
+    /** Makes the Organization a customer of a partner, on `plan` (`partnerId` is immutable). */
+    const provisionedBy = async (plan: PlanId, extra: Record<string, unknown> = {}) => {
+      const partner = await billingOrganization(context, '131000002');
+      await Organization.updateOne(
+        { _id: organizationId },
+        { plan, partnerId: partner.organizationId, externalRef: 't1', ...extra },
+        { overwriteImmutable: true },
+      );
+    };
+
+    it.each([
+      ['essential', { price: 475, discountAmount: 142.5, total: 332.5 }],
+      ['pro', { price: 800, discountAmount: 240, total: 560 }],
+      ['max', { price: 1500, discountAmount: 450, total: 1050 }],
+    ] as const)('charges the %s plan to the partner at 30% below retail', async (plan, charge) => {
+      await provisionedBy(plan);
+
+      expect(await subscription()).toMatchObject({
+        billedBy: 'partner',
+        discount: { kind: 'percent', value: 30 },
+        charge,
+      });
+    });
+
+    it('takes the 30% off the year, the annual saving already taken', async () => {
+      await provisionedBy('pro', { billingInterval: 'annual' });
+
+      expect((await subscription()).charge).toEqual({
+        price: 8640,
+        discountAmount: 2592,
+        total: 6048,
+      });
+    });
+
+    it('does not discount the extra transactions, which cost what they do at retail', async () => {
+      await provisionedBy('essential');
+      await seedDocuments(await issue(), 301);
+
+      expect((await subscription()).transactions).toMatchObject({
+        extra: 2,
+        overageUnitPrice: 4.75,
+        overageAmount: 9.5,
+      });
+    });
+
+    it('ignores a discount left on the Organization: the wholesale price is the only one', async () => {
+      await provisionedBy('pro', { discount: { kind: 'percent', value: 50 } });
+
+      expect((await subscription()).charge).toEqual({
+        price: 800,
+        discountAmount: 240,
+        total: 560,
+      });
+    });
+  });
+
+  describe('on the partner plan', () => {
+    it('charges the platform fee, with a Max-sized allowance for the partner’s own use', async () => {
+      await setPlan('partner');
+
+      expect(await subscription()).toMatchObject({
+        plan: 'partner',
+        billedBy: 'billingsoft',
+        charge: { price: 1500, discountAmount: 0, total: 1500 },
+        users: { limit: 5 },
+        transactions: { included: 3000, overageUnitPrice: 1.5 },
+      });
+    });
+
+    it('charges a year up front less the annual saving', async () => {
+      await setPlan('partner', { billingInterval: 'annual' });
+
+      expect((await subscription()).charge).toEqual({
+        price: 16200,
+        discountAmount: 0,
+        total: 16200,
+      });
+    });
+
+    it('takes an operator’s discount off the fee', async () => {
+      await setPlan('partner', { discount: { kind: 'percent', value: 40 } });
+
+      expect((await subscription()).charge).toEqual({
+        price: 1500,
+        discountAmount: 600,
+        total: 900,
+      });
+    });
   });
 
   it('is for those who manage the Organization’s settings', async () => {
@@ -345,14 +475,14 @@ describe('GET /v1/plans and GET /v1/subscription', () => {
   });
 
   it('reports the subscription of the key’s Organization', async () => {
-    await setPlan('max', { isPartner: true });
+    await setPlan('partner');
     await issue();
 
     const res = await v1('/subscription');
 
     expect(res.status).toBe(200);
     expect(subscriptionResponseSchema.parse(res.body).subscription).toMatchObject({
-      plan: 'max',
+      plan: 'partner',
       users: { limit: 5 },
       transactions: { used: 1, included: 3000, overageUnitPrice: 1.5 },
     });
@@ -360,32 +490,32 @@ describe('GET /v1/plans and GET /v1/subscription', () => {
 });
 
 describe('API access', () => {
-  it.each(['essential', 'pro', 'max'] as const)(
-    'is not part of the %s plan: the dashboard offers no keys and no webhook',
+  it('is not part of the Esencial plan: the dashboard offers no keys and no webhook', async () => {
+    await setPlan('essential');
+
+    for (const res of [
+      await admin.get('/api-keys'),
+      await admin.post('/api-keys', { name: 'ERP' }),
+      await admin.get('/webhook'),
+      await admin.put('/webhook', { url: 'https://8.8.8.8/hook' }),
+    ]) {
+      expect(res.status).toBe(403);
+      expect(apiErrorBodySchema.parse(res.body).error.message).toBe(
+        'Su plan no incluye acceso por API.',
+      );
+    }
+  });
+
+  it.each(['pro', 'max', 'partner', 'custom'] as const)(
+    'is there for the %s plan: keys and a webhook',
     async (plan) => {
       await setPlan(plan);
 
-      for (const res of [
-        await admin.get('/api-keys'),
-        await admin.post('/api-keys', { name: 'ERP' }),
-        await admin.get('/webhook'),
-        await admin.put('/webhook', { url: 'https://8.8.8.8/hook' }),
-      ]) {
-        expect(res.status).toBe(403);
-        expect(apiErrorBodySchema.parse(res.body).error.message).toBe(
-          'Su plan no incluye acceso por API.',
-        );
-      }
+      expect((await admin.get('/api-keys')).status).toBe(200);
+      expect((await admin.post('/api-keys', { name: 'ERP' })).status).toBe(201);
+      expect((await admin.get('/webhook')).status).toBe(200);
     },
   );
-
-  it('is there for a partner, whatever its plan, and for a custom plan', async () => {
-    await setPlan('essential', { isPartner: true });
-    expect((await admin.get('/api-keys')).status).toBe(200);
-
-    await setPlan('custom', { isPartner: false });
-    expect((await admin.get('/webhook')).status).toBe(200);
-  });
 
   it('is cut off for a key whose Organization moves to a plan without it', async () => {
     const created = await admin.post('/api-keys', { name: 'ERP' });
@@ -393,7 +523,7 @@ describe('API access', () => {
     const get = () => request(app).get('/v1/config/test').set('Authorization', `Bearer ${key}`);
     expect((await get()).status).toBe(200);
 
-    await setPlan('pro');
+    await setPlan('essential');
 
     expect((await get()).status).toBe(403);
   });
@@ -515,8 +645,21 @@ describe('PATCH /api/subscription', () => {
     expect((await Organization.findById(organizationId))!.plan).toBe('custom');
   });
 
+  it('is not for the partner plan, which BillingSoft assigns', async () => {
+    await setPlan('partner');
+
+    const res = await change({ plan: 'pro' });
+
+    expect(res.status).toBe(403);
+    expect(apiErrorBodySchema.parse(res.body).error.message).toBe(
+      'Su plan es de socio: escríbanos para cambiarlo.',
+    );
+    expect((await Organization.findById(organizationId))!.plan).toBe('partner');
+  });
+
   it.each([
     ['custom, which cannot be chosen', { plan: 'custom' }],
+    ['the partner plan, which cannot be chosen', { plan: 'partner' }],
     ['a plan outside the catalog', { plan: 'standard' }],
     ['an unknown interval', { billingInterval: 'weekly' }],
     ['an empty change', {}],

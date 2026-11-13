@@ -204,26 +204,32 @@ describe('tenantFromApiKey', () => {
   });
 
   describe('API access', () => {
-    it.each(['essential', 'pro', 'max'])(
-      'is not part of the %s plan: its keys are refused',
-      async (plan) => {
-        const { key } = await issueKey(orgA);
-        await Organization.updateOne({ _id: orgA }, { plan });
-
-        const res = await callWith(`Bearer ${key}`);
-
-        expect(res.status).toBe(403);
-        expect(errorOf(res).message).toBe('This organization’s plan does not include API access.');
-      },
-    );
-
-    it('belongs to a partner whatever its plan, and to a custom plan', async () => {
+    it('is not part of the Esencial plan: its keys are refused', async () => {
       const { key } = await issueKey(orgA);
-      await Organization.updateOne({ _id: orgA }, { plan: 'essential', isPartner: true });
-      expect((await callWith(`Bearer ${key}`)).status).toBe(200);
+      await Organization.updateOne({ _id: orgA }, { plan: 'essential' });
 
-      await Organization.updateOne({ _id: orgA }, { plan: 'custom', isPartner: false });
+      const res = await callWith(`Bearer ${key}`);
+
+      expect(res.status).toBe(403);
+      expect(errorOf(res).message).toBe('This organization’s plan does not include API access.');
+    });
+
+    it.each(['pro', 'max', 'partner', 'custom'])('belongs to the %s plan', async (plan) => {
+      const { key } = await issueKey(orgA);
+      await Organization.updateOne({ _id: orgA }, { plan });
+
       expect((await callWith(`Bearer ${key}`)).status).toBe(200);
+    });
+
+    it('never belongs to a partner’s customer, whatever its plan: the partner acts for it', async () => {
+      const { key } = await issueKey(orgA);
+      await Organization.updateOne(
+        { _id: orgA },
+        { plan: 'max', partnerId: orgB, externalRef: 't1' },
+        { overwriteImmutable: true },
+      );
+
+      expect((await callWith(`Bearer ${key}`)).status).toBe(403);
     });
   });
 

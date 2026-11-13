@@ -16,9 +16,17 @@ const HEALTH = { status: 200, body: { status: 'ok', mongo: 'up', dgiiEnvironment
 /** Renders `ui` as a page inside the shell would see it: for a session granting `permissions`. */
 function renderAsPage(
   ui: ReactNode,
-  { permissions = [] as Permission[], emailVerified = true } = {},
+  {
+    permissions = [] as Permission[],
+    emailVerified = true,
+    role,
+  }: {
+    permissions?: Permission[];
+    emailVerified?: boolean;
+    role?: { name: string; isSystem: boolean };
+  } = {},
 ) {
-  const me = meBody({ permissions, emailVerified });
+  const me = meBody({ permissions, emailVerified, role });
   return renderWithProviders(
     <TenantSessionProvider value={{ me, organization: me.activeOrganization! }}>
       {ui}
@@ -92,6 +100,13 @@ describe('DashboardHome', () => {
     expect(screen.getByText('Está trabajando en Alfa SRL.')).toBeDefined();
     expect(screen.getByText('Administrador')).toBeDefined();
     expect(await screen.findByText('testecf')).toBeDefined();
+  });
+
+  it('names the certification role in the reader’s language', async () => {
+    stubApi({ '/api/health': HEALTH });
+    renderAsPage(<DashboardHome />, { role: { name: 'certifier', isSystem: true } });
+
+    expect(screen.getByText('Certificación')).toBeDefined();
   });
 
   it('offers to send a verification link while the email is unverified', async () => {

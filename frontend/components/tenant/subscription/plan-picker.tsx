@@ -3,12 +3,10 @@
 import {
   ANNUAL_DISCOUNT_PERCENT,
   BILLING_INTERVALS,
-  PLAN_TERMS,
-  PRICED_PLAN_IDS,
-  overageUnitPriceOf,
-  priceOf,
+  planIncludesApi,
   type BillingInterval,
-  type PricedPlanId,
+  type OfferedPlanId,
+  type PlansResponse,
   type Subscription,
 } from '@billingsoft/shared';
 import { useQueryClient } from '@tanstack/react-query';
@@ -26,10 +24,16 @@ import { cn } from '@/lib/utils';
 
 /**
  * The published plans, to choose from (`PATCH /api/subscription`). The change is immediate, and
- * the API refuses one the Organization's users do not fit, saying so. Prices come from the shared
- * catalog, the same the pricing page shows.
+ * the API refuses one the Organization's users do not fit, saying so. Prices are the published ones
+ * (`catalog`), the same the pricing page shows: choosing a plan contracts its price of that day.
  */
-export function PlanPicker({ subscription }: { subscription: Subscription }) {
+export function PlanPicker({
+  subscription,
+  catalog,
+}: {
+  subscription: Subscription;
+  catalog: PlansResponse;
+}) {
   const t = useTranslations('subscription.page');
   const tFeatures = useTranslations('marketing.pricing.features');
   const tNames = useTranslations('plans.names');
@@ -39,7 +43,7 @@ export function PlanPicker({ subscription }: { subscription: Subscription }) {
     subscription.billingInterval,
   );
   const [applied, setApplied] = useState(false);
-  const change = useSubmit(async (plan: PricedPlanId) => {
+  const change = useSubmit(async (plan: OfferedPlanId) => {
     setApplied(false);
     queryClient.setQueryData(
       SUBSCRIPTION_QUERY_KEY,
@@ -80,8 +84,7 @@ export function PlanPicker({ subscription }: { subscription: Subscription }) {
       </div>
 
       <ul className="grid gap-4 lg:grid-cols-3">
-        {PRICED_PLAN_IDS.map((plan) => {
-          const terms = PLAN_TERMS[plan];
+        {catalog.plans.map(({ id: plan, users, transactions, price, overageUnitPrice }) => {
           const annual = billingInterval === 'annual';
           const isCurrent = plan === subscription.plan;
           const sameInterval = billingInterval === subscription.billingInterval;
@@ -100,21 +103,22 @@ export function PlanPicker({ subscription }: { subscription: Subscription }) {
               <div className="flex flex-col gap-1">
                 <p className="flex items-baseline gap-1">
                   <span className="text-3xl font-semibold tracking-tight">
-                    {formatPesos(annual ? priceOf(plan, 'annual') / 12 : terms.monthlyPrice)}
+                    {formatPesos(annual ? price.annual / 12 : price.monthly)}
                   </span>
                   <span className="text-muted-foreground">{t('perMonth')}</span>
                 </p>
                 <p className="text-sm text-muted-foreground">
                   {annual
-                    ? t('billedAnnually', { amount: formatPesos(priceOf(plan, 'annual')) })
+                    ? t('billedAnnually', { amount: formatPesos(price.annual) })
                     : t('billedMonthly')}
                 </p>
               </div>
               <ul className="flex flex-col gap-1 text-sm">
-                <li>{tFeatures('users', { count: terms.users })}</li>
-                <li>{tFeatures('transactions', { count: terms.transactions })}</li>
+                <li>{tFeatures('users', { count: users })}</li>
+                <li>{tFeatures('transactions', { count: transactions })}</li>
+                {planIncludesApi(plan) && <li>{tFeatures('api')}</li>}
                 <li className="text-muted-foreground">
-                  {t('extraPrice', { amount: formatPesos(overageUnitPriceOf(plan)) })}
+                  {t('extraPrice', { amount: formatPesos(overageUnitPrice) })}
                 </li>
               </ul>
               <Button

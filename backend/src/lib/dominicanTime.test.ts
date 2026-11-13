@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { dominicanDate, dominicanMonth } from './dominicanTime';
+import {
+  dominicanDate,
+  dominicanMonth,
+  addDays,
+  dominicanPeriod,
+  monthsBetween,
+  periodBounds,
+  previousPeriod,
+} from './dominicanTime';
 
 describe('dominicanDate', () => {
   it.each([
@@ -33,5 +41,38 @@ describe('dominicanMonth', () => {
     expect(dominicanMonth(new Date('2026-11-01T04:00:00Z')).start.toISOString()).toBe(
       '2026-11-01T04:00:00.000Z',
     );
+  });
+});
+
+describe('periods', () => {
+  it('names the month an instant falls in, in Dominican time', () => {
+    // 01:00 UTC on 1 December is still 30 November in Santo Domingo.
+    expect(dominicanPeriod(new Date('2026-12-01T01:00:00Z'))).toBe('2026-11');
+    expect(dominicanPeriod(new Date('2026-12-01T04:00:00Z'))).toBe('2026-12');
+  });
+
+  it('spans a month from its first Dominican midnight to the next month’s', () => {
+    expect(periodBounds('2026-11')).toEqual({
+      start: new Date('2026-11-01T04:00:00Z'),
+      end: new Date('2026-12-01T04:00:00Z'),
+    });
+    expect(periodBounds('2026-12').end).toEqual(new Date('2027-01-01T04:00:00Z'));
+  });
+
+  it('goes back a month, across the year', () => {
+    expect(previousPeriod('2026-11')).toBe('2026-10');
+    expect(previousPeriod('2026-01')).toBe('2025-12');
+  });
+
+  it('counts the months between two periods', () => {
+    expect(monthsBetween('2026-01', '2026-01')).toBe(0);
+    expect(monthsBetween('2025-11', '2026-11')).toBe(12);
+    expect(monthsBetween('2026-11', '2026-09')).toBe(-2);
+  });
+
+  it('adds days to a date across the month and year', () => {
+    expect(addDays('2026-11-25', 10)).toBe('2026-12-05');
+    expect(addDays('2026-12-28', 5)).toBe('2027-01-02');
+    expect(addDays('2026-11-25', 0)).toBe('2026-11-25');
   });
 });

@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-import type { Subscription } from '@billingsoft/shared';
+import { planCatalog, type Subscription } from '@billingsoft/shared';
 import { fireEvent, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { RequireApiAccess } from '@/components/tenant/can';
@@ -29,6 +29,7 @@ const card = (name: string) => screen.getByRole('heading', { name }).closest('li
 const show = (subscription = SUBSCRIPTION, extra: Parameters<typeof stubApi>[0] = {}) => {
   const fetchMock = stubApi({
     '/api/subscription': { status: 200, body: { subscription } },
+    '/api/public/plans': { status: 200, body: planCatalog() },
     ...extra,
   });
   renderAsTenantPage(<SubscriptionView />);
@@ -46,6 +47,30 @@ describe('SubscriptionView', () => {
     expect(within(card('Max')).getByText('RD$1,500')).toBeDefined();
     expect(within(card('Max')).getByText('Transacción adicional: RD$1.50')).toBeDefined();
     expect(screen.getByText(/pagos que haya hecho/)).toBeDefined();
+  });
+
+  it('offers the prices published now: an operator’s edit shows on the cards, and the extra price follows', async () => {
+    show(SUBSCRIPTION, {
+      '/api/public/plans': {
+        status: 200,
+        body: planCatalog({ essential: 500, pro: 1000, max: 2000, partner: 2500 }),
+      },
+    });
+
+    expect(await screen.findByText('RD$500')).toBeDefined();
+    expect(within(card('Pro')).getByText('RD$1,000')).toBeDefined();
+    expect(within(card('Max')).getByText('RD$2,000')).toBeDefined();
+    // Three times what one of its own transactions costs, at the new price: 1000 × 3 / 1000.
+    expect(within(card('Pro')).getByText('Transacción adicional: RD$3')).toBeDefined();
+  });
+
+  it('shows which plans include the API, so the choice is informed: Pro and Max do, Esencial does not', async () => {
+    show();
+
+    await screen.findByText('Plan Pro · pago mensual');
+    expect(within(card('Esencial')).queryByText('API REST y webhooks')).toBeNull();
+    expect(within(card('Pro')).getByText('API REST y webhooks')).toBeDefined();
+    expect(within(card('Max')).getByText('API REST y webhooks')).toBeDefined();
   });
 
   it('changes the plan at once, keeping the billing period chosen, and shows the new one', async () => {
@@ -129,6 +154,54 @@ describe('SubscriptionView', () => {
     expect(await screen.findByText(/Su plan lo gestiona su proveedor/)).toBeDefined();
     expect(screen.queryByRole('radio')).toBeNull();
     expect(screen.queryByRole('button', { name: /Elegir/ })).toBeNull();
+  });
+
+  it('shows a partner what it owes, besides its plan', async () => {
+    const statement = {
+      currency: 'DOP',
+      period: SUBSCRIPTION.period,
+      platform: {
+        plan: 'partner',
+        billingInterval: 'monthly',
+        charge: { price: 1500, discountAmount: 0, total: 1500 },
+        transactions: { used: 0, included: 3000, extra: 0 },
+        overageAmount: 0,
+      },
+      customers: [],
+      totals: { monthly: 1500, annual: 0 },
+    };
+    show(
+      { ...SUBSCRIPTION, plan: 'partner' },
+      {
+        '/api/partner/statement': { status: 200, body: { statement } },
+      },
+    );
+
+    expect(await screen.findByRole('heading', { name: 'Estado de cuenta' })).toBeDefined();
+    expect(await screen.findByText(/Aún no hay clientes/)).toBeDefined();
+  });
+
+  it('shows no statement to an Organization that is not a partner', async () => {
+    const fetchMock = show();
+
+    await screen.findByText('Plan Pro · pago mensual');
+    expect(screen.queryByRole('heading', { name: 'Estado de cuenta' })).toBeNull();
+    expect(requestsMade(fetchMock)).not.toContain('GET /api/partner/statement');
+  });
+
+  it('offers no choice on the partner plan, which BillingSoft assigns', async () => {
+    show({
+      ...SUBSCRIPTION,
+      plan: 'partner',
+      charge: { price: 1500, discountAmount: 0, total: 1500 },
+      users: { used: 2, limit: 5 },
+      transactions: { ...SUBSCRIPTION.transactions, included: 3000, overageUnitPrice: 1.5 },
+    });
+
+    expect(await screen.findByText('Plan Socio · pago mensual')).toBeDefined();
+    expect(screen.getByText(/Su plan es el de socio/)).toBeDefined();
+    expect(screen.queryByRole('button', { name: /Elegir/ })).toBeNull();
+    expect(screen.queryByRole('radio')).toBeNull();
   });
 
   it('offers no choice on a custom plan, which is negotiated', async () => {

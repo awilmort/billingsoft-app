@@ -7,6 +7,14 @@ export const PLATFORM_AUDIT_ACTIONS = [
   'platform.totp_disabled',
   'organization.create',
   'organization.update',
+  // Billing (§4.6): what an operator changed in the price list and the settings, and what they did
+  // to a charge or a payment.
+  'billing.plan_price_changed',
+  'billing.settings_updated',
+  'billing.charge_generated',
+  'billing.charge_voided',
+  'billing.payment_recorded',
+  'billing.payment_reversed',
 ] as const;
 
 export type PlatformAuditAction = (typeof PLATFORM_AUDIT_ACTIONS)[number];

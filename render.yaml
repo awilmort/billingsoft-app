@@ -62,6 +62,10 @@ services:
       # BillingSoft's operators' inbox: where operations alerts go (plan 12.1).
       - key: OPERATIONS_ALERT_EMAIL
         sync: false
+      # Monthly charges and e-CF receipts run by themselves (ARCHITECTURE §4.6). On by default in
+      # production; set to "false" to run billing by hand from the console only.
+      - key: BILLING_AUTORUN
+        value: 'true'
       # Same value as the Vercel project's EDGE_SECRET (openssl rand -base64 48).
       - key: EDGE_SECRET
         sync: false

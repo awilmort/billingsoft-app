@@ -7,6 +7,9 @@ import { FakeDgii } from '../../test/fakeDgii';
 import { createIssuer } from '../../test/fixtures';
 import { createCertificateCustody } from '../modules/certificates/certificateCustody';
 import { DirectoryEntry } from '../modules/directory/directoryEntry.model';
+import { billingAutorun } from '../modules/billing/autorun';
+import { BillingCharge } from '../modules/billing/billingCharge.model';
+import { Organization } from '../modules/organizations/organization.model';
 import { startBackgroundJobs } from './backgroundJobs';
 
 useTestDatabase();
@@ -57,5 +60,50 @@ describe('startBackgroundJobs', () => {
     expect(warn).toHaveBeenCalledWith(
       'DGII_DIRECTORY_RNC is not set: the DGII directory cache is not refreshed',
     );
+  });
+
+  it('charges the month that ended when told monthly billing runs here, and not otherwise', async () => {
+    const outbox = new TestOutbox();
+    await Organization.create({
+      razonSocial: 'Hotel',
+      rnc: '131000500',
+      plan: 'pro',
+      address: 'Calle 1',
+      email: 'hotel@example.com',
+      createdAt: new Date('2026-08-01T12:00:00Z'),
+    });
+    const config = { DGII_ENVIRONMENT: 'testecf' as const, TOTP_ENCRYPTION_KEY: TEST_TOTP_KEY };
+    const deps = {
+      emailSender: outbox,
+      dataKeys: new LocalDataKeys(),
+      now,
+      fetch: new FakeDgii().fetch,
+    };
+
+    await startBackgroundJobs(config, logger, deps)();
+    expect(await BillingCharge.countDocuments()).toBe(0);
+
+    const stop = startBackgroundJobs(config, logger, {
+      ...deps,
+      billing: { appOrigin: 'http://app.test' },
+    });
+    await vi.waitFor(async () => expect(await BillingCharge.countDocuments()).toBe(1));
+    await stop();
+
+    expect((await BillingCharge.findOne())!.period).toBe('2026-09');
+    expect(outbox.messages.map((message) => message.to)).toEqual(['hotel@example.com']);
+  });
+});
+
+describe('billingAutorun', () => {
+  it.each([
+    ['production', undefined, true],
+    ['production', 'false', false],
+    ['production', 'true', true],
+    ['development', undefined, false],
+    ['development', 'true', true],
+    ['test', undefined, false],
+  ] as const)('on %s with BILLING_AUTORUN=%s is %s', (NODE_ENV, BILLING_AUTORUN, expected) => {
+    expect(billingAutorun({ NODE_ENV, BILLING_AUTORUN })).toBe(expected);
   });
 });

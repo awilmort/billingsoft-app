@@ -40,7 +40,6 @@ describe('POST /api/signup', () => {
       ambiente: 'testecf',
       onboardingStatus: 'pending',
       isActive: true,
-      isPartner: false,
     });
     expect(organization!.trialEndsAt!.toISOString()).toBe(
       new Date(clock.now().getTime() + TRIAL_DAYS * 24 * 60 * 60 * 1000).toISOString(),
@@ -104,6 +103,7 @@ describe('POST /api/signup', () => {
   it.each([
     ['a plan outside the catalog', { plan: 'standard' }],
     ['a custom plan, which is quoted, not chosen', { plan: 'custom' }],
+    ['the partner plan, which an operator assigns', { plan: 'partner' }],
     ['a missing plan', { plan: undefined }],
     ['an unknown billing interval', { billingInterval: 'weekly' }],
     ['a missing address', { address: '' }],
@@ -118,19 +118,18 @@ describe('POST /api/signup', () => {
     expect(await Organization.countDocuments()).toBe(0);
   });
 
-  it('cannot be used to choose a partner, the environment or a trial length', async () => {
+  it('cannot be used to choose the environment, a trial length or a partner', async () => {
     const { app } = buildTestApp();
 
     await submit(app, {
       ...SIGNUP,
-      isPartner: true,
       ambiente: 'ecf',
       trialEndsAt: '2099-01-01T00:00:00.000Z',
       partnerId: '0123456789abcdef01234567',
     });
 
     const organization = await Organization.findOne({ rnc: SIGNUP.rnc });
-    expect(organization).toMatchObject({ isPartner: false, ambiente: 'testecf' });
+    expect(organization).toMatchObject({ ambiente: 'testecf' });
     expect(organization!.trialEndsAt!.getUTCFullYear()).toBe(2026);
     expect(organization!.partnerId).toBeUndefined();
   });

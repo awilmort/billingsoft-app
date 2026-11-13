@@ -13,6 +13,8 @@ import { CONSUMER_ENCF, dataSetSheets, summaryRow } from '../../../test/certific
 import { dashboardUser } from '../../../test/dashboard';
 import { useTestDatabase } from '../../../test/database';
 import { createOrganization } from '../../../test/fixtures';
+import { runWithTenant } from '../../tenancy/tenantContext';
+import { EcfDocument } from '../documents/ecfDocument.model';
 import { verifiesXmlSignature } from '../../../test/xmlSignature';
 import { xlsxOf } from '../../../test/xlsx';
 
@@ -250,5 +252,67 @@ describe('POST /api/certification/simulation/advance', () => {
     const progress = simulationProgressSchema.parse(res.body);
     expect(progress.phase).toBe('ready');
     expect(progress.requirements.find(({ id }) => id === '31')?.status).toBe('in_process');
+  });
+});
+
+describe('GET /api/certification/documents/:id/pdf', () => {
+  /** An Organization partway through the simulation, so it has a document issued to `certecf`. */
+  async function inSimulation() {
+    const context = await setup();
+    await context.admin.post('/certification/start', { mode: 'guided' });
+    await context.admin.post('/certification/simulation/advance', { retry: true });
+    const document = await runWithTenant(context.organizationId, () =>
+      EcfDocument.findOne({ environment: 'certecf' }),
+    );
+    return { ...context, documentId: String(document!._id) };
+  }
+
+  it('serves the printed representation of a simulation document to whoever may certify', async () => {
+    const { app, organizationId, documentId } = await inSimulation();
+    const certifier = await dashboardUser(app, organizationId, ['billing.certification.manage']);
+
+    const res = await certifier.get(`/certification/documents/${documentId}/pdf`);
+
+    expect(res.status).toBe(200);
+    expect(res.headers['content-type']).toContain('application/pdf');
+  });
+
+  it('does not serve a document of another environment: certifying is not reading invoices', async () => {
+    const { admin, app, organizationId, customerId } = await setup();
+    const issued = await admin.post('/invoices', {
+      type: '31',
+      customerId,
+      incomeType: '01',
+      payment: { type: 'cash' },
+      lines: [
+        { name: 'Servicio', kind: 'service', quantity: '1', unitPrice: '100', tax: 'itbis18' },
+      ],
+    });
+    const { id } = (issued.body as { document: { id: string } }).document;
+    const certifier = await dashboardUser(app, organizationId, ['billing.certification.manage']);
+
+    expect((await certifier.get(`/certification/documents/${id}/pdf`)).status).toBe(404);
+    // The same document is still there for those who may read invoices.
+    expect((await admin.get(`/documents/${id}/pdf`)).status).toBe(200);
+  });
+
+  it('answers 404 to an id that names nothing, and 403 to a role without the permission', async () => {
+    const { app, organizationId, documentId } = await inSimulation();
+    const certifier = await dashboardUser(app, organizationId, ['billing.certification.manage']);
+    const reader = await dashboardUser(app, organizationId, ['billing.invoices.view']);
+
+    expect((await certifier.get('/certification/documents/nonsense/pdf')).status).toBe(404);
+    expect(
+      (await certifier.get('/certification/documents/65a000000000000000000000/pdf')).status,
+    ).toBe(404);
+    expect((await reader.get(`/certification/documents/${documentId}/pdf`)).status).toBe(403);
+  });
+
+  it('keeps each Organization’s documents to itself', async () => {
+    const { app, documentId } = await inSimulation();
+    const other = await createOrganization('131000009');
+    const stranger = await dashboardUser(app, other, ['billing.certification.manage']);
+
+    expect((await stranger.get(`/certification/documents/${documentId}/pdf`)).status).toBe(404);
   });
 });

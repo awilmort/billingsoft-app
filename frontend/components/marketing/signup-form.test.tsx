@@ -1,5 +1,6 @@
 /** @vitest-environment jsdom */
-import { fireEvent, screen } from '@testing-library/react';
+import { planCatalog } from '@billingsoft/shared';
+import { fireEvent, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { sentBody, stubApi } from '@/test/api-stub';
 import { renderWithProviders } from '@/test/render';
@@ -30,10 +31,29 @@ function fillBusiness() {
   }
 }
 
-const render = () =>
-  renderWithProviders(<SignupForm termsHref="/terminos" privacyHref="/privacidad" />);
+const render = (catalog = planCatalog()) =>
+  renderWithProviders(
+    <SignupForm termsHref="/terminos" privacyHref="/privacidad" catalog={catalog} />,
+  );
 
 describe('SignupForm', () => {
+  it('names each plan and period with the price it costs now: an operator’s edit', () => {
+    render(planCatalog({ essential: 500, pro: 1000, max: 2000, partner: 2500 }));
+
+    const plans = within(screen.getByLabelText('Plan')).getAllByRole('option');
+    expect(plans.map((option) => option.textContent)).toEqual([
+      'Esencial · RD$500/mes',
+      'Pro · RD$1,000/mes',
+      'Max · RD$2,000/mes',
+    ]);
+    fireEvent.change(screen.getByLabelText('Plan'), { target: { value: 'pro' } });
+    const periods = within(screen.getByLabelText(/Pago al terminar/)).getAllByRole('option');
+    expect(periods.map((option) => option.textContent)).toEqual([
+      'Mensual · RD$1,000',
+      'Anual · RD$10,800',
+    ]);
+  });
+
   it('starts on the plan and interval the pricing page chose', () => {
     query = 'plan=max&interval=annual';
     render();

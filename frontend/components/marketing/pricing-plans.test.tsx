@@ -1,6 +1,7 @@
 /** @vitest-environment jsdom */
 import { fireEvent, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
+import { planCatalog } from '@billingsoft/shared';
 import { renderWithProviders } from '@/test/render';
 import { PricingPlans, trialHref } from './pricing-plans';
 
@@ -8,7 +9,7 @@ const card = (name: string) => screen.getByRole('heading', { name }).closest('li
 
 describe('PricingPlans', () => {
   it('shows the three plans with their monthly prices, users and transactions', () => {
-    renderWithProviders(<PricingPlans locale="es" />);
+    renderWithProviders(<PricingPlans locale="es" catalog={planCatalog()} />);
 
     const essential = within(card('Esencial'));
     expect(essential.getByText('RD$475')).toBeDefined();
@@ -24,7 +25,7 @@ describe('PricingPlans', () => {
   });
 
   it('gives every plan the same features', () => {
-    renderWithProviders(<PricingPlans locale="es" />);
+    renderWithProviders(<PricingPlans locale="es" catalog={planCatalog()} />);
 
     for (const name of ['Esencial', 'Pro', 'Max']) {
       const plan = within(card(name));
@@ -35,8 +36,16 @@ describe('PricingPlans', () => {
     }
   });
 
+  it('includes the API in Pro and Max, and not in Esencial', () => {
+    renderWithProviders(<PricingPlans locale="es" catalog={planCatalog()} />);
+
+    expect(within(card('Esencial')).queryByText('API REST y webhooks')).toBeNull();
+    expect(within(card('Pro')).getByText('API REST y webhooks')).toBeDefined();
+    expect(within(card('Max')).getByText('API REST y webhooks')).toBeDefined();
+  });
+
   it('switches to annual: twelve months less 10%, shown per month and as a year', () => {
-    renderWithProviders(<PricingPlans locale="es" />);
+    renderWithProviders(<PricingPlans locale="es" catalog={planCatalog()} />);
 
     fireEvent.click(screen.getByRole('radio', { name: /Anual/ }));
 
@@ -54,7 +63,7 @@ describe('PricingPlans', () => {
   });
 
   it('announces the annual saving on the toggle, and starts monthly', () => {
-    renderWithProviders(<PricingPlans locale="es" />);
+    renderWithProviders(<PricingPlans locale="es" catalog={planCatalog()} />);
 
     expect(screen.getByRole('radio', { name: /Anual/ }).textContent).toContain('Ahorre 10%');
     expect(screen.getByRole('radio', { name: /Mensual/ }).getAttribute('aria-checked')).toBe(
@@ -63,7 +72,7 @@ describe('PricingPlans', () => {
   });
 
   it('starts the trial with the plan and the interval chosen', () => {
-    renderWithProviders(<PricingPlans locale="es" />);
+    renderWithProviders(<PricingPlans locale="es" catalog={planCatalog()} />);
 
     const link = () => within(card('Pro')).getByRole('link', { name: 'Probar 15 días gratis' });
     expect(link().getAttribute('href')).toBe('/prueba-gratis?plan=pro&interval=monthly');
@@ -73,7 +82,7 @@ describe('PricingPlans', () => {
   });
 
   it('sends a custom need to a proposal request', () => {
-    renderWithProviders(<PricingPlans locale="en" />, { locale: 'en' });
+    renderWithProviders(<PricingPlans locale="en" catalog={planCatalog()} />, { locale: 'en' });
 
     expect(screen.getByRole('link', { name: 'Request a proposal' }).getAttribute('href')).toBe(
       '/en/contacto',
@@ -90,5 +99,17 @@ describe('trialHref', () => {
   it('keeps each language on its own pages', () => {
     expect(trialHref('max', 'annual', 'es')).toBe('/prueba-gratis?plan=max&interval=annual');
     expect(trialHref('max', 'annual', 'en')).toBe('/en/prueba-gratis?plan=max&interval=annual');
+  });
+
+  it('shows the prices of the catalog it is given: an operator’s edit, monthly and annual', () => {
+    const edited = planCatalog({ essential: 500, pro: 1000, max: 2000, partner: 2500 });
+    renderWithProviders(<PricingPlans locale="es" catalog={edited} />);
+
+    expect(within(card('Esencial')).getByText('RD$500')).toBeDefined();
+    expect(within(card('Pro')).getByText('RD$1,000')).toBeDefined();
+    expect(within(card('Max')).getByText('RD$2,000')).toBeDefined();
+    fireEvent.click(screen.getByRole('radio', { name: /Anual/ }));
+    expect(within(card('Pro')).getByText('RD$900')).toBeDefined();
+    expect(within(card('Pro')).getByText(/RD\$10,800 al año/)).toBeDefined();
   });
 });

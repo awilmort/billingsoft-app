@@ -20,6 +20,7 @@ import { billingOrganization, billingTestApp, type BillingTestApp } from '../../
 import type { DashboardUser } from '../../../test/dashboard';
 import { useTestDatabase } from '../../../test/database';
 import { dgiiXsdErrors } from '../../../test/dgiiXsd';
+import { FAILED_API_KEY_ATTEMPTS_PER_WINDOW } from '../../middleware/rateLimit';
 import { runWithTenant } from '../../tenancy/tenantContext';
 import { AuditEvent } from '../audit/auditEvent.model';
 import { ApiClient } from '../apiClients/apiClient.model';
@@ -208,6 +209,36 @@ describe('issuing through the API', () => {
   it('refuses requests without a valid key', async () => {
     expect((await request(app).get('/v1/config/test')).status).toBe(401);
     expect((await api('bs_test_nope').get('/config/test')).status).toBe(401);
+  });
+
+  describe('guessing keys', () => {
+    const guess = () => api('bs_test_nope').get('/config/test');
+
+    it('stops a source that keeps sending wrong keys, a valid key from it included', async () => {
+      for (let i = 0; i < FAILED_API_KEY_ATTEMPTS_PER_WINDOW; i++) {
+        expect((await guess()).status).toBe(401);
+      }
+
+      const limited = await guess();
+      expect(limited.status).toBe(429);
+      expect(apiErrorBodySchema.parse(limited.body).error.code).toBe('RATE_LIMITED');
+      expect((await api().get('/config/test')).status).toBe(429);
+    });
+
+    it('does not count requests that authenticate, however many there are', async () => {
+      for (let i = 0; i < FAILED_API_KEY_ATTEMPTS_PER_WINDOW + 5; i++) {
+        expect((await api().get('/config/test')).status).toBe(200);
+      }
+
+      expect((await guess()).status).toBe(401);
+    });
+
+    it('does not count a valid key refused for another reason', async () => {
+      await Organization.updateOne({ _id: organizationId }, { isActive: false });
+      for (let i = 0; i < FAILED_API_KEY_ATTEMPTS_PER_WINDOW + 1; i++) {
+        expect((await api().get('/config/test')).status).toBe(403);
+      }
+    });
   });
 });
 

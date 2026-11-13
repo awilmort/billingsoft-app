@@ -4,6 +4,7 @@ import { connectMongo, disconnectMongo, pingMongo } from './db/mongo';
 import { createEmailSender } from './lib/email';
 import { createLogger } from './lib/logger';
 import { startBackgroundJobs } from './jobs/backgroundJobs';
+import { billingAutorun } from './modules/billing/autorun';
 import { createDocumentEvents } from './modules/documents/documentEvents';
 import { createAwsKmsDataKeys } from './modules/certificates/dataKeys';
 import { createMonitoring } from './modules/monitoring/monitoring.service';
@@ -44,6 +45,7 @@ const server = app.listen(env.PORT, () => {
 
 const stopBackgroundJobs = startBackgroundJobs(env, logger, {
   monitoring: env.NODE_ENV === 'production' ? monitoring : undefined,
+  billing: billingAutorun(env) ? { appOrigin: env.APP_ORIGIN } : undefined,
   emailSender,
   dataKeys,
   documentEvents,

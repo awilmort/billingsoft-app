@@ -128,6 +128,34 @@ describe('TenantShell', () => {
     }
   });
 
+  it('shows a partner’s customer only the certificate and the certification, besides its home and security', async () => {
+    stubApi({
+      '/api/me': {
+        status: 200,
+        body: meBody({
+          permissions: ['billing.certificates.manage', 'billing.certification.manage'],
+          role: { name: 'certifier', isSystem: true },
+          apiAccess: false,
+        }),
+      },
+      '/api/health': HEALTH,
+    });
+    renderWithProviders(
+      <TenantShell>
+        <Page />
+      </TenantShell>,
+    );
+
+    await screen.findByText('Contenido de la página');
+    const nav = within(screen.getByRole('navigation'));
+    expect(nav.getAllByRole('link').map((link) => link.textContent)).toEqual([
+      'Inicio',
+      'Certificado',
+      'Certificación',
+      'Seguridad',
+    ]);
+  });
+
   it('offers the subscription to those who manage it, and integrations only where the plan has the API', async () => {
     const shell = (apiAccess: boolean) => {
       stubApi({

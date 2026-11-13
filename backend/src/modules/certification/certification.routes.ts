@@ -24,6 +24,7 @@ import { z } from 'zod';
 import { AppError } from '../../lib/errors';
 import { validateBody } from '../../middleware/validate';
 import { sendFiscalFile } from '../../lib/fiscalFiles';
+import { sendDocumentPdf } from '../documents/documents.routes';
 import type { Certification } from './certification.service';
 import type { CertificationAutomation } from './certificationAutomation';
 
@@ -160,6 +161,12 @@ export function certificationRouter(
       param(kindSchema, req.params.kind),
     );
     sendFiscalFile(res, 'application/xml', `attachment; filename="${file.fileName}"`, file.xml);
+  });
+
+  // The printed representation of a simulation document (step 5): under this router's permission,
+  // not the documents', so certifying never needs to read the Organization's fiscal documents.
+  router.get('/documents/:id/pdf', async (req, res) => {
+    await sendDocumentPdf(res, await certification.simulationDocument(String(req.params.id)));
   });
 
   return router;

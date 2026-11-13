@@ -1,12 +1,13 @@
-import { PRICED_PLAN_IDS, PLAN_TERMS, overageUnitPriceOf } from '@billingsoft/shared';
 import { NextIntlClientProvider } from 'next-intl';
 import { getMessages, getTranslations } from 'next-intl/server';
 import { CtaBand } from '@/components/marketing/cta-band';
 import { Faq } from '@/components/marketing/faq';
 import { MarketingPage, PageIntro } from '@/components/marketing/marketing-page';
+import { PartnerPlan } from '@/components/marketing/partner-plan';
 import { PricingPlans } from '@/components/marketing/pricing-plans';
 import { CheckList, CONTAINER, Section } from '@/components/marketing/section';
 import { resolveLocale } from '@/lib/i18n';
+import { fetchPlanCatalog } from '@/lib/plan-catalog';
 import { metadataFor } from '@/lib/marketing-metadata';
 import { formatPesos } from '@/lib/money';
 import { cn } from '@/lib/utils';
@@ -15,13 +16,14 @@ export const generateMetadata = metadataFor('pricing');
 
 const INCLUDED = ['support', 'updates', 'security', 'onboarding'] as const;
 
-const FAQ = ['price', 'integrate', 'onboarding', 'start'] as const;
+const FAQ = ['price', 'integrate', 'partner', 'onboarding', 'start'] as const;
 
 export default async function PricingPage({ params }: PageProps<'/marketing/[locale]/precios'>) {
   const locale = resolveLocale((await params).locale);
   const t = await getTranslations({ locale, namespace: 'marketing.pricing' });
   const tNames = await getTranslations({ locale, namespace: 'plans.names' });
   const messages = await getMessages({ locale });
+  const catalog = await fetchPlanCatalog();
 
   return (
     <MarketingPage page="pricing" locale={locale}>
@@ -33,7 +35,7 @@ export default async function PricingPage({ params }: PageProps<'/marketing/[loc
           locale={locale}
           messages={{ plans: messages.plans, marketing: { pricing: messages.marketing.pricing } }}
         >
-          <PricingPlans locale={locale} />
+          <PricingPlans locale={locale} catalog={catalog} />
         </NextIntlClientProvider>
       </div>
 
@@ -56,17 +58,15 @@ export default async function PricingPage({ params }: PageProps<'/marketing/[loc
                 </tr>
               </thead>
               <tbody className="divide-y">
-                {PRICED_PLAN_IDS.map((plan) => (
-                  <tr key={plan}>
+                {catalog.plans.map(({ id, transactions, overageUnitPrice }) => (
+                  <tr key={id}>
                     <th scope="row" className="px-5 py-3.5 font-medium">
-                      {tNames(plan)}
+                      {tNames(id)}
                     </th>
                     <td className="px-5 py-3.5">
-                      {t('features.transactions', { count: PLAN_TERMS[plan].transactions })}
+                      {t('features.transactions', { count: transactions })}
                     </td>
-                    <td className="px-5 py-3.5 tabular-nums">
-                      {formatPesos(overageUnitPriceOf(plan))}
-                    </td>
+                    <td className="px-5 py-3.5 tabular-nums">{formatPesos(overageUnitPrice)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -85,6 +85,14 @@ export default async function PricingPage({ params }: PageProps<'/marketing/[loc
           className="grid gap-4 sm:grid-cols-2"
         />
       </Section>
+
+      {/* Only the strings the Partner section uses travel to the browser. */}
+      <NextIntlClientProvider
+        locale={locale}
+        messages={{ plans: messages.plans, marketing: { pricing: messages.marketing.pricing } }}
+      >
+        <PartnerPlan locale={locale} catalog={catalog} />
+      </NextIntlClientProvider>
 
       <Faq items={FAQ} locale={locale} />
 

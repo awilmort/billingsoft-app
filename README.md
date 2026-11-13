@@ -227,6 +227,16 @@ password; from then on, signing in asks for the app's code after the password. S
 encrypted with `TOTP_ENCRYPTION_KEY`: rotating that key means everyone who turned it on must set it
 up again.
 
+### Billing
+
+The console's _Facturación_ page shows what every Organization is charged and has paid, edits the
+plans' prices (they reach new subscriptions only) and sets how BillingSoft invoices; payments are
+recorded by hand until PortalDom is connected, and each one issues an e-CF from the Organization
+whose RNC is `DGII_DIRECTORY_RNC`. Monthly charges and receipts run in the API process when
+`BILLING_AUTORUN` is on (default: production only). Design: `BILLINGSOFT_ARCHITECTURE.md` §4.6. Before
+the first deploy run `npm run plans:migrate-partners` and `npm run plans:snapshot-contracts -- --apply`
+in `backend/`.
+
 ### Operations: monitoring and incidents
 
 In production the API probes itself and DGII every minute and looks across the Organizations every 15

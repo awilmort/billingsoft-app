@@ -310,7 +310,7 @@ describe('the stages', () => {
 
     const row = (await screen.findByText('Factura de crédito fiscal (31)')).closest('li')!;
     expect(within(row).getByRole('link', { name: 'Abrir PDF' }).getAttribute('href')).toBe(
-      '/api/documents/66aaaaaaaaaaaaaaaaaaaaaa/pdf',
+      '/api/certification/documents/66aaaaaaaaaaaaaaaaaaaaaa/pdf',
     );
     const missing = screen.getByText('Nota de débito (33)').closest('li')!;
     expect(within(missing).getByText(/Aún no hay un comprobante aceptado/)).toBeDefined();

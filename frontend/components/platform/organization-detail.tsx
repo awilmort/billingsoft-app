@@ -1,11 +1,14 @@
 'use client';
 
-import type {
-  BillingInterval,
-  DgiiEnvironment,
-  PlanId,
-  PlatformOrganization,
-  UpdateOrganizationRequest,
+import {
+  DEFAULT_MONTHLY_PRICES,
+  PARTNER_CUSTOMER_DISCOUNT_PERCENT,
+  PARTNER_PLAN_ID,
+  type BillingInterval,
+  type DgiiEnvironment,
+  type PlanId,
+  type PlatformOrganization,
+  type UpdateOrganizationRequest,
 } from '@billingsoft/shared';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, Loader2 } from 'lucide-react';
@@ -15,13 +18,16 @@ import { useState, type FormEvent } from 'react';
 import { FormError, FormField, FormStatus, SelectField } from '@/components/auth/form-parts';
 import { ambienteOptions } from '@/components/platform/ambiente-options';
 import { intervalOptions, planOptions } from '@/components/platform/plan-options';
+import { PartnerStatementSection } from '@/components/subscription/partner-statement';
 import { SubscriptionSummary } from '@/components/subscription/subscription-summary';
 import { ActiveBadge, OnboardingBadge } from '@/components/platform/organization-badges';
+import { BILLING_QUERY_KEY } from '@/components/platform/billing/billing-ui';
 import { ORGANIZATIONS_QUERY_KEY } from '@/components/platform/organizations-list';
 import { PlanDiscountSection } from '@/components/platform/plan-discount';
 import { ORGANIZATIONS_PATH } from '@/lib/platform-routes';
 import { Button } from '@/components/ui/button';
 import { platformApi } from '@/lib/api';
+import { formatPesos } from '@/lib/money';
 import { useSubmit } from '@/lib/use-submit';
 
 /** One Organization: its details to edit, and its activation. Never a delete (retention, §3.8). */
@@ -70,6 +76,15 @@ function OrganizationEditor({ organization }: { organization: PlatformOrganizati
     queryKey: [...ORGANIZATIONS_QUERY_KEY, organization.id, 'subscription'],
     queryFn: () => platformApi.organizationSubscription(organization.id),
   });
+  // The Partner plan's fee as the price list has it now (the one an operator edits).
+  const prices = useQuery({
+    queryKey: [...BILLING_QUERY_KEY, 'plans'],
+    queryFn: platformApi.billingPlans,
+    enabled: organization.plan === PARTNER_PLAN_ID,
+  });
+  const partnerFee =
+    prices.data?.plans.find((plan) => plan.plan === PARTNER_PLAN_ID)?.monthlyPrice ??
+    DEFAULT_MONTHLY_PRICES.partner;
   const queryClient = useQueryClient();
   const [razonSocial, setRazonSocial] = useState(organization.razonSocial);
   const [plan, setPlan] = useState<PlanId>(organization.plan);
@@ -107,7 +122,6 @@ function OrganizationEditor({ organization }: { organization: PlatformOrganizati
   });
   const toggle = useSubmit(() => update({ isActive: !organization.isActive }));
   const endTrial = useSubmit(() => update({ trialEndsAt: null }));
-  const togglePartner = useSubmit(() => update({ isPartner: !organization.isPartner }));
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -206,20 +220,27 @@ function OrganizationEditor({ organization }: { organization: PlatformOrganizati
 
       <PlanDiscountSection organization={organization} onChange={update} />
 
-      <section className="flex flex-col gap-3 rounded-xl border bg-card p-6">
-        <h2 className="font-semibold">{t('form.partnerTitle')}</h2>
-        {organization.isPartner && <p className="text-sm">{t('form.isPartner')}</p>}
-        <p className="text-sm text-muted-foreground">{t('form.partnerHint')}</p>
-        <Button
-          variant={organization.isPartner ? 'outline' : 'default'}
-          className="h-11 self-start"
-          onClick={() => void togglePartner.submit()}
-          disabled={togglePartner.pending}
-        >
-          {organization.isPartner ? t('form.removePartner') : t('form.makePartner')}
-        </Button>
-        <FormError error={togglePartner.error} />
-      </section>
+      {organization.plan === PARTNER_PLAN_ID && (
+        <PartnerStatementSection
+          queryKey={[...ORGANIZATIONS_QUERY_KEY, organization.id, 'statement']}
+          queryFn={() => platformApi.partnerStatement(organization.id)}
+        />
+      )}
+
+      {/* A partner's own customer is never a partner: it has nothing to say here. */}
+      {!organization.partnerId && (
+        <section className="flex flex-col gap-3 rounded-xl border bg-card p-6">
+          <h2 className="font-semibold">{t('form.partnerTitle')}</h2>
+          <p className="text-sm text-muted-foreground">
+            {organization.plan === PARTNER_PLAN_ID
+              ? t('form.partnerPlan', {
+                  fee: formatPesos(partnerFee),
+                  discount: PARTNER_CUSTOMER_DISCOUNT_PERCENT,
+                })
+              : t('form.partnerHint')}
+          </p>
+        </section>
+      )}
 
       <section className="flex flex-col gap-3 rounded-xl border bg-card p-6">
         <h2 className="font-semibold">{t('form.statusTitle')}</h2>

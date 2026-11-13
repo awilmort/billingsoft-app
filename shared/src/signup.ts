@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { emailSchema } from './auth';
 import { addressSchema, razonSocialSchema, rncSchema } from './platform';
-import { billingIntervalSchema, pricedPlanIdSchema } from './plans';
+import { billingIntervalSchema, offeredPlanIdSchema } from './plans';
 
 /**
  * `POST /api/signup` — a business starting its free trial from the marketing site (Locked-in
@@ -13,7 +13,7 @@ export const signupRequestSchema = z.object({
   razonSocial: razonSocialSchema,
   rnc: rncSchema,
   address: addressSchema,
-  plan: pricedPlanIdSchema,
+  plan: offeredPlanIdSchema,
   billingInterval: billingIntervalSchema,
   admin: z.object({
     name: z.string().trim().min(1, 'Ingrese su nombre.').max(120),

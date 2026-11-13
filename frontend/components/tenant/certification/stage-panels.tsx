@@ -15,7 +15,7 @@ import { ConsumerDownloads, SetPanel } from '@/components/tenant/certification/s
 import { SignFileCard } from '@/components/tenant/certification/sign-file-card';
 import { SimulationGenerator } from '@/components/tenant/certification/simulation-generator';
 import { Button } from '@/components/ui/button';
-import { documentFileUrl } from '@/lib/api';
+import { certificationDocumentPdfUrl } from '@/lib/api';
 import { CERTIFICATE_PATH, RECEIVED_PATH } from '@/lib/tenant-routes';
 
 /** The host of a URL, which is what DGII's forms ask for (they add the protocol and the path). */
@@ -192,7 +192,7 @@ function PrintedPanel({ state }: Props) {
               <span className="text-foreground">{kinds(id)}</span>
               {documentId ? (
                 <Button asChild variant="outline" size="sm">
-                  <a href={documentFileUrl(documentId, 'pdf')} target="_blank" rel="noopener">
+                  <a href={certificationDocumentPdfUrl(documentId)} target="_blank" rel="noopener">
                     <ExternalLink aria-hidden />
                     {t('open')}
                   </a>

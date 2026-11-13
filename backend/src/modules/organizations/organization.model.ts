@@ -7,6 +7,8 @@ import {
   PLAN_IDS,
 } from '@billingsoft/shared';
 import { model, Schema, type InferSchemaType } from 'mongoose';
+import { pricedPlanOf } from '@billingsoft/shared';
+import { currentPrice } from '../billing/planPrices';
 
 /** A discount on the plan's price (shared `planDiscountSchema`): a percentage or an amount in pesos. */
 const discountSchema = new Schema(
@@ -35,15 +37,48 @@ const organizationSchema = new Schema(
       immutable: true,
       match: /^(\d{9}|\d{11})$/,
     },
-    /** Subscription plan (shared `PLAN_TERMS`): what sets its users and monthly transactions. */
+    /**
+     * Subscription plan (shared `PLAN_TERMS`): what sets its users and monthly transactions. The
+     * `partner` plan, which only an operator assigns, is what makes it a partner (§6.4): it may
+     * provision Organizations for its own customers and act for them through the API.
+     */
     plan: { type: String, enum: PLAN_IDS, required: true },
     /** How it pays for the plan: monthly, or a year at a time with the annual discount. */
     billingInterval: { type: String, enum: BILLING_INTERVALS, required: true, default: 'monthly' },
     /**
      * A discount an operator granted on the plan's price, until an operator removes it. Never on a
-     * custom plan or a partner's customer: neither is charged a published price by BillingSoft.
+     * custom plan (no published price) or a partner's customer (the partner already gets its
+     * customers' plans below retail).
      */
     discount: { type: discountSchema },
+    /**
+     * What it contracted: the plan's monthly price on the day it subscribed or last changed plan
+     * (a later edit of the price list does not reach it), and when that plan, or its billing
+     * interval, began (the day its first month is prorated from, and the anniversary of an annual
+     * plan). Kept by `save` whenever the plan or the interval changes; absent on a custom plan
+     * (quoted) and on Organizations that predate it, which are charged the list price.
+     */
+    contract: {
+      type: new Schema(
+        {
+          monthlyPrice: { type: Number, required: true, min: 0 },
+          startedAt: { type: Date, required: true },
+        },
+        { _id: false },
+      ),
+    },
+    /** How BillingSoft bills it (§4.6). */
+    billing: {
+      type: new Schema(
+        {
+          /** Where its charges and receipts go; empty: the Organization's own `email`. */
+          email: { type: String, trim: true, lowercase: true, maxlength: 80 },
+          /** An operator stopped charging it: the monthly run skips it. */
+          paused: { type: Boolean },
+        },
+        { _id: false },
+      ),
+    },
     /**
      * Set when it signed up for a free trial: the trial ends then. Absent once subscribed, and for
      * Organizations an operator or a partner provisioned.
@@ -74,18 +109,35 @@ const organizationSchema = new Schema(
     },
     isActive: { type: Boolean, required: true, default: true },
     /**
-     * Whether it provisions Organizations for its own customers and acts for them through the API
-     * (BILLINGSOFT_ARCHITECTURE.md §6.4). A partner is otherwise an Organization like any other.
-     * Set by platform operators only.
+     * The partner that provisioned this Organization, if one did. Immutable. Such a customer signs
+     * in to BillingSoft only to upload its certificate and complete its DGII certification, and its
+     * plan is charged to the partner (BILLINGSOFT_ARCHITECTURE.md §6.4).
      */
-    isPartner: { type: Boolean, required: true, default: false },
-    /** The partner that provisioned this Organization, if one did. Immutable. */
     partnerId: { type: Schema.Types.ObjectId, ref: 'Organization', immutable: true },
     /** The partner's own identifier for it (Pilloto's tenant id), unique within the partner. */
     externalRef: { type: String, trim: true, maxlength: 100, immutable: true },
   },
   { timestamps: true },
 );
+
+/**
+ * Keeps `contract`: a plan chosen locks the list price of that day, and a new billing interval
+ * restarts the term, whoever changes it (the Organization, its partner, an operator, a sign-up).
+ * Updates that bypass `save` (tests) leave it as it is.
+ */
+organizationSchema.pre('save', async function () {
+  if (!this.isNew && !this.isModified('plan') && !this.isModified('billingInterval')) return;
+  const priced = pricedPlanOf(this.plan);
+  if (!priced) {
+    this.contract = undefined;
+    return;
+  }
+  const keepsPrice = !this.isNew && !this.isModified('plan') && this.contract;
+  this.contract = {
+    monthlyPrice: keepsPrice ? this.contract!.monthlyPrice : await currentPrice(priced),
+    startedAt: new Date(),
+  };
+});
 
 organizationSchema.index(
   { partnerId: 1, externalRef: 1 },

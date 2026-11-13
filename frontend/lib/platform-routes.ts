@@ -1,6 +1,9 @@
 /** The admin console's main section; its home page redirects here. */
 export const ORGANIZATIONS_PATH = '/organizaciones';
 
+/** What BillingSoft charges its Organizations: charges, payments, plans and prices. */
+export const BILLING_PATH = '/facturacion';
+
 /** Every Organization's open contingencies. */
 export const CONTINGENCIES_PATH = '/contingencias';
 

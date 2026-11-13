@@ -26,6 +26,7 @@ import { EXAMPLES } from '../api/operations';
 import { AuditEvent } from '../audit/auditEvent.model';
 import { EcfDocument } from '../documents/ecfDocument.model';
 import { OrganizationMembership } from '../memberships/membership.model';
+import { setPlanPrice } from '../billing/planPrices';
 import { Organization } from '../organizations/organization.model';
 import { User } from '../users/user.model';
 import { WebhookEndpoint } from '../webhooks/webhook.model';
@@ -87,7 +88,7 @@ beforeEach(async () => {
   const partner = await billingOrganization(context, '131000001');
   partnerId = partner.organizationId;
   partnerAdmin = partner.admin;
-  await Organization.updateOne({ _id: partnerId }, { isPartner: true });
+  await Organization.updateOne({ _id: partnerId }, { plan: 'partner' });
   const issued = await keyFor(partner.admin);
   partnerKey = issued.key;
   partnerKeyId = issued.apiKey.id;
@@ -125,7 +126,8 @@ describe('POST /v1/partner/organizations', () => {
       OrganizationMembership.find({ organizationId: organization.id }).lean(),
     );
     expect(memberships).toHaveLength(1);
-    expect(memberships[0]).toMatchObject({ isOrgOwner: true });
+    // Not the owner: ownership bypasses every permission, and the customer certifies, nothing more.
+    expect(memberships[0]).toMatchObject({ isOrgOwner: false });
     // They sign in to BillingSoft to certify, so they are emailed a link to choose a password.
     expect(context.outbox.messages.map((m) => m.to)).toContain('carla@hotel.example');
     expect(context.outbox.latestTokenFor('carla@hotel.example')).toBeTruthy();
@@ -181,7 +183,7 @@ describe('POST /v1/partner/organizations', () => {
 
   it('lets two partners use the same identifier for different customers', async () => {
     const other = await billingOrganization(context, '131000002');
-    await Organization.updateOne({ _id: other.organizationId }, { isPartner: true });
+    await Organization.updateOne({ _id: other.organizationId }, { plan: 'partner' });
     const otherKey = (await keyFor(other.admin)).key;
 
     expect((await provision()).status).toBe(201);
@@ -254,16 +256,30 @@ describe('the plan of a customer', () => {
       AuditEvent.find({ action: 'partner.organization_updated' }).lean(),
     );
     expect(event!.details).toMatchObject({ plan: { from: 'essential', to: 'max' } });
-    expect(
-      (await api(partnerKey).patch(`/partner/organizations/${organization.id}`, { plan: 'custom' }))
-        .status,
-    ).toBe(400);
+    // `custom` is quoted and `partner` is assigned: a partner chooses neither for a customer.
+    for (const plan of ['custom', 'partner']) {
+      expect(
+        (await api(partnerKey).patch(`/partner/organizations/${organization.id}`, { plan })).status,
+        plan,
+      ).toBe(400);
+    }
   });
 
   it('is shown with the current prices to read, to a partner or to any key', async () => {
     const res = await api(partnerKey).get('/plans');
 
     expect(plansResponseSchema.parse(res.body)).toEqual(planCatalog());
+  });
+
+  it('follows the price list when an operator edits it', async () => {
+    await setPlanPrice('pro', 1000, 'ops@billingsoft.net', new Date());
+
+    const pro = plansResponseSchema
+      .parse((await api(partnerKey).get('/plans')).body)
+      .plans.find((plan) => plan.id === 'pro')!;
+
+    expect(pro.price.monthly).toBe(1000);
+    expect(pro.partnerPrice.monthly).toBe(700);
   });
 });
 
@@ -299,7 +315,7 @@ describe('the partner’s customers', () => {
   it('shows a partner only its own customers', async () => {
     const mine = createPartnerOrganizationResponseSchema.parse((await provision()).body);
     const other = await billingOrganization(context, '131000002');
-    await Organization.updateOne({ _id: other.organizationId }, { isPartner: true });
+    await Organization.updateOne({ _id: other.organizationId }, { plan: 'partner' });
     const otherKey = (await keyFor(other.admin)).key;
 
     const theirs = partnerOrganizationListResponseSchema.parse(
@@ -459,14 +475,14 @@ describe('acting for a customer', () => {
     expect(notMine.body).toEqual(unknown.body);
   });
 
-  it('stops when the partner is no longer one, or the customer is deactivated', async () => {
+  it('stops when the partner is off the partner plan, or the customer is deactivated', async () => {
     expect((await api(partnerKey, customerId).get('/config/test')).status).toBe(200);
 
     await Organization.updateOne({ _id: customerId }, { isActive: false });
     expect((await api(partnerKey, customerId).get('/config/test')).status).toBe(403);
 
     await Organization.updateOne({ _id: customerId }, { isActive: true });
-    await Organization.updateOne({ _id: partnerId }, { isPartner: false });
+    await Organization.updateOne({ _id: partnerId }, { plan: 'custom' });
     expect((await api(partnerKey, customerId).get('/config/test')).status).toBe(404);
   });
 });

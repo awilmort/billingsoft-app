@@ -33,4 +33,14 @@ export const SYSTEM_ROLES = {
     name: 'staff',
     permissions: ['billing.invoices.view', 'billing.received.view', 'billing.reports.view'],
   },
+  /**
+   * What a partner's customer may do in BillingSoft, and nothing more (§6.4): upload its digital
+   * certificate and complete its DGII certification. The partner issues and manages everything
+   * else through the API. It is the only role such an Organization is provisioned with, and it
+   * grants neither users nor roles, so nobody in it can widen what it may do.
+   */
+  certifier: {
+    name: 'certifier',
+    permissions: ['billing.certificates.manage', 'billing.certification.manage'],
+  },
 } as const;

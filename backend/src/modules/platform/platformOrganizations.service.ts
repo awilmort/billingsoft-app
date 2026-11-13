@@ -2,6 +2,7 @@ import {
   planChargeOf,
   pricedPlanOf,
   type CreateOrganizationResponse,
+  type PartnerStatement,
   type PlanDiscount,
   type PlatformOrganization,
   type Subscription,
@@ -16,12 +17,14 @@ import type { OrganizationDocument } from '../../tenancy/organizationResolution'
 import { runAsPlatform, runWithTenant } from '../../tenancy/tenantContext';
 import type { AuthService } from '../auth/auth.service';
 import { Organization } from '../organizations/organization.model';
+import { isPartnerPlan } from '../organizations/apiAccess';
 import { planDiscountOf } from '../organizations/planDiscount';
 import {
   duplicateOrganizationError,
   inviteAdmin,
   provisionOrganization,
 } from '../organizations/provisioning';
+import type { PartnerStatementService } from '../partners/statement.service';
 import type { Subscriptions } from '../subscriptions/subscriptions.service';
 import type { WebhookEmitter } from '../webhooks/webhooks.service';
 import { recordPlatformAudit } from './platformAudit';
@@ -36,7 +39,6 @@ const EDITABLE_FIELDS = [
   'address',
   'ambiente',
   'isActive',
-  'isPartner',
 ] as const;
 
 const notFound = () => new AppError(404, 'NOT_FOUND', 'Recurso no encontrado.');
@@ -46,18 +48,27 @@ const sameDiscount = (a: PlanDiscount | null, b: PlanDiscount | null): boolean =
 
 /**
  * Refuses the Organization a discount unless it has a price to take it off: BillingSoft sets none
- * for a custom plan (it is negotiated) and charges nothing to a partner's customer (the partner
- * does). Checked whenever the discount, the plan or the interval changes, so a plan change cannot
- * leave a discount that applies to nothing.
+ * for a custom plan (it is negotiated), and a partner's customer is already charged to the partner
+ * below retail (`PARTNER_CUSTOMER_DISCOUNT`), which no other discount stacks on. Checked whenever
+ * the discount, the plan or the interval changes, so a plan change cannot leave a discount that
+ * applies to nothing.
  */
 function assertDiscountApplies(organization: OrganizationDocument): void {
   if (!organization.discount) return;
   const message = organization.partnerId
-    ? 'Su socio es quien le cobra: BillingSoft no aplica descuentos a sus clientes.'
+    ? 'Este cliente de un socio ya tiene el precio de mayorista: no admite otro descuento.'
     : organization.plan === 'custom'
       ? 'Un plan personalizado no tiene precio publicado que descontar. Quite el descuento o elija otro plan.'
       : undefined;
   if (message) throw new AppError(409, 'CONFLICT', message, { discount: message });
+}
+
+/** Refuses the partner plan to an Organization a partner provisioned: it cannot be a partner. */
+function assertCanHavePlan(organization: OrganizationDocument): void {
+  if (organization.partnerId && isPartnerPlan(organization.plan)) {
+    const message = 'Un cliente de un socio no puede tener el plan de socio.';
+    throw new AppError(409, 'CONFLICT', message, { plan: message });
+  }
 }
 
 /** Refuses an amount in pesos that is more than one charge of the Organization's plan. */
@@ -84,7 +95,6 @@ export function toPlatformOrganization(organization: OrganizationDocument): Plat
     ambiente: organization.ambiente,
     onboardingStatus: organization.onboardingStatus,
     isActive: organization.isActive,
-    isPartner: organization.isPartner,
     partnerId: organization.partnerId ? String(organization.partnerId) : undefined,
     externalRef: organization.externalRef ?? undefined,
     createdAt: organization.createdAt.toISOString(),
@@ -99,6 +109,8 @@ export interface PlatformOrganizationsDependencies {
   events?: WebhookEmitter;
   /** Reads an Organization's plan and usage for the operator who bills it. */
   subscriptions: Pick<Subscriptions, 'current'>;
+  /** Works out what a partner owes, for the operator who bills it. */
+  statements: Pick<PartnerStatementService, 'current'>;
 }
 
 /**
@@ -111,6 +123,7 @@ export function createPlatformOrganizationsService({
   auth,
   events,
   subscriptions,
+  statements,
 }: PlatformOrganizationsDependencies) {
   /** Runs `fn` as one transaction, in platform mode attributed to the operator. */
   const asOperator = <T>(
@@ -148,6 +161,20 @@ export function createPlatformOrganizationsService({
     async subscription(id: string): Promise<Subscription> {
       const organization = await findOrganization(id);
       return runWithTenant(organization._id, () => subscriptions.current());
+    },
+
+    /**
+     * What the partner `id` owes BillingSoft this month: its platform fee and its customers' plans.
+     * 409 for an Organization that is not a partner.
+     */
+    async partnerStatement(id: string, operatorId: Types.ObjectId): Promise<PartnerStatement> {
+      const organization = await findOrganization(id);
+      if (!isPartnerPlan(organization.plan)) {
+        throw new AppError(409, 'CONFLICT', 'Esta organización no es un socio.');
+      }
+      return runWithTenant(organization._id, () =>
+        statements.current(`platform:${String(operatorId)}`),
+      );
     },
 
     /**
@@ -228,6 +255,7 @@ export function createPlatformOrganizationsService({
               current.set('discount', changes.discount ?? undefined);
             }
           }
+          if (diff.plan) assertCanHavePlan(current);
           if (diff.discount || diff.plan || diff.billingInterval) assertDiscountApplies(current);
           if (diff.discount && changes.discount) {
             assertDiscountWithinPrice(changes.discount, current);

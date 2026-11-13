@@ -75,22 +75,19 @@ describe('GET /api/me', () => {
   });
 
   it.each([
-    ['essential', false, false],
-    ['pro', false, false],
-    ['max', false, false],
-    ['custom', false, true],
-    ['essential', true, true],
-  ] as const)(
-    'reports API access for the %s plan (partner: %s) as %s',
-    async (plan, isPartner, apiAccess) => {
-      await Organization.updateOne({ _id: orgA }, { plan, isPartner });
-      await addMembership(userId, orgA, await createRole(orgA, 'admin', ['billing.access']));
+    ['essential', false],
+    ['pro', true],
+    ['max', true],
+    ['custom', true],
+    ['partner', true],
+  ] as const)('reports API access for the %s plan as %s', async (plan, apiAccess) => {
+    await Organization.updateOne({ _id: orgA }, { plan });
+    await addMembership(userId, orgA, await createRole(orgA, 'admin', ['billing.access']));
 
-      const body = await me(await loginToDashboard(app, EMAIL));
+    const body = await me(await loginToDashboard(app, EMAIL));
 
-      expect(body.activeOrganization!.apiAccess).toBe(apiAccess);
-    },
-  );
+    expect(body.activeOrganization!.apiAccess).toBe(apiAccess);
+  });
 
   it('resolves every permission for the owner', async () => {
     await addMembership(userId, orgA, await createRole(orgA, 'staff', []), { isOrgOwner: true });

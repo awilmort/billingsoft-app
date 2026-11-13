@@ -1,5 +1,17 @@
 import {
   apiErrorBodySchema,
+  billingOrganizationListResponseSchema,
+  billingOrganizationSchema,
+  billingOverviewSchema,
+  billingPlansResponseSchema,
+  billingSettingsResponseSchema,
+  chargeDetailResponseSchema,
+  chargeListResponseSchema,
+  chargeSchema,
+  generateChargeResponseSchema,
+  paymentListResponseSchema,
+  paymentResponseSchema,
+  runBillingResponseSchema,
   apiKeyListResponseSchema,
   apiKeyResponseSchema,
   certificateListResponseSchema,
@@ -32,6 +44,8 @@ import {
   setProgressSchema,
   signupResponseSchema,
   signedFileResponseSchema,
+  partnerStatementResponseSchema,
+  plansResponseSchema,
   subscriptionResponseSchema,
   simulationProgressSchema,
   sequenceResponseSchema,
@@ -70,8 +84,15 @@ import {
   type UpdateOrganizationSettingsRequest,
   type UploadCertificateRequest,
   type UpdateOrganizationRequest,
+  type GenerateChargeRequest,
+  type RecordPaymentRequest,
+  type ReversePaymentRequest,
+  type SetPlanPriceRequest,
+  type UpdateBillingOrganizationRequest,
+  type UpdateBillingSettingsRequest,
+  type VoidChargeRequest,
 } from '@billingsoft/shared';
-import type { z } from 'zod';
+import { z } from 'zod';
 
 /** A failed API call: HTTP status plus the API's error code, message and per-field messages. */
 export class ApiError extends Error {
@@ -172,6 +193,13 @@ const documentPath = (id: string) => `/documents/${encodeURIComponent(id)}`;
 /** Where the browser opens a document's printed representation or downloads its XML. */
 export const documentFileUrl = (id: string, file: 'pdf' | 'xml') =>
   `/api${documentPath(id)}/${file}`;
+
+/**
+ * Where the browser opens the printed representation of a document of the certification
+ * simulation: the wizard's own route, since certifying does not include reading documents.
+ */
+export const certificationDocumentPdfUrl = (id: string) =>
+  `/api/certification/documents/${encodeURIComponent(id)}/pdf`;
 
 /** Where the browser listens for the status changes of the Organization's documents (SSE). */
 export const documentEventsUrl = '/api/documents/events';
@@ -337,6 +365,9 @@ export const api = {
     sendForJson('/webhook/rotate-secret', webhookSecretResponseSchema, 'POST'),
   dashboard: () => sendForJson('/dashboard', dashboardSchema),
   subscription: () => sendForJson('/subscription', subscriptionResponseSchema),
+  partnerStatement: () => sendForJson('/partner/statement', partnerStatementResponseSchema),
+  /** The plans and their prices, as BillingSoft publishes them now. */
+  publicPlans: () => sendForJson('/public/plans', plansResponseSchema),
   changeSubscription: (request: ChangeSubscriptionRequest) =>
     sendForJson('/subscription', subscriptionResponseSchema, 'PATCH', request),
   organizationSettings: () => sendForJson('/organization', organizationSettingsResponseSchema),
@@ -352,6 +383,25 @@ export const api = {
 };
 
 const organizationPath = (id: string) => `/platform/organizations/${encodeURIComponent(id)}`;
+
+const BILLING = '/platform/billing';
+
+/** `params` as a query string, without the ones left empty. */
+function queryOf(params: Record<string, string | number | boolean | undefined>): string {
+  const query = new URLSearchParams();
+  for (const [key, value] of Object.entries(params)) {
+    if (value !== undefined && value !== '' && value !== false) query.set(key, String(value));
+  }
+  const text = query.toString();
+  return text ? `?${text}` : '';
+}
+
+/** Where the browser opens or downloads the e-CF a payment issued. */
+export const paymentEcfUrl = (paymentId: string, file: 'pdf' | 'xml') =>
+  `/api${BILLING}/payments/${encodeURIComponent(paymentId)}/ecf/${file}`;
+
+const chargeResponseSchema = z.object({ charge: chargeSchema });
+const billingOrganizationResponseSchema = z.object({ organization: billingOrganizationSchema });
 
 /** The admin console's API (admin.billingsoft.net). */
 export const platformApi = {
@@ -373,6 +423,78 @@ export const platformApi = {
     sendForJson(organizationPath(id), platformOrganizationResponseSchema, 'PATCH', changes),
   organizationSubscription: (id: string) =>
     sendForJson(`${organizationPath(id)}/subscription`, subscriptionResponseSchema),
+  partnerStatement: (id: string) =>
+    sendForJson(`${organizationPath(id)}/statement`, partnerStatementResponseSchema),
+
+  // Billing: what BillingSoft charges its Organizations (BILLINGSOFT_ARCHITECTURE.md §4.6).
+  billingOverview: () => sendForJson(`${BILLING}/overview`, billingOverviewSchema),
+  billingPlans: () => sendForJson(`${BILLING}/plans`, billingPlansResponseSchema),
+  setBillingPlanPrice: (plan: string, request: SetPlanPriceRequest) =>
+    sendForJson(`${BILLING}/plans/${plan}`, billingPlansResponseSchema, 'PUT', request),
+  billingSettings: () => sendForJson(`${BILLING}/settings`, billingSettingsResponseSchema),
+  saveBillingSettings: (request: UpdateBillingSettingsRequest) =>
+    sendForJson(`${BILLING}/settings`, billingSettingsResponseSchema, 'PUT', request),
+  charges: (filters: {
+    status?: string;
+    period?: string;
+    overdue?: boolean;
+    organizationId?: string;
+    page?: number;
+  }) => sendForJson(`${BILLING}/charges${queryOf(filters)}`, chargeListResponseSchema),
+  charge: (id: string) =>
+    sendForJson(`${BILLING}/charges/${encodeURIComponent(id)}`, chargeDetailResponseSchema),
+  generateCharge: (request: GenerateChargeRequest) =>
+    sendForJson(`${BILLING}/charges/generate`, generateChargeResponseSchema, 'POST', request),
+  runBilling: () => sendForJson(`${BILLING}/charges/run`, runBillingResponseSchema, 'POST'),
+  voidCharge: (id: string, request: VoidChargeRequest) =>
+    sendForJson(
+      `${BILLING}/charges/${encodeURIComponent(id)}/void`,
+      chargeResponseSchema,
+      'POST',
+      request,
+    ),
+  notifyCharge: (id: string) =>
+    sendForJson(
+      `${BILLING}/charges/${encodeURIComponent(id)}/notify`,
+      chargeResponseSchema,
+      'POST',
+    ),
+  recordPayment: (chargeId: string, request: RecordPaymentRequest) =>
+    sendForJson(
+      `${BILLING}/charges/${encodeURIComponent(chargeId)}/payments`,
+      paymentResponseSchema,
+      'POST',
+      request,
+    ),
+  payments: (filters: { status?: string; ecf?: string; page?: number }) =>
+    sendForJson(`${BILLING}/payments${queryOf(filters)}`, paymentListResponseSchema),
+  issuePaymentEcf: (id: string) =>
+    sendForJson(`${BILLING}/payments/${encodeURIComponent(id)}/ecf`, paymentResponseSchema, 'POST'),
+  emailPaymentEcf: (id: string) =>
+    sendForJson(
+      `${BILLING}/payments/${encodeURIComponent(id)}/ecf/email`,
+      paymentResponseSchema,
+      'POST',
+    ),
+  reversePayment: (id: string, request: ReversePaymentRequest) =>
+    sendForJson(
+      `${BILLING}/payments/${encodeURIComponent(id)}/reverse`,
+      paymentResponseSchema,
+      'POST',
+      request,
+    ),
+  billingOrganizations: (filters: { q?: string; page?: number }) =>
+    sendForJson(
+      `${BILLING}/organizations${queryOf(filters)}`,
+      billingOrganizationListResponseSchema,
+    ),
+  updateBillingOrganization: (id: string, request: UpdateBillingOrganizationRequest) =>
+    sendForJson(
+      `${BILLING}/organizations/${encodeURIComponent(id)}`,
+      billingOrganizationResponseSchema,
+      'PATCH',
+      request,
+    ),
 };
 
 /** The marketing site's calls (billingsoft.net): the contact form and the free-trial sign-up. */

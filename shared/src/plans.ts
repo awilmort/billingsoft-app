@@ -3,16 +3,38 @@ import { z } from 'zod';
 /**
  * BillingSoft's plans (BILLINGSOFT_ARCHITECTURE.md §4.5): what each includes, what it costs and what
  * an extra transaction costs. Every plan issues every type of e-CF, prints the PDF with its QR,
- * receives and approves documents and keeps them; the plans differ in users and transactions only.
+ * receives and approves documents and keeps them; the plans differ in users and transactions, and Esencial has no API.
  *
  * Billed in Dominican pesos. The prices here are what the pricing page shows and what the API
  * tells partners; nothing else in the code writes a price down.
  */
 
-/** Plans with published terms. A customer picks one of these. */
-export const PRICED_PLAN_IDS = ['essential', 'pro', 'max'] as const;
-export const pricedPlanIdSchema = z.enum(PRICED_PLAN_IDS);
-export type PricedPlanId = z.infer<typeof pricedPlanIdSchema>;
+/** The plans a customer picks, and a partner sends for its own customers. */
+export const OFFERED_PLAN_IDS = ['essential', 'pro', 'max'] as const;
+export const offeredPlanIdSchema = z.enum(OFFERED_PLAN_IDS);
+export type OfferedPlanId = z.infer<typeof offeredPlanIdSchema>;
+
+/**
+ * The plan of a partner (§6.4): software that provisions Organizations for its own customers and
+ * acts for them. Nobody picks it: an operator assigns it, and it is what makes an Organization a
+ * partner. It costs a monthly platform fee; its customers' plans cost less than retail
+ * (`PARTNER_CUSTOMER_DISCOUNT`).
+ */
+export const PARTNER_PLAN_ID = 'partner';
+
+/**
+ * The plans that include the public API (keys, `/v1`, webhooks): everything but Esencial, which is
+ * for a single person issuing from the app. Stated as what includes it, so a plan added later does
+ * not until it is chosen. Whether an Organization may use it also depends on who provisioned it
+ * (a partner's customers never hold keys: the partner acts for them).
+ */
+export const PLANS_WITH_API = ['pro', 'max', PARTNER_PLAN_ID, 'custom'] as const;
+export const planIncludesApi = (plan: string): boolean =>
+  (PLANS_WITH_API as readonly string[]).includes(plan);
+
+/** Plans with published terms: what each includes and what it costs. */
+export const PRICED_PLAN_IDS = [...OFFERED_PLAN_IDS, PARTNER_PLAN_ID] as const;
+export type PricedPlanId = (typeof PRICED_PLAN_IDS)[number];
 
 /** `custom` is negotiated per customer: no published price, and no limit BillingSoft enforces. */
 export const PLAN_IDS = [...PRICED_PLAN_IDS, 'custom'] as const;
@@ -44,6 +66,11 @@ export const PLAN_TERMS = {
   essential: { users: 1, transactions: 300, monthlyPrice: 475 },
   pro: { users: 3, transactions: 1000, monthlyPrice: 800 },
   max: { users: 5, transactions: 3000, monthlyPrice: 1500 },
+  /**
+   * The partner's platform fee, and what its own Organization (its team, and the documents it
+   * issues itself) gets with it: the size of Max. Its customers are charged separately.
+   */
+  partner: { users: 5, transactions: 3000, monthlyPrice: 1500 },
 } as const satisfies Record<PricedPlanId, PlanTerms>;
 
 /** The plan if it has published terms; `undefined` for `custom`, which is negotiated. */
@@ -59,9 +86,24 @@ export const termsOf = (plan: PlanId): PlanTerms | undefined => {
 /** Money is kept to the centavo. */
 const toCentavos = (amount: number): number => Math.round(amount * 100) / 100;
 
-/** What the plan costs for one `interval`: a month, or twelve months less the annual discount. */
-export function priceOf(plan: PricedPlanId, interval: BillingInterval): number {
-  const { monthlyPrice } = PLAN_TERMS[plan];
+/**
+ * Monthly prices by plan, in pesos before ITBIS: the price list an operator edits, or the prices an
+ * Organization contracted. `PLAN_TERMS` holds the prices the list starts from.
+ */
+export type MonthlyPrices = Readonly<Record<PricedPlanId, number>>;
+export const DEFAULT_MONTHLY_PRICES: MonthlyPrices = Object.fromEntries(
+  PRICED_PLAN_IDS.map((id) => [id, PLAN_TERMS[id].monthlyPrice]),
+) as Record<PricedPlanId, number>;
+
+/**
+ * What the plan costs for one `interval`: a month, or twelve months less the annual discount.
+ * `monthlyPrice` is the price it is charged at: the list's, or what an Organization contracted.
+ */
+export function priceOf(
+  plan: PricedPlanId,
+  interval: BillingInterval,
+  monthlyPrice: number = PLAN_TERMS[plan].monthlyPrice,
+): number {
   return interval === 'monthly'
     ? monthlyPrice
     : toCentavos(monthlyPrice * 12 * (1 - ANNUAL_DISCOUNT_PERCENT / 100));
@@ -74,13 +116,22 @@ export const OVERAGE_MULTIPLIER = 3;
  * What one transaction beyond the plan's costs: the monthly price spread over the transactions it
  * includes, times `OVERAGE_MULTIPLIER`, to the centavo. The same whichever interval is paid.
  */
-export function overageUnitPriceOf(plan: PricedPlanId): number {
-  const { monthlyPrice, transactions } = PLAN_TERMS[plan];
-  return toCentavos((monthlyPrice * OVERAGE_MULTIPLIER) / transactions);
+export function overageUnitPriceOf(
+  plan: PricedPlanId,
+  monthlyPrice: number = PLAN_TERMS[plan].monthlyPrice,
+): number {
+  return toCentavos((monthlyPrice * OVERAGE_MULTIPLIER) / PLAN_TERMS[plan].transactions);
 }
 
-export const overageAmountOf = (plan: PricedPlanId, extraTransactions: number): number =>
-  toCentavos(extraTransactions * overageUnitPriceOf(plan));
+export const overageAmountOf = (
+  plan: PricedPlanId,
+  extraTransactions: number,
+  monthlyPrice?: number,
+): number => toCentavos(extraTransactions * overageUnitPriceOf(plan, monthlyPrice));
+
+/** The sum of amounts in pesos, to the centavo: floating-point sums of centavos drift. */
+export const sumPesos = (amounts: readonly number[]): number =>
+  toCentavos(amounts.reduce((total, amount) => total + amount, 0));
 
 const hasAtMostCentavos = (value: number): boolean => toCentavos(value) === value;
 
@@ -111,6 +162,17 @@ export const planDiscountSchema = z.discriminatedUnion('kind', [
 ]);
 export type PlanDiscount = z.infer<typeof planDiscountSchema>;
 
+/**
+ * What a partner's customers cost the partner below retail: the plan a partner sends for a
+ * customer is charged to the partner at its price less this share. It comes off the plan's price
+ * only, never off extra transactions, like any discount.
+ */
+export const PARTNER_CUSTOMER_DISCOUNT_PERCENT = 30;
+export const PARTNER_CUSTOMER_DISCOUNT: PlanDiscount = {
+  kind: 'percent',
+  value: PARTNER_CUSTOMER_DISCOUNT_PERCENT,
+};
+
 /** What one charge for a plan comes to: its price, the discount taken off it, and what is owed. */
 export const planChargeSchema = z.object({
   price: z.number(),
@@ -121,36 +183,52 @@ export type PlanCharge = z.infer<typeof planChargeSchema>;
 
 /**
  * What the plan charges for one `interval` once `discount` is taken off its price (the annual
- * saving already included). A discount in pesos never takes more than the price: the charge is
- * then nothing, not negative.
+ * saving already included). `share` is the part of the period charged, in the first month of a
+ * plan: the price and a discount in pesos both take that share of themselves. A discount in pesos
+ * never takes more than the price: the charge is then nothing, not negative.
  */
 export function planChargeOf(
   plan: PricedPlanId,
   interval: BillingInterval,
   discount?: PlanDiscount,
+  monthlyPrice?: number,
+  share = 1,
 ): PlanCharge {
-  const price = priceOf(plan, interval);
+  const price = toCentavos(priceOf(plan, interval, monthlyPrice) * share);
   const wanted = !discount
     ? 0
     : discount.kind === 'percent'
       ? toCentavos((price * discount.value) / 100)
-      : discount.value;
+      : toCentavos(discount.value * share);
   const discountAmount = Math.min(price, wanted);
   return { price, discountAmount, total: toCentavos(price - discountAmount) };
 }
 
-/** `GET /v1/plans` — the plans on offer, with current prices. */
+/**
+ * `GET /v1/plans` — the plans on offer, with current prices: what a customer pays at retail, and
+ * what a partner pays BillingSoft for a customer on the plan (`partnerPrice`).
+ */
 export const plansResponseSchema = z.object({
   currency: z.literal(CURRENCY),
   annualDiscountPercent: z.number(),
+  /** The share a partner's customers cost the partner below retail. */
+  partnerDiscountPercent: z.number(),
+  /** The Partner plan itself: its platform fee, and what it includes for the partner's own use. */
+  partnerPlan: z.object({
+    users: z.number(),
+    transactions: z.number(),
+    price: z.object({ monthly: z.number(), annual: z.number() }),
+  }),
   plans: z.array(
     z.object({
-      id: pricedPlanIdSchema,
+      id: offeredPlanIdSchema,
       users: z.number(),
       /** Included per calendar month. */
       transactions: z.number(),
       /** What the plan costs per month, or for twelve months paid up front. */
       price: z.object({ monthly: z.number(), annual: z.number() }),
+      /** What the partner pays for a customer on the plan, per month or for twelve months. */
+      partnerPrice: z.object({ monthly: z.number(), annual: z.number() }),
       /** What each transaction beyond those included costs. */
       overageUnitPrice: z.number(),
     }),
@@ -158,16 +236,34 @@ export const plansResponseSchema = z.object({
 });
 export type PlansResponse = z.infer<typeof plansResponseSchema>;
 
-export function planCatalog(): PlansResponse {
+export function planCatalog(prices: MonthlyPrices = DEFAULT_MONTHLY_PRICES): PlansResponse {
+  const partnerPrice = (id: OfferedPlanId, interval: BillingInterval) =>
+    planChargeOf(id, interval, PARTNER_CUSTOMER_DISCOUNT, prices[id]).total;
   return {
     currency: CURRENCY,
     annualDiscountPercent: ANNUAL_DISCOUNT_PERCENT,
-    plans: PRICED_PLAN_IDS.map((id) => ({
+    partnerDiscountPercent: PARTNER_CUSTOMER_DISCOUNT_PERCENT,
+    partnerPlan: {
+      users: PLAN_TERMS.partner.users,
+      transactions: PLAN_TERMS.partner.transactions,
+      price: {
+        monthly: priceOf('partner', 'monthly', prices.partner),
+        annual: priceOf('partner', 'annual', prices.partner),
+      },
+    },
+    plans: OFFERED_PLAN_IDS.map((id) => ({
       id,
       users: PLAN_TERMS[id].users,
       transactions: PLAN_TERMS[id].transactions,
-      price: { monthly: priceOf(id, 'monthly'), annual: priceOf(id, 'annual') },
-      overageUnitPrice: overageUnitPriceOf(id),
+      price: {
+        monthly: priceOf(id, 'monthly', prices[id]),
+        annual: priceOf(id, 'annual', prices[id]),
+      },
+      partnerPrice: {
+        monthly: partnerPrice(id, 'monthly'),
+        annual: partnerPrice(id, 'annual'),
+      },
+      overageUnitPrice: overageUnitPriceOf(id, prices[id]),
     })),
   };
 }
@@ -192,15 +288,19 @@ export const subscriptionSchema = z.object({
   /** When the trial ends or ended; absent once subscribed. */
   trialEndsAt: z.iso.datetime().optional(),
   /**
-   * Who charges for it. A customer a partner provisioned pays the partner, never BillingSoft: its
-   * plan sets its limits, and the amounts here are for the partner's accounting.
+   * Who charges the Organization. A customer a partner provisioned pays the partner, never
+   * BillingSoft: its plan sets its limits, and the amounts here are what BillingSoft charges the
+   * partner for it (the partner's own price to the customer is its own).
    */
   billedBy: z.enum(['billingsoft', 'partner']),
-  /** The discount on the plan's price its operator granted, if any. */
+  /**
+   * The discount on the plan's price: the one its operator granted, or, for a partner's customer,
+   * `PARTNER_CUSTOMER_DISCOUNT`.
+   */
   discount: planDiscountSchema.optional(),
   /**
-   * What one billing period of the plan costs, `null` on a custom plan (negotiated, so no price to
-   * work out).
+   * What one billing period of the plan costs once the discount is taken off, `null` on a custom
+   * plan (negotiated, so no price to work out).
    */
   charge: planChargeSchema.nullable(),
   period: z.object({ start: z.iso.datetime(), end: z.iso.datetime() }),
@@ -223,11 +323,11 @@ export type SubscriptionResponse = z.infer<typeof subscriptionResponseSchema>;
 
 /**
  * `PATCH /api/subscription` — an Organization changes its own plan and/or billing interval, to
- * one of the published plans, effective at once. A custom plan, and an Organization whose plan its
- * partner manages, change through BillingSoft or the partner instead.
+ * one of the offered plans, effective at once. A custom or partner plan, and an Organization whose
+ * plan its partner manages, change through BillingSoft or the partner instead.
  */
 export const changeSubscriptionRequestSchema = z
-  .object({ plan: pricedPlanIdSchema, billingInterval: billingIntervalSchema })
+  .object({ plan: offeredPlanIdSchema, billingInterval: billingIntervalSchema })
   .partial()
   .strict()
   .refine((changes) => Object.keys(changes).length > 0, 'Indique al menos un cambio.');

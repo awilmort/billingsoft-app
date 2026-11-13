@@ -14,6 +14,7 @@ import {
   partnerOrganizationListResponseSchema,
   plansResponseSchema,
   partnerOrganizationResponseSchema,
+  partnerStatementResponseSchema,
   receivedDocumentListResponseSchema,
   receivedDocumentResponseSchema,
   recordSequenceRequestSchema,
@@ -378,7 +379,7 @@ export const OPERATIONS: readonly Operation[] = [
     tag: 'Account',
     summary: 'List the plans and their current prices',
     description:
-      'Esencial, Pro and Max: users and monthly transactions included, the price per month or for a year paid up front (10% off), and what each transaction beyond those included costs. All in Dominican pesos. Use `id` as the `plan` of a customer you provision.',
+      'Esencial, Pro and Max: users and monthly transactions included, the retail price per month or for a year paid up front (10% off), what each transaction beyond those included costs, and — as `partnerPrice` — what a customer on the plan costs a partner (`partnerDiscountPercent` below retail; the plan’s price only, not the extra transactions); and, as `partnerPlan`, the platform fee of the Partner plan itself. These are the price list’s prices today: an operator can change them. All in Dominican pesos. Use `id` as the `plan` of a customer you provision.',
     success: { status: 200, schema: plansResponseSchema, description: 'The plans.' },
   },
   {
@@ -387,7 +388,7 @@ export const OPERATIONS: readonly Operation[] = [
     tag: 'Account',
     summary: 'Get the Organization’s plan and this month’s usage',
     description:
-      'Its plan, the users it has of those the plan includes, and the e-CF issued this calendar month (Dominican time) against those included. Issuing is never blocked by usage; transactions beyond the plan’s are reported as `extra`. A partner sends `BillingSoft-Organization` to read a customer’s.',
+      'Its plan, the users it has of those the plan includes, and the e-CF issued this calendar month (Dominican time) against those included. Issuing is never blocked by usage; transactions beyond the plan’s are reported as `extra`. Documents issued to DGII’s certification environment (`certecf`) are not transactions. A partner sends `BillingSoft-Organization` to read a customer’s: its `charge` is then what BillingSoft charges the partner for that customer.',
     success: {
       status: 200,
       schema: subscriptionResponseSchema,
@@ -410,6 +411,20 @@ export const OPERATIONS: readonly Operation[] = [
       status: 200,
       schema: partnerOrganizationListResponseSchema,
       description: 'One page.',
+    },
+  },
+  {
+    method: 'get',
+    path: '/partner/statement',
+    tag: 'Partner',
+    summary: 'What the partner owes BillingSoft this month',
+    description:
+      'For partners. Its own plan’s platform fee and each active customer’s plan at your price, with the extra transactions of this calendar month (Dominican time) so far. `totals.monthly` adds the plans paid monthly and the extra transactions; a plan paid a year up front is a whole year’s charge, which adds up apart in `totals.annual`. Nothing invoices it yet: it is the figure you are billed.',
+    partnerOnly: true,
+    success: {
+      status: 200,
+      schema: partnerStatementResponseSchema,
+      description: 'The statement.',
     },
   },
   {

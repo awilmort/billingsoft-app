@@ -1,6 +1,6 @@
 'use client';
 
-import { Activity, Building2, ListChecks, ShieldAlert, ShieldCheck } from 'lucide-react';
+import { Activity, Building2, ListChecks, Receipt, ShieldAlert, ShieldCheck } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import type { ReactNode } from 'react';
 import { FormError } from '@/components/auth/form-parts';
@@ -12,6 +12,7 @@ import { usePlatformMeQuery } from '@/components/platform/platform-session';
 import { platformApi } from '@/lib/api';
 import { useLoginRedirect, useSignOut } from '@/lib/use-session';
 import {
+  BILLING_PATH,
   CONTINGENCIES_PATH,
   MONITORING_PATH,
   ONBOARDING_BOARD_PATH,
@@ -40,6 +41,7 @@ export function PlatformShell({ children }: { children: ReactNode }) {
       surfaceLabel={t('shell.surface.platform')}
       nav={[
         { href: ORGANIZATIONS_PATH, label: t('platform.nav.organizations'), icon: Building2 },
+        { href: BILLING_PATH, label: t('platform.nav.billing'), icon: Receipt },
         { href: ONBOARDING_BOARD_PATH, label: t('platform.nav.onboarding'), icon: ListChecks },
         { href: CONTINGENCIES_PATH, label: t('platform.nav.contingencies'), icon: ShieldAlert },
         { href: MONITORING_PATH, label: t('platform.nav.monitoring'), icon: Activity },

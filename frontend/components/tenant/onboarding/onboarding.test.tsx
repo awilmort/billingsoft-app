@@ -66,6 +66,60 @@ describe('onboarding', () => {
     await vi.waitFor(() => expect(container.textContent).toBe(''));
   });
 
+  describe('for a member who only certifies (a partner’s customer)', () => {
+    const certifier = ['billing.certificates.manage', 'billing.certification.manage'] as const;
+
+    it('lists only the steps they can act on: no sequences or documents to send them to', async () => {
+      stubApi({
+        '/api/onboarding': {
+          status: 200,
+          body: { steps: steps([false, false, false, false, false]), complete: false, peerUrls },
+        },
+      });
+      renderAsTenantPage(<OnboardingView />, [...certifier]);
+
+      await screen.findByText('Certificado digital');
+      expect(screen.getByText('Directorio de la DGII')).toBeDefined();
+      for (const hidden of ['Datos de la empresa', 'Secuencias', 'Primer comprobante']) {
+        expect(screen.queryByText(hidden), hidden).toBeNull();
+      }
+      expect(screen.queryByRole('link', { name: 'Ir a Secuencias' })).toBeNull();
+    });
+
+    it('counts only those steps in the home’s banner, and falls silent when none is theirs', async () => {
+      stubApi({
+        '/api/onboarding': {
+          status: 200,
+          body: { steps: steps([false, false, false, false, false]), complete: false, peerUrls },
+        },
+      });
+      const { unmount } = renderAsTenantPage(<OnboardingBanner />, [...certifier]);
+      expect(await screen.findByText(/Faltan 2 pasos/)).toBeDefined();
+      unmount();
+
+      stubApi({
+        '/api/onboarding': {
+          status: 200,
+          body: { steps: steps([false, true, false, true, false]), complete: false, peerUrls },
+        },
+      });
+      const { container } = renderAsTenantPage(<OnboardingBanner />, [...certifier]);
+      await vi.waitFor(() => expect(container.textContent).toBe(''));
+    });
+
+    it('says there is nothing left for them once their steps are done', async () => {
+      stubApi({
+        '/api/onboarding': {
+          status: 200,
+          body: { steps: steps([false, true, false, true, false]), complete: false, peerUrls },
+        },
+      });
+      renderAsTenantPage(<OnboardingView />, [...certifier]);
+
+      expect(await screen.findByText(/No queda nada para su rol/)).toBeDefined();
+    });
+  });
+
   it('shows the platform which steps each organization is missing', async () => {
     const entry = (rnc: string, done: boolean[]) => ({
       organizationId: `id${rnc}`,

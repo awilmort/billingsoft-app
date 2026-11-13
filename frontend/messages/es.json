@@ -40,7 +40,8 @@
     "onboardingBoard": "Incorporación",
     "integrations": "Integraciones",
     "certification": "Certificación como emisor",
-    "subscription": "Suscripción"
+    "subscription": "Suscripción",
+    "billing": "Facturación"
   },
   "notFound": {
     "title": "Página no encontrada",
@@ -219,7 +220,8 @@
     },
     "roleNames": {
       "admin": "Administrador",
-      "staff": "Personal (solo lectura)"
+      "staff": "Personal (solo lectura)",
+      "certifier": "Certificación"
     },
     "documents": {
       "title": "Comprobantes",
@@ -988,7 +990,7 @@
     },
     "noApiAccess": {
       "title": "La API no está incluida en su plan",
-      "description": "El acceso por API es otra forma de usar BillingSoft y todavía no forma parte de los planes. Si lo necesita, escríbanos."
+      "description": "El acceso por API viene con los planes Pro y Max. Cambie de plan en Suscripción para usarlo, o escríbanos."
     }
   },
   "permissions": {
@@ -1040,7 +1042,8 @@
       "security": "Seguridad",
       "contingencies": "Contingencias",
       "onboarding": "Incorporación",
-      "monitoring": "Monitoreo"
+      "monitoring": "Monitoreo",
+      "billing": "Facturación"
     },
     "organizations": {
       "title": "Organizaciones",
@@ -1084,10 +1087,8 @@
       "saving": "Guardando…",
       "addressHint": "Como aparecerá en sus comprobantes: la DGII la exige.",
       "partnerTitle": "Socio",
-      "partnerHint": "Un socio crea organizaciones para sus propios clientes mediante la API y emite comprobantes por ellos, con todas las funciones de cualquier otra organización.",
-      "isPartner": "Esta organización es un socio.",
-      "makePartner": "Convertir en socio",
-      "removePartner": "Quitar acceso de socio",
+      "partnerHint": "Elija el plan Socio para que cree organizaciones para sus propios clientes mediante la API y emita comprobantes por ellos.",
+      "partnerPlan": "Esta organización es un socio. Crea organizaciones para sus propios clientes mediante la API y emite comprobantes por ellos, con todas las funciones de cualquier otra organización. Paga una tarifa de plataforma de {fee} al mes, y el plan de cada cliente le cuesta {discount}% menos que el precio al público.",
       "billingInterval": "Periodo de pago",
       "trialTitle": "Prueba gratis",
       "trialHint": "Cuando la organización se suscriba, marque la prueba como terminada.",
@@ -1103,7 +1104,7 @@
       "saveDiscount": "Guardar descuento",
       "removeDiscount": "Quitar descuento",
       "discountCustom": "Un plan personalizado no tiene precio publicado que descontar.",
-      "discountPartner": "Su socio es quien le cobra: BillingSoft no aplica descuentos a sus clientes."
+      "discountPartner": "Este cliente de un socio ya tiene el precio de mayorista: no admite otro descuento."
     },
     "ambientes": {
       "testecf": "Pruebas (testecf)",
@@ -1164,6 +1165,256 @@
       "errorRate": "Tasa de error",
       "p95": "Latencia p95",
       "none": "—"
+    },
+    "billing": {
+      "title": "Facturación",
+      "description": "Lo que BillingSoft cobra a sus organizaciones, lo que ha cobrado y el e-CF de cada pago.",
+      "tabs": {
+        "charges": "Cobros",
+        "payments": "Pagos",
+        "organizations": "Organizaciones",
+        "plans": "Planes y precios",
+        "settings": "Configuración"
+      },
+      "common": {
+        "all": "Todos",
+        "save": "Guardar",
+        "saving": "Guardando…",
+        "cancel": "Cancelar",
+        "close": "Cerrar",
+        "range": "{from}–{to} de {total}",
+        "month": "Mes",
+        "organization": "Organización",
+        "status": "Estado",
+        "none": "—",
+        "pagination": "Paginación"
+      },
+      "overview": {
+        "owed": "Por cobrar",
+        "owedHint": "{count, plural, one {1 cobro abierto} other {# cobros abiertos}}",
+        "overdue": "Vencido",
+        "overdueHint": "{count, plural, one {1 cobro vencido} other {# cobros vencidos}}",
+        "collected": "Cobrado este mes",
+        "collectedHint": "{month} · {count, plural, one {1 pago} other {# pagos}}",
+        "ecf": "e-CF por revisar",
+        "ecfHint": "Sin emitir, rechazados o sin confirmar",
+        "issuerNotReady": "La organización emisora de BillingSoft no está lista. Los pagos se registran, pero su e-CF espera a que lo esté.",
+        "setUp": "Ver configuración",
+        "notIssued": "{count, plural, one {Hay 1 pago sin e-CF.} other {Hay # pagos sin e-CF.}}",
+        "needAttention": "{count, plural, one {1 e-CF fue rechazado o no se ha confirmado.} other {# e-CF fueron rechazados o no se han confirmado.}}",
+        "review": "Revisar"
+      },
+      "charges": {
+        "columns": {
+          "number": "Cobro",
+          "organization": "Organización",
+          "month": "Mes",
+          "total": "Total",
+          "balance": "Saldo",
+          "due": "Vence",
+          "status": "Estado"
+        },
+        "filters": {
+          "status": "Estado",
+          "month": "Mes",
+          "overdue": "Solo vencidos"
+        },
+        "status": {
+          "open": "Abierto",
+          "partial": "Parcial",
+          "paid": "Pagado",
+          "void": "Anulado"
+        },
+        "overdue": "Vencido",
+        "empty": "Ningún cobro coincide.",
+        "pay": "Registrar pago",
+        "run": "Ejecutar el cobro mensual",
+        "runTitle": "¿Ejecutar el cobro mensual?",
+        "runBody": "Crea el cobro de {month} para cada organización que aún no lo tenga, y le envía un correo con el detalle. Es seguro repetirlo: no duplica cobros.",
+        "runConfirm": "Ejecutar ahora",
+        "runDone": "{month}: {created} cobradas, {existing} ya tenían cobro, {skipped} sin nada que cobrar, {failed} con error.",
+        "generate": "Generar un cobro"
+      },
+      "generate": {
+        "title": "Generar un cobro",
+        "description": "Crea el cobro de un mes ya terminado para una organización. Si ya lo tiene, no se crea otro.",
+        "organization": "Organización",
+        "choose": "Elija una organización",
+        "month": "Mes",
+        "submit": "Generar cobro",
+        "created": "Cobro {number} creado.",
+        "existed": "Ese mes ya estaba cobrado ({number}).",
+        "notChargeable": "BillingSoft no cobra a esa organización: está en prueba, tiene un plan personalizado, es cliente de un socio o es la propia BillingSoft.",
+        "nothing": "No hay nada que cobrarle por ese mes."
+      },
+      "charge": {
+        "title": "Cobro {number}",
+        "due": "Vence el {date}",
+        "organization": "Organización",
+        "lines": "Detalle",
+        "subtotal": "Subtotal",
+        "itbis": "ITBIS",
+        "total": "Total",
+        "paid": "Pagado",
+        "balance": "Saldo",
+        "payments": "Pagos",
+        "noPayments": "Aún no hay pagos.",
+        "email": "Enviar por correo",
+        "emailed": "Cobro enviado por correo.",
+        "notified": "Enviado el {date}",
+        "notNotified": "Aún no se ha enviado al cliente.",
+        "void": "Anular cobro",
+        "voidTitle": "¿Anular este cobro?",
+        "voidHelp": "La organización deja de deberlo y se puede generar otro cobro del mismo mes. Solo se puede anular un cobro sin pagos.",
+        "voidReason": "Motivo",
+        "voided": "Cobro anulado.",
+        "voidedWhy": "Anulado: {reason}",
+        "discount": "Descuento {amount}",
+        "customer": "Cliente: {name}"
+      },
+      "record": {
+        "title": "Registrar pago",
+        "amount": "Monto recibido (ITBIS incluido)",
+        "balance": "Saldo: {amount}",
+        "date": "Fecha en que se recibió",
+        "method": "Método",
+        "reference": "Referencia",
+        "referenceHelp": "Número de transferencia, de cheque…",
+        "notes": "Notas (opcional)",
+        "willIssue": "Al guardar se emite un e-CF de crédito fiscal (E31) a la organización por el monto recibido, y se le envía cuando la DGII lo acepte.",
+        "partial": "Un pago parcial deja {amount} por cobrar; su e-CF cubre solo lo recibido.",
+        "cannotIssue": "BillingSoft aún no puede emitir e-CF. El pago se registrará y el e-CF se podrá emitir después desde el pago.",
+        "save": "Registrar pago y emitir e-CF",
+        "doneWithEcf": "Pago registrado. e-CF {encf} emitido.",
+        "doneNoEcf": "Pago registrado. No se emitió el e-CF: {reason}"
+      },
+      "methods": {
+        "transfer": "Transferencia",
+        "deposit": "Depósito",
+        "cash": "Efectivo",
+        "check": "Cheque",
+        "card": "Tarjeta",
+        "other": "Otro"
+      },
+      "payments": {
+        "columns": {
+          "date": "Fecha",
+          "organization": "Organización",
+          "charge": "Cobro",
+          "method": "Método",
+          "amount": "Monto",
+          "ecf": "e-CF"
+        },
+        "filters": {
+          "status": "Estado",
+          "onlyMissing": "Solo sin e-CF"
+        },
+        "status": {
+          "recorded": "Registrado",
+          "reversed": "Revertido"
+        },
+        "empty": "Ningún pago coincide.",
+        "noEcf": "Sin e-CF",
+        "source": {
+          "manual": "Manual",
+          "portaldom": "PortalDom"
+        },
+        "actions": "Acciones del pago",
+        "issueEcf": "Emitir e-CF",
+        "reissueEcf": "Emitir el e-CF de nuevo",
+        "viewPdf": "Ver PDF",
+        "downloadXml": "Descargar XML",
+        "emailEcf": "Enviar e-CF por correo",
+        "reverse": "Revertir pago",
+        "ecfIssued": "e-CF {encf} emitido.",
+        "ecfEmailed": "e-CF enviado a la organización.",
+        "reverseTitle": "¿Revertir este pago?",
+        "reverseSimple": "El cobro vuelve a quedar por cobrar.",
+        "reverseWithNote": "El cobro vuelve a quedar por cobrar y una nota de crédito (E34) cancela el e-CF emitido.",
+        "reverseReason": "Motivo",
+        "reversed": "Pago revertido.",
+        "reversedWhy": "Revertido: {reason}",
+        "creditNote": "Nota de crédito {encf}"
+      },
+      "organizations": {
+        "search": "Buscar por nombre o RNC",
+        "empty": "Ninguna organización coincide.",
+        "columns": {
+          "organization": "Organización",
+          "plan": "Plan",
+          "contracted": "Precio contratado",
+          "discount": "Descuento",
+          "email": "Correo de cobro",
+          "balance": "Saldo",
+          "status": "Estado"
+        },
+        "notCharged": {
+          "trial": "En prueba",
+          "custom": "Plan personalizado",
+          "partner_customer": "Cliente de un socio",
+          "issuer": "BillingSoft"
+        },
+        "paused": "En pausa",
+        "active": "Cobra",
+        "inactive": "Inactiva",
+        "edit": "Editar cobro",
+        "editTitle": "Cobro de {name}",
+        "email": "Correo de cobro",
+        "emailHelp": "Aquí van los cobros y los e-CF. Vacío: el correo de la organización o el de su propietario.",
+        "pause": "Pausar el cobro mensual",
+        "pauseHelp": "El cobro mensual no la tomará en cuenta. Se puede seguir generando un cobro a mano.",
+        "saved": "Cobro actualizado.",
+        "perMonth": "{amount}/mes"
+      },
+      "plans": {
+        "help": "Precios mensuales en pesos dominicanos, antes de ITBIS. Un cambio de precio solo alcanza a las organizaciones que se suscriban o cambien de plan desde ahora: cada una conserva el precio que contrató.",
+        "columns": {
+          "plan": "Plan",
+          "includes": "Incluye",
+          "price": "Precio por mes",
+          "lastChange": "Último cambio"
+        },
+        "includes": "{users, plural, one {1 usuario} other {# usuarios}} · {transactions} transacciones",
+        "edit": "Editar precio",
+        "editTitle": "Precio del plan {plan}",
+        "price": "Precio por mes",
+        "beforeTax": "Antes de ITBIS",
+        "history": "Historial",
+        "saved": "Precio actualizado. Las suscripciones existentes conservan el que tienen.",
+        "partnerNote": "El plan Socio es la tarifa de plataforma; los planes de sus clientes cuestan {discount}% menos que el precio al público."
+      },
+      "settings": {
+        "tax": "Impuesto de los cobros",
+        "taxHelp": "Los precios son antes de impuesto. Los servicios están gravados salvo que la ley los exima: confirme con su contador el tratamiento de las suscripciones de software. Se aplica a los cobros que se creen desde ahora.",
+        "dueDays": "Días para pagar un cobro",
+        "notifyEmail": "Correo para avisos de e-CF",
+        "notifyHelp": "Aquí se avisa cuando no se puede emitir el e-CF de un pago o la DGII lo rechaza. Vacío: a nadie.",
+        "instructions": "Cómo pagar (va en el correo del cobro)",
+        "instructionsHelp": "Banco, número de cuenta, la referencia que debe indicar…",
+        "saved": "Configuración guardada.",
+        "ecfNote": "El e-CF se emite al registrar un pago, nunca por calendario.",
+        "issuer": {
+          "title": "Organización emisora",
+          "description": "BillingSoft emite sus e-CF desde la organización de la empresa: el RNC de la API (DGII_DIRECTORY_RNC), el mismo desde el que emite Pilloto. No se cobra a sí misma.",
+          "states": {
+            "ready": "Lista para emitir",
+            "not_configured": "Sin configurar",
+            "not_found": "No encontrada",
+            "inactive": "Desactivada",
+            "not_production": "Aún no está en producción",
+            "no_certificate": "Sin certificado vigente"
+          },
+          "help": {
+            "ready": "Los e-CF de los pagos se emiten desde aquí.",
+            "not_configured": "La API no conoce el RNC de la empresa: configure DGII_DIRECTORY_RNC.",
+            "not_found": "Ninguna organización tiene ese RNC. Cree la organización de la empresa en Organizaciones.",
+            "inactive": "Reactívela en Organizaciones para poder emitir.",
+            "not_production": "La organización debe estar en el ambiente de producción de la DGII.",
+            "no_certificate": "Suba el certificado digital de la organización, o renuévelo si venció."
+          },
+          "rnc": "RNC: {rnc}"
+        }
+      }
     }
   },
   "marketing": {
@@ -1207,7 +1458,7 @@
       },
       "pricing": {
         "title": "Precios",
-        "description": "Los planes Esencial, Pro y Max en pesos dominicanos, mensuales o anuales con descuento. Pruebe BillingSoft gratis, sin tarjeta."
+        "description": "Los planes Esencial, Pro y Max en pesos dominicanos, mensuales o anuales con descuento, y el plan Socio para proveedores de software. Pruebe BillingSoft gratis, sin tarjeta."
       },
       "about": {
         "title": "Nosotros",
@@ -1328,7 +1579,7 @@
           },
           "integrators": {
             "title": "Desarrolladores e integradores",
-            "description": "Su ERP, POS o PMS emite comprobantes con una API REST y recibe los resultados por webhooks firmados. La API no está incluida en los planes Esencial, Pro y Max: está disponible con un plan personalizado.",
+            "description": "Su ERP, POS o PMS emite comprobantes con una API REST y recibe los resultados por webhooks firmados. La API está incluida en los planes Pro y Max; para software que emite por muchos clientes, existe el plan Socio.",
             "link": "Conocer la API"
           },
           "firms": {
@@ -1341,7 +1592,7 @@
       "api": {
         "eyebrow": "Para desarrolladores",
         "title": "Una API para integrarse una sola vez",
-        "lead": "Envíe un JSON con los datos del comprobante. BillingSoft se encarga del e-NCF, el XML, la firma y la comunicación con la DGII. La API no está incluida en los planes Esencial, Pro y Max: está disponible con un plan personalizado.",
+        "lead": "Envíe un JSON con los datos del comprobante. BillingSoft se encarga del e-NCF, el XML, la firma y la comunicación con la DGII. La API está incluida en los planes Pro y Max; para software que emite por muchos clientes, existe el plan Socio.",
         "points": {
           "keys": "Claves de API por sistema, que se rotan sin interrupciones",
           "idempotency": "Un reintento con la misma Idempotency-Key nunca emite un comprobante dos veces",
@@ -1401,7 +1652,7 @@
         },
         "system": {
           "question": "¿Puedo seguir usando mi sistema actual?",
-          "answer": "BillingSoft se usa desde su aplicación. La API para conectar un ERP, POS o PMS no forma parte de los planes Esencial, Pro y Max: está disponible con un plan personalizado, y puede pedirnos una propuesta."
+          "answer": "BillingSoft se usa desde su aplicación, y para conectar su ERP, POS o PMS la API está incluida en los planes Pro y Max. El software que emite por muchos clientes puede usar el plan Socio, y siempre puede pedirnos una propuesta."
         },
         "offline": {
           "question": "¿Qué pasa si la DGII no está disponible?",
@@ -1413,7 +1664,7 @@
         },
         "price": {
           "question": "¿Cuánto cuesta?",
-          "answer": "Hay tres planes —Esencial, Pro y Max— que se diferencian por los usuarios y las transacciones mensuales que incluyen, en pesos dominicanos. Si paga un año por adelantado, ahorra. Y si necesita más, le preparamos una propuesta."
+          "answer": "Hay tres planes —Esencial, Pro y Max— que se diferencian por los usuarios y las transacciones mensuales que incluyen, en pesos dominicanos. Si paga un año por adelantado, ahorra. Si necesita más, le preparamos una propuesta, y si desarrolla software para otras empresas, hay un plan Socio."
         },
         "onboarding": {
           "question": "¿Me acompañan en la incorporación?",
@@ -1422,6 +1673,10 @@
         "integrate": {
           "question": "¿Tengo que integrar mi sistema?",
           "answer": "No. Puede emitir desde el navegador, sin integrar nada."
+        },
+        "partner": {
+          "question": "Desarrollo software para otras empresas. ¿Cómo trabajo con BillingSoft?",
+          "answer": "Con el plan Socio, que se describe en la página de precios: una tarifa de plataforma mensual, más el plan de cada cliente por debajo de su precio al público. Usted crea las organizaciones de sus clientes y emite comprobantes por ellos mediante la API; ellos solo suben su certificado digital y completan su certificación ante la DGII en BillingSoft."
         }
       }
     },
@@ -1487,7 +1742,7 @@
         },
         "integration": {
           "title": "API y webhooks",
-          "description": "Su ERP, POS o PMS crea comprobantes con una API REST y recibe cada cambio de estado por webhooks firmados. No está incluida en los planes Esencial, Pro y Max: está disponible con un plan personalizado.",
+          "description": "Su ERP, POS o PMS crea comprobantes con una API REST y recibe cada cambio de estado por webhooks firmados. Está incluida en los planes Pro y Max; para software que emite por muchos clientes, existe el plan Socio.",
           "points": {
             "rest": "API REST con documentación OpenAPI",
             "idempotency": "Idempotencia: un reintento nunca duplica un comprobante",
@@ -1546,7 +1801,8 @@
         "issue": "Emisión de todos los tipos de e-CF",
         "printing": "PDF con QR y XML de cada comprobante",
         "receiving": "Recepción y aprobación comercial",
-        "storage": "Conservación de sus comprobantes"
+        "storage": "Conservación de sus comprobantes",
+        "api": "API REST y webhooks"
       },
       "custom": {
         "title": "Personalizado",
@@ -1560,7 +1816,7 @@
         "included": "Incluye",
         "price": "Transacción adicional",
         "definitionTitle": "¿Qué es una transacción?",
-        "definition": "Cada e-CF que emite, de cualquier tipo, cuenta como una transacción en el mes calendario en que lo emite, sin importar la respuesta de la DGII. Recibir comprobantes y aprobarlos no cuenta."
+        "definition": "Cada e-CF que emite en producción, de cualquier tipo, cuenta como una transacción en el mes calendario en que lo emite, sin importar lo que responda la DGII. Recibir comprobantes y aprobarlos no cuenta, ni tampoco los comprobantes que emite mientras prueba BillingSoft o completa su certificación ante la DGII: no tienen valor legal."
       },
       "includedTitle": "Incluido en todos los planes",
       "included": {
@@ -1568,6 +1824,28 @@
         "updates": "Actualizaciones cuando la DGII cambia sus especificaciones",
         "security": "Certificado custodiado con cifrado y registro de cada firma",
         "onboarding": "Acompañamiento hasta su primer comprobante aceptado"
+      },
+      "partner": {
+        "eyebrow": "Para proveedores de software",
+        "title": "Plan Socio: emita e-CF desde su propio software",
+        "lead": "Si su ERP, POS o PMS emite facturas electrónicas para sus clientes, conéctelo una vez mediante la API y cóbreles usted. Cada cliente es su propio contribuyente: sube su certificado digital y completa su certificación ante la DGII en BillingSoft, y usted hace todo lo demás mediante la API.",
+        "feeLabel": "Tarifa de plataforma",
+        "perMonth": "/mes",
+        "billedAnnually": "O {amount} al año, pagando por adelantado",
+        "includes": {
+          "api": "API REST, webhooks y ambiente de pruebas",
+          "provisioning": "Cree las organizaciones de sus clientes mediante la API",
+          "own": "Su propia organización: {users} usuarios y {transactions} transacciones al mes",
+          "certification": "Sus clientes se certifican ante la DGII en BillingSoft, no desde su software"
+        },
+        "customersTitle": "Los planes de sus clientes, {discount}% menos que el precio al público",
+        "columns": {
+          "plan": "Plan",
+          "retail": "Precio al público",
+          "yours": "Usted paga"
+        },
+        "note": "Usted fija el precio que sus clientes le pagan y se queda con la diferencia. Las transacciones adicionales cuestan el precio habitual del plan. Solo cuentan los comprobantes emitidos en producción: los de los ambientes de pruebas y de certificación no cuentan.",
+        "cta": "Hacerme socio"
       }
     },
     "about": {
@@ -1816,7 +2094,8 @@
         "todo": "Emita un comprobante y espere a que la DGII lo acepte.",
         "action": "Emitir un comprobante"
       }
-    }
+    },
+    "nothingForYou": "No queda nada para su rol aquí. Los pasos restantes los hacen otras personas."
   },
   "integrations": {
     "title": "Integraciones",
@@ -1859,6 +2138,7 @@
       "essential": "Esencial",
       "pro": "Pro",
       "max": "Max",
+      "partner": "Socio",
       "custom": "Personalizado"
     },
     "intervals": {
@@ -1901,9 +2181,30 @@
       "applied": "Listo: su suscripción se actualizó.",
       "partnerManaged": "Su plan lo gestiona su proveedor. Para cambiarlo, hable con él.",
       "customManaged": "Su plan es personalizado. Para cambiarlo, escríbanos.",
+      "partnerPlanManaged": "Su plan es el de socio. Para cambiarlo, escríbanos.",
       "paymentsTitle": "Pagos",
       "paymentsNote": "Aquí verá los pagos que haya hecho cuando el pago en línea esté disponible.",
       "yourPlan": "Es su plan"
     }
+  },
+  "partnerStatement": {
+    "title": "Estado de cuenta",
+    "lead": "Lo que BillingSoft factura por {month}, hasta ahora.",
+    "perMonth": "/mes",
+    "perYear": "/año",
+    "quoted": "A cotizar",
+    "annualTotal": "Más {amount} por los planes pagados un año por adelantado, que vencen cuando empieza cada año.",
+    "caption": "Estado de cuenta de {month}: la tarifa de plataforma y el plan de cada cliente",
+    "columns": {
+      "name": "Concepto",
+      "plan": "Plan",
+      "charge": "Cargo del plan",
+      "transactions": "Transacciones",
+      "extra": "Transacciones adicionales"
+    },
+    "platform": "Tarifa de plataforma",
+    "platformDetail": "La organización del propio socio",
+    "noCustomers": "Aún no hay clientes: el estado de cuenta es solo la tarifa de plataforma.",
+    "note": "El plan de cada cliente se cobra con {discount}% menos que el precio al público, y las transacciones adicionales cuestan su precio habitual. Un cliente desactivado deja de cobrarse. Aún no se factura nada: esta es la cifra que BillingSoft cobra."
   }
 }

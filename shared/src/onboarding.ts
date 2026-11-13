@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { Permission } from './permissions';
 
 /**
  * Contracts of an Organization's onboarding (implementation plans 10.2, 10.3): the steps between
@@ -21,6 +22,29 @@ export const ONBOARDING_STEPS = [
 ] as const;
 export const onboardingStepSchema = z.enum(ONBOARDING_STEPS);
 export type OnboardingStep = z.infer<typeof onboardingStepSchema>;
+
+/**
+ * What a member needs to do each step, or `null` when any member can (it is DGII's to take). The
+ * checklist is the Organization's; what each member sees of it is their own part, so a member is
+ * never sent to a page their role cannot open (a partner's customer certifies and nothing else).
+ */
+export const ONBOARDING_STEP_PERMISSIONS = {
+  profile: 'billing.settings.manage',
+  certificate: 'billing.certificates.manage',
+  sequences: 'billing.sequences.manage',
+  directory: null,
+  first_document: 'billing.invoices.manage',
+} as const satisfies Record<OnboardingStep, Permission | null>;
+
+/** The `steps` a member holding `permissions` can act on. */
+export const onboardingStepsFor = <T extends { step: OnboardingStep }>(
+  steps: readonly T[],
+  permissions: readonly Permission[],
+): T[] =>
+  steps.filter(({ step }) => {
+    const needed = ONBOARDING_STEP_PERMISSIONS[step];
+    return needed === null || permissions.includes(needed);
+  });
 
 export const onboardingChecklistSchema = z.object({
   steps: z.array(z.object({ step: onboardingStepSchema, done: z.boolean() })),

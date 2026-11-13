@@ -40,7 +40,8 @@
     "integrations": "Integrations",
     "monitoring": "Monitoring",
     "certification": "Issuer certification",
-    "subscription": "Subscription"
+    "subscription": "Subscription",
+    "billing": "Billing"
   },
   "notFound": {
     "title": "Page not found",
@@ -219,7 +220,8 @@
     },
     "roleNames": {
       "admin": "Administrator",
-      "staff": "Staff (read-only)"
+      "staff": "Staff (read-only)",
+      "certifier": "Certification"
     },
     "documents": {
       "title": "Documents",
@@ -988,7 +990,7 @@
     },
     "noApiAccess": {
       "title": "The API is not included in your plan",
-      "description": "API access is another way of using BillingSoft and is not part of the plans yet. If you need it, contact us."
+      "description": "API access comes with the Pro and Max plans. Change your plan in Subscription to use it, or contact us."
     }
   },
   "permissions": {
@@ -1040,7 +1042,8 @@
       "security": "Security",
       "contingencies": "Contingencies",
       "onboarding": "Onboarding",
-      "monitoring": "Monitoring"
+      "monitoring": "Monitoring",
+      "billing": "Billing"
     },
     "organizations": {
       "title": "Organizations",
@@ -1084,10 +1087,8 @@
       "saving": "Saving…",
       "addressHint": "As it will appear on its documents: DGII requires it.",
       "partnerTitle": "Partner",
-      "partnerHint": "A partner provisions Organizations for its own customers through the API and issues documents for them, with all the features of any other Organization.",
-      "isPartner": "This organization is a partner.",
-      "makePartner": "Make partner",
-      "removePartner": "Remove partner access",
+      "partnerHint": "Choose the Partner plan to let it provision Organizations for its own customers through the API and issue documents for them.",
+      "partnerPlan": "This organization is a partner. It provisions Organizations for its own customers through the API and issues documents for them, with all the features of any other Organization. It pays a platform fee of {fee} a month, and each customer’s plan costs it {discount}% less than retail.",
       "billingInterval": "Billing",
       "trialTitle": "Free trial",
       "trialHint": "Once the organization subscribes, mark the trial as ended.",
@@ -1103,7 +1104,7 @@
       "saveDiscount": "Save discount",
       "removeDiscount": "Remove discount",
       "discountCustom": "A custom plan has no published price to discount.",
-      "discountPartner": "Their partner charges them: BillingSoft does not discount its customers."
+      "discountPartner": "This customer of a partner already has the partner’s wholesale price: no other discount applies."
     },
     "ambientes": {
       "testecf": "Testing (testecf)",
@@ -1164,6 +1165,256 @@
       "errorRate": "Error rate",
       "p95": "p95 latency",
       "none": "—"
+    },
+    "billing": {
+      "title": "Billing",
+      "description": "What BillingSoft charges its organizations, what it has collected and the e-CF of each payment.",
+      "tabs": {
+        "charges": "Charges",
+        "payments": "Payments",
+        "organizations": "Organizations",
+        "plans": "Plans & prices",
+        "settings": "Settings"
+      },
+      "common": {
+        "all": "All",
+        "save": "Save",
+        "saving": "Saving…",
+        "cancel": "Cancel",
+        "close": "Close",
+        "range": "{from}–{to} of {total}",
+        "month": "Month",
+        "organization": "Organization",
+        "status": "Status",
+        "none": "—",
+        "pagination": "Pagination"
+      },
+      "overview": {
+        "owed": "Owed",
+        "owedHint": "{count, plural, one {1 open charge} other {# open charges}}",
+        "overdue": "Overdue",
+        "overdueHint": "{count, plural, one {1 overdue charge} other {# overdue charges}}",
+        "collected": "Collected this month",
+        "collectedHint": "{month} · {count, plural, one {1 payment} other {# payments}}",
+        "ecf": "e-CF to review",
+        "ecfHint": "Not issued, rejected or unconfirmed",
+        "issuerNotReady": "BillingSoft’s own issuing Organization is not ready. Payments are recorded, but their e-CF waits until it is.",
+        "setUp": "See settings",
+        "notIssued": "{count, plural, one {1 payment has no e-CF.} other {# payments have no e-CF.}}",
+        "needAttention": "{count, plural, one {1 e-CF was rejected or is unconfirmed.} other {# e-CF were rejected or are unconfirmed.}}",
+        "review": "Review"
+      },
+      "charges": {
+        "columns": {
+          "number": "Charge",
+          "organization": "Organization",
+          "month": "Month",
+          "total": "Total",
+          "balance": "Balance",
+          "due": "Due",
+          "status": "Status"
+        },
+        "filters": {
+          "status": "Status",
+          "month": "Month",
+          "overdue": "Overdue only"
+        },
+        "status": {
+          "open": "Open",
+          "partial": "Partial",
+          "paid": "Paid",
+          "void": "Void"
+        },
+        "overdue": "Overdue",
+        "empty": "No charges match.",
+        "pay": "Record payment",
+        "run": "Run monthly billing",
+        "runTitle": "Run monthly billing?",
+        "runBody": "This creates the charge of {month} for every organization that does not have one yet, and emails each its details. It is safe to repeat: it never duplicates charges.",
+        "runConfirm": "Run now",
+        "runDone": "{month}: {created} charged, {existing} already had one, {skipped} with nothing to charge, {failed} failed.",
+        "generate": "Generate a charge"
+      },
+      "generate": {
+        "title": "Generate a charge",
+        "description": "Creates the charge of a month that has ended for one organization. If it already has one, no other is created.",
+        "organization": "Organization",
+        "choose": "Choose an organization",
+        "month": "Month",
+        "submit": "Generate charge",
+        "created": "Charge {number} created.",
+        "existed": "That month was already charged ({number}).",
+        "notChargeable": "BillingSoft does not charge that organization: it is on a trial, on a custom plan, a partner’s customer or BillingSoft itself.",
+        "nothing": "There is nothing to charge it for that month."
+      },
+      "charge": {
+        "title": "Charge {number}",
+        "due": "Due {date}",
+        "organization": "Organization",
+        "lines": "Details",
+        "subtotal": "Subtotal",
+        "itbis": "ITBIS",
+        "total": "Total",
+        "paid": "Paid",
+        "balance": "Balance",
+        "payments": "Payments",
+        "noPayments": "No payments yet.",
+        "email": "Email to the organization",
+        "emailed": "Charge emailed.",
+        "notified": "Emailed on {date}",
+        "notNotified": "Not emailed to the customer yet.",
+        "void": "Void charge",
+        "voidTitle": "Void this charge?",
+        "voidHelp": "The organization no longer owes it and another charge can be generated for the same month. Only a charge without payments can be voided.",
+        "voidReason": "Reason",
+        "voided": "Charge voided.",
+        "voidedWhy": "Voided: {reason}",
+        "discount": "Discount {amount}",
+        "customer": "Customer: {name}"
+      },
+      "record": {
+        "title": "Record payment",
+        "amount": "Amount received (ITBIS included)",
+        "balance": "Balance: {amount}",
+        "date": "Date received",
+        "method": "Method",
+        "reference": "Reference",
+        "referenceHelp": "Transfer number, check number…",
+        "notes": "Notes (optional)",
+        "willIssue": "Saving issues a credit-fiscal e-CF (E31) to the organization for the amount received, and emails it once DGII accepts it.",
+        "partial": "A partial payment leaves {amount} owed; its e-CF covers only what was received.",
+        "cannotIssue": "BillingSoft cannot issue e-CF yet. The payment will be recorded and the e-CF can be issued later from the payment.",
+        "save": "Record payment and issue e-CF",
+        "doneWithEcf": "Payment recorded. e-CF {encf} issued.",
+        "doneNoEcf": "Payment recorded. The e-CF was not issued: {reason}"
+      },
+      "methods": {
+        "transfer": "Transfer",
+        "deposit": "Deposit",
+        "cash": "Cash",
+        "check": "Check",
+        "card": "Card",
+        "other": "Other"
+      },
+      "payments": {
+        "columns": {
+          "date": "Date",
+          "organization": "Organization",
+          "charge": "Charge",
+          "method": "Method",
+          "amount": "Amount",
+          "ecf": "e-CF"
+        },
+        "filters": {
+          "status": "Status",
+          "onlyMissing": "Without e-CF only"
+        },
+        "status": {
+          "recorded": "Recorded",
+          "reversed": "Reversed"
+        },
+        "empty": "No payments match.",
+        "noEcf": "No e-CF",
+        "source": {
+          "manual": "Manual",
+          "portaldom": "PortalDom"
+        },
+        "actions": "Payment actions",
+        "issueEcf": "Issue e-CF",
+        "reissueEcf": "Issue the e-CF again",
+        "viewPdf": "View PDF",
+        "downloadXml": "Download XML",
+        "emailEcf": "Email e-CF",
+        "reverse": "Reverse payment",
+        "ecfIssued": "e-CF {encf} issued.",
+        "ecfEmailed": "e-CF emailed to the organization.",
+        "reverseTitle": "Reverse this payment?",
+        "reverseSimple": "The charge becomes payable again.",
+        "reverseWithNote": "The charge becomes payable again, and a credit note (E34) cancels the e-CF that was issued.",
+        "reverseReason": "Reason",
+        "reversed": "Payment reversed.",
+        "reversedWhy": "Reversed: {reason}",
+        "creditNote": "Credit note {encf}"
+      },
+      "organizations": {
+        "search": "Search by name or RNC",
+        "empty": "No organizations match.",
+        "columns": {
+          "organization": "Organization",
+          "plan": "Plan",
+          "contracted": "Contracted price",
+          "discount": "Discount",
+          "email": "Billing email",
+          "balance": "Balance",
+          "status": "Status"
+        },
+        "notCharged": {
+          "trial": "On a trial",
+          "custom": "Custom plan",
+          "partner_customer": "A partner’s customer",
+          "issuer": "BillingSoft"
+        },
+        "paused": "Paused",
+        "active": "Charged",
+        "inactive": "Inactive",
+        "edit": "Edit billing",
+        "editTitle": "Billing of {name}",
+        "email": "Billing email",
+        "emailHelp": "Charges and e-CF go here. Empty: the organization’s own email, or its owner’s.",
+        "pause": "Pause monthly billing",
+        "pauseHelp": "The monthly run will skip it. A charge can still be generated by hand.",
+        "saved": "Billing updated.",
+        "perMonth": "{amount}/month"
+      },
+      "plans": {
+        "help": "Monthly prices in Dominican pesos, before ITBIS. A price change only reaches organizations that subscribe or change plan from now on: each keeps the price it contracted.",
+        "columns": {
+          "plan": "Plan",
+          "includes": "Includes",
+          "price": "Price per month",
+          "lastChange": "Last change"
+        },
+        "includes": "{users, plural, one {1 user} other {# users}} · {transactions} transactions",
+        "edit": "Edit price",
+        "editTitle": "Price of the {plan} plan",
+        "price": "Price per month",
+        "beforeTax": "Before ITBIS",
+        "history": "History",
+        "saved": "Price updated. Existing subscriptions keep the price they have.",
+        "partnerNote": "The Partner plan is the platform fee; its customers’ plans cost {discount}% less than retail."
+      },
+      "settings": {
+        "tax": "Tax on charges",
+        "taxHelp": "Prices are before tax. Services are taxable unless the law exempts them: confirm the treatment of software subscriptions with your accountant. It applies to charges created from now on.",
+        "dueDays": "Days to pay a charge",
+        "notifyEmail": "Email for e-CF notices",
+        "notifyHelp": "Told when a payment’s e-CF cannot be issued or DGII rejects it. Empty: nobody.",
+        "instructions": "How to pay (included in the charge email)",
+        "instructionsHelp": "Bank, account number, the reference to quote…",
+        "saved": "Settings saved.",
+        "ecfNote": "The e-CF is issued when a payment is recorded, never on a schedule.",
+        "issuer": {
+          "title": "Issuing Organization",
+          "description": "BillingSoft issues its e-CF from the company’s own Organization: the API’s RNC (DGII_DIRECTORY_RNC), the same one Pilloto issues from. It does not charge itself.",
+          "states": {
+            "ready": "Ready to issue",
+            "not_configured": "Not configured",
+            "not_found": "Not found",
+            "inactive": "Deactivated",
+            "not_production": "Not in production yet",
+            "no_certificate": "No valid certificate"
+          },
+          "help": {
+            "ready": "The e-CF of payments are issued from here.",
+            "not_configured": "The API does not know the company’s RNC: set DGII_DIRECTORY_RNC.",
+            "not_found": "No organization has that RNC. Create the company’s organization under Organizations.",
+            "inactive": "Reactivate it under Organizations to be able to issue.",
+            "not_production": "The organization must be in DGII’s production environment.",
+            "no_certificate": "Upload the organization’s digital certificate, or renew it if it expired."
+          },
+          "rnc": "RNC: {rnc}"
+        }
+      }
     }
   },
   "marketing": {
@@ -1207,7 +1458,7 @@
       },
       "pricing": {
         "title": "Pricing",
-        "description": "The Essential, Pro and Max plans in Dominican pesos, monthly or annual with a discount. Try BillingSoft free, no card."
+        "description": "The Essential, Pro and Max plans in Dominican pesos, monthly or annual with a discount, and the Partner plan for software providers. Try BillingSoft free, no card."
       },
       "about": {
         "title": "About",
@@ -1328,7 +1579,7 @@
           },
           "integrators": {
             "title": "Developers and integrators",
-            "description": "Your ERP, POS or PMS issues documents through a REST API and receives the outcomes through signed webhooks. The API is not included in the Essential, Pro and Max plans: it is available with a custom plan.",
+            "description": "Your ERP, POS or PMS issues documents through a REST API and receives the outcomes through signed webhooks. The API is included in the Pro and Max plans; for software that issues for many customers, there is the Partner plan.",
             "link": "Explore the API"
           },
           "firms": {
@@ -1341,7 +1592,7 @@
       "api": {
         "eyebrow": "For developers",
         "title": "An API you integrate once",
-        "lead": "Send a JSON with the document's details. BillingSoft takes care of the e-NCF, the XML, the signature and talking to the DGII. The API is not included in the Essential, Pro and Max plans: it is available with a custom plan.",
+        "lead": "Send a JSON with the document's details. BillingSoft takes care of the e-NCF, the XML, the signature and talking to the DGII. The API is included in the Pro and Max plans; for software that issues for many customers, there is the Partner plan.",
         "points": {
           "keys": "API keys per system, rotated without downtime",
           "idempotency": "A retry with the same Idempotency-Key never issues a document twice",
@@ -1401,7 +1652,7 @@
         },
         "system": {
           "question": "Can I keep using my current system?",
-          "answer": "BillingSoft is used from its app. The API to connect an ERP, POS or PMS is not part of the Essential, Pro and Max plans: it is available with a custom plan, and you can ask us for a proposal."
+          "answer": "BillingSoft is used from its app, and to connect your ERP, POS or PMS the API is included in the Pro and Max plans. Software that issues for many customers can use the Partner plan, and you can always ask us for a proposal."
         },
         "offline": {
           "question": "What happens if the DGII is unavailable?",
@@ -1413,7 +1664,7 @@
         },
         "price": {
           "question": "How much does it cost?",
-          "answer": "There are three plans — Essential, Pro and Max — that differ in the users and monthly transactions they include, priced in Dominican pesos. Pay a year up front and you save. And if you need more, we prepare a proposal."
+          "answer": "There are three plans — Essential, Pro and Max — that differ in the users and monthly transactions they include, priced in Dominican pesos. Pay a year up front and you save. If you need more, we prepare a proposal, and if you build software for other businesses, there is a Partner plan."
         },
         "onboarding": {
           "question": "Do you help with onboarding?",
@@ -1422,6 +1673,10 @@
         "integrate": {
           "question": "Do I have to integrate my system?",
           "answer": "No. You can issue from the browser, with nothing to integrate."
+        },
+        "partner": {
+          "question": "I build software for other businesses. How do I work with BillingSoft?",
+          "answer": "With the Partner plan, described on the pricing page: a monthly platform fee, plus each customer’s plan below its retail price. You create your customers’ organizations and issue documents for them through the API; they only upload their digital certificate and complete their DGII certification in BillingSoft."
         }
       }
     },
@@ -1487,7 +1742,7 @@
         },
         "integration": {
           "title": "API and webhooks",
-          "description": "Your ERP, POS or PMS creates documents through a REST API and receives every status change through signed webhooks. It is not included in the Essential, Pro and Max plans: it is available with a custom plan.",
+          "description": "Your ERP, POS or PMS creates documents through a REST API and receives every status change through signed webhooks. It is included in the Pro and Max plans; for software that issues for many customers, there is the Partner plan.",
           "points": {
             "rest": "REST API with OpenAPI documentation",
             "idempotency": "Idempotency: a retry never duplicates a document",
@@ -1546,7 +1801,8 @@
         "issue": "Issue every type of e-CF",
         "printing": "PDF with QR and XML of every document",
         "receiving": "Reception and commercial approval",
-        "storage": "Retention of your documents"
+        "storage": "Retention of your documents",
+        "api": "REST API and webhooks"
       },
       "custom": {
         "title": "Custom",
@@ -1560,7 +1816,7 @@
         "included": "Includes",
         "price": "Extra transaction",
         "definitionTitle": "What is a transaction?",
-        "definition": "Every e-CF you issue, of any type, counts as one transaction in the calendar month you issue it, whatever DGII answers. Receiving documents and approving them does not count."
+        "definition": "Every e-CF you issue in production, of any type, counts as one transaction in the calendar month you issue it, whatever DGII answers. Receiving documents and approving them does not count, and neither do the documents you issue while you try BillingSoft or complete your DGII certification: they have no legal value."
       },
       "includedTitle": "Included in every plan",
       "included": {
@@ -1568,6 +1824,28 @@
         "updates": "Updates whenever DGII changes its specifications",
         "security": "Certificate held encrypted, with a record of every signature",
         "onboarding": "Guidance until your first accepted document"
+      },
+      "partner": {
+        "eyebrow": "For software providers",
+        "title": "Partner plan: issue e-CF from your own software",
+        "lead": "If your ERP, POS or PMS issues electronic invoices for your customers, connect it once through the API and bill them yourself. Each customer is its own taxpayer: it uploads its digital certificate and completes its DGII certification in BillingSoft, and you do everything else through the API.",
+        "feeLabel": "Platform fee",
+        "perMonth": "/month",
+        "billedAnnually": "Or {amount} a year, paying up front",
+        "includes": {
+          "api": "REST API, webhooks and sandbox",
+          "provisioning": "Create your customers’ organizations through the API",
+          "own": "Your own organization: {users} users and {transactions} transactions a month",
+          "certification": "Your customers certify with DGII in BillingSoft, not through your software"
+        },
+        "customersTitle": "Your customers’ plans, {discount}% below retail",
+        "columns": {
+          "plan": "Plan",
+          "retail": "Retail price",
+          "yours": "You pay"
+        },
+        "note": "You set the price your customers pay you and keep the difference. Extra transactions cost the plan’s usual price. Only documents issued in production count: those of the test and certification environments do not.",
+        "cta": "Become a partner"
       }
     },
     "about": {
@@ -1816,7 +2094,8 @@
         "todo": "Issue a document and wait for DGII to accept it.",
         "action": "Issue a document"
       }
-    }
+    },
+    "nothingForYou": "There is nothing left for your role here. The remaining steps are done by others."
   },
   "integrations": {
     "title": "Integrations",
@@ -1859,6 +2138,7 @@
       "essential": "Essential",
       "pro": "Pro",
       "max": "Max",
+      "partner": "Partner",
       "custom": "Custom"
     },
     "intervals": {
@@ -1901,9 +2181,30 @@
       "applied": "Done: your subscription was updated.",
       "partnerManaged": "Your plan is managed by your provider. To change it, talk to them.",
       "customManaged": "Your plan is custom. To change it, contact us.",
+      "partnerPlanManaged": "Your plan is the partner plan. To change it, contact us.",
       "paymentsTitle": "Payments",
       "paymentsNote": "You will see the payments you have made here once online payment is available.",
       "yourPlan": "This is your plan"
     }
+  },
+  "partnerStatement": {
+    "title": "Statement",
+    "lead": "What BillingSoft bills for {month}, so far.",
+    "perMonth": "/month",
+    "perYear": "/year",
+    "quoted": "Quoted",
+    "annualTotal": "Plus {amount} for plans paid a year up front, due when each year starts.",
+    "caption": "Statement of {month}: the platform fee and each customer’s plan",
+    "columns": {
+      "name": "Item",
+      "plan": "Plan",
+      "charge": "Plan charge",
+      "transactions": "Transactions",
+      "extra": "Extra transactions"
+    },
+    "platform": "Platform fee",
+    "platformDetail": "The partner’s own Organization",
+    "noCustomers": "No customers yet: the statement is the platform fee alone.",
+    "note": "Each customer’s plan is charged at {discount}% below retail, and extra transactions cost their usual price. A deactivated customer is no longer charged. Nothing is invoiced yet: this is the figure BillingSoft bills."
   }
 }

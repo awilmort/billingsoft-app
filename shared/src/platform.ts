@@ -59,9 +59,10 @@ export const platformOrganizationSchema = z.object({
   ambiente: dgiiEnvironmentSchema,
   onboardingStatus: onboardingStatusSchema,
   isActive: z.boolean(),
-  /** Whether it provisions Organizations for its own customers (BILLINGSOFT_ARCHITECTURE.md §6.4). */
-  isPartner: z.boolean(),
-  /** The partner that provisioned it, and the partner's own identifier for it. */
+  /**
+   * The partner that provisioned it, and the partner's own identifier for it. An Organization is
+   * itself a partner when its plan is `partner` (BILLINGSOFT_ARCHITECTURE.md §6.4).
+   */
   partnerId: z.string().optional(),
   externalRef: z.string().optional(),
   createdAt: z.iso.datetime(),
@@ -124,7 +125,6 @@ export const updateOrganizationRequestSchema = z
     address: addressSchema,
     ambiente: dgiiEnvironmentSchema,
     isActive: z.boolean(),
-    isPartner: z.boolean(),
   })
   .partial()
   .strict()

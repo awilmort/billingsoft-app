@@ -28,6 +28,13 @@ const GLOBAL_MODELS = new Set([
   'OperationalAlert',
   'ProbeState',
   'ProbeTotals',
+  // What BillingSoft charges its Organizations: the platform's own books, with an explicit
+  // `organizationId` where a record concerns one (§4.6).
+  'PlanPrice',
+  'BillingSettings',
+  'BillingCharge',
+  'BillingPayment',
+  'Counter',
 ]);
 
 /**
