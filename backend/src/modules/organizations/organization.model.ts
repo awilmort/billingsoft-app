@@ -119,7 +119,7 @@ const organizationSchema = new Schema(
     /** The DGII environment this Organization is certified against (§3.5). */
     ambiente: { type: String, enum: DGII_ENVIRONMENTS, required: true, default: 'testecf' },
     /**
-     * Onboarding (certificate uploaded, sequences authorized, directory registered): `pending` from
+     * Onboarding (certificate uploaded, sequences authorized, first document accepted): `pending` from
      * provisioning until Phase 10 builds the checklist that completes it.
      */
     onboardingStatus: {

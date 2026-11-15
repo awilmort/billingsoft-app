@@ -14,7 +14,6 @@ import { useTestDatabase } from '../../../test/database';
 import { createOperator, createOrganization, PASSWORD } from '../../../test/fixtures';
 import { sessionCookie, sessionTokenFrom } from '../../../test/session';
 import { runWithTenant } from '../../tenancy/tenantContext';
-import { DirectoryEntry } from '../directory/directoryEntry.model';
 import { EcfDocument } from '../documents/ecfDocument.model';
 import { Organization } from '../organizations/organization.model';
 
@@ -33,17 +32,6 @@ const doneSteps = (steps: { step: OnboardingStep; done: boolean }[]) =>
 
 const checklistOf = async (as: { get: (path: string) => request.Test }) =>
   onboardingResponseSchema.parse((await as.get('/onboarding')).body);
-
-/** Puts `rnc` in DGII's directory, as DGII does once the Organization asks it to. */
-const listInDirectory = (rnc: string) =>
-  DirectoryEntry.create({
-    environment: 'testecf',
-    rnc,
-    name: 'Entry',
-    receptionUrl: 'https://api.billingsoft.net/fe/recepcion/api/ecf',
-    approvalUrl: 'https://api.billingsoft.net/fe/aprobacioncomercial/api/ecf',
-    refreshedAt: new Date(),
-  });
 
 async function issueAccepted(org: Awaited<ReturnType<typeof billingOrganization>>): Promise<void> {
   const res = await org.admin.post('/invoices', {
@@ -71,7 +59,6 @@ describe('GET /api/onboarding', () => {
 
     expect(doneSteps(body.steps)).toEqual(['profile']);
     expect(body.complete).toBe(false);
-    expect(body.peerUrls.reception).toBe('https://api.billingsoft.net/fe/recepcion/api/ecf');
   });
 
   it('follows the Organization’s own records until it can issue and DGII has accepted a document', async () => {
@@ -82,12 +69,11 @@ describe('GET /api/onboarding', () => {
       'sequences',
     ]);
 
-    await listInDirectory('131000001');
     await issueAccepted(org);
 
     const body = await checklistOf(org.admin);
     expect(body).toMatchObject({ complete: true });
-    expect(doneSteps(body.steps)).toHaveLength(5);
+    expect(doneSteps(body.steps)).toHaveLength(4);
     expect((await Organization.findById(org.organizationId))!.onboardingStatus).toBe('complete');
   });
 
@@ -101,9 +87,8 @@ describe('GET /api/onboarding', () => {
     expect(doneSteps((await checklistOf(later)).steps)).toEqual(['sequences']);
   });
 
-  it('keeps Organizations apart: another’s directory entry, certificate and documents count for nothing', async () => {
+  it('keeps Organizations apart: another’s certificate and documents count for nothing', async () => {
     const done = await billingOrganization(context, '131000001');
-    await listInDirectory('131000001');
     await issueAccepted(done);
     const other = await dashboardUser(app, await createOrganization('131000002'), [
       'billing.access',
@@ -116,7 +101,6 @@ describe('GET /api/onboarding', () => {
 describe('GET /api/platform/onboarding', () => {
   it('lists active Organizations, the furthest from done first, naming each missing step', async () => {
     const finished = await billingOrganization(context, '131000001');
-    await listInDirectory('131000001');
     await issueAccepted(finished);
     await checklistOf(finished.admin); // marks it complete
     await billingOrganization(context, '131000002'); // certificate and ranges only
@@ -138,7 +122,7 @@ describe('GET /api/platform/onboarding', () => {
     expect(organizations.map((o) => [o.rnc, doneSteps(o.steps).length, o.complete])).toEqual([
       ['131000003', 1, false],
       ['131000002', 3, false],
-      ['131000001', 5, true],
+      ['131000001', 4, true],
     ]);
   });
 

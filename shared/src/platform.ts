@@ -27,7 +27,7 @@ export const rncSchema = z
   .regex(/^(\d{9}|\d{11})$/, 'El RNC debe tener 9 dígitos (u 11 si es una cédula).');
 
 /**
- * Where an Organization stands in onboarding (certificate, sequences, directory registration). Only
+ * Where an Organization stands in onboarding (certificate, sequences, first document). Only
  * a status for now; Phase 10 turns it into the full checklist.
  */
 export const ONBOARDING_STATUSES = ['pending', 'complete'] as const;

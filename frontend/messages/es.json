@@ -2067,8 +2067,6 @@
     "pending": "Pendiente",
     "banner": "{count, plural, one {Falta 1 paso} other {Faltan # pasos}} para completar la incorporación de la organización.",
     "continue": "Continuar",
-    "receptionUrl": "URL de recepción",
-    "approvalUrl": "URL de aprobación comercial",
     "steps": {
       "profile": {
         "title": "Datos de la empresa",
@@ -2084,10 +2082,6 @@
         "title": "Secuencias",
         "todo": "Registre los rangos de e-NCF que la DGII autorizó a la empresa.",
         "action": "Ir a Secuencias"
-      },
-      "directory": {
-        "title": "Directorio de la DGII",
-        "todo": "Registre ante la DGII estas direcciones, con las que otros emisores le enviarán comprobantes y aprobaciones. Aparece aquí cuando la DGII la incluya en su directorio."
       },
       "first_document": {
         "title": "Primer comprobante",

@@ -11,21 +11,18 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const peerUrls = {
-  reception: 'https://api.billingsoft.net/fe/recepcion/api/ecf',
-  approval: 'https://api.billingsoft.net/fe/aprobacioncomercial/api/ecf',
-};
 const steps = (done: boolean[]) =>
-  (['profile', 'certificate', 'sequences', 'directory', 'first_document'] as const).map(
-    (step, i) => ({ step, done: done[i]! }),
-  );
+  (['profile', 'certificate', 'sequences', 'first_document'] as const).map((step, i) => ({
+    step,
+    done: done[i]!,
+  }));
 
 describe('onboarding', () => {
-  it('shows what is left with where to do it, and the URLs to register with DGII', async () => {
+  it('shows what is left with where to do it', async () => {
     stubApi({
       '/api/onboarding': {
         status: 200,
-        body: { steps: steps([true, true, false, false, false]), complete: false, peerUrls },
+        body: { steps: steps([true, true, false, false]), complete: false },
       },
     });
     renderAsTenantPage(<OnboardingView />);
@@ -34,9 +31,6 @@ describe('onboarding', () => {
     expect(
       within(sequences).getByRole('link', { name: 'Ir a Secuencias' }).getAttribute('href'),
     ).toBe('/secuencias');
-    const directory = screen.getByText('Directorio de la DGII').closest('li')!;
-    expect(within(directory).getByText(peerUrls.reception)).toBeDefined();
-    expect(within(directory).queryByRole('link')).toBeNull();
     // A step that is done asks for nothing.
     const certificate = screen.getByText('Certificado digital').closest('li')!;
     expect(within(certificate).queryByRole('link')).toBeNull();
@@ -46,11 +40,11 @@ describe('onboarding', () => {
     stubApi({
       '/api/onboarding': {
         status: 200,
-        body: { steps: steps([true, true, true, false, false]), complete: false, peerUrls },
+        body: { steps: steps([true, true, true, false]), complete: false },
       },
     });
     const { unmount } = renderAsTenantPage(<OnboardingBanner />);
-    expect(await screen.findByText(/Faltan 2 pasos/)).toBeDefined();
+    expect(await screen.findByText(/Falta 1 paso/)).toBeDefined();
     expect(screen.getByRole('link', { name: 'Continuar' }).getAttribute('href')).toBe(
       '/primeros-pasos',
     );
@@ -59,7 +53,7 @@ describe('onboarding', () => {
     stubApi({
       '/api/onboarding': {
         status: 200,
-        body: { steps: steps([true, true, true, true, true]), complete: true, peerUrls },
+        body: { steps: steps([true, true, true, true]), complete: true },
       },
     });
     const { container } = renderAsTenantPage(<OnboardingBanner />);
@@ -73,13 +67,12 @@ describe('onboarding', () => {
       stubApi({
         '/api/onboarding': {
           status: 200,
-          body: { steps: steps([false, false, false, false, false]), complete: false, peerUrls },
+          body: { steps: steps([false, false, false, false]), complete: false },
         },
       });
       renderAsTenantPage(<OnboardingView />, [...certifier]);
 
       await screen.findByText('Certificado digital');
-      expect(screen.getByText('Directorio de la DGII')).toBeDefined();
       for (const hidden of ['Datos de la empresa', 'Secuencias', 'Primer comprobante']) {
         expect(screen.queryByText(hidden), hidden).toBeNull();
       }
@@ -90,17 +83,17 @@ describe('onboarding', () => {
       stubApi({
         '/api/onboarding': {
           status: 200,
-          body: { steps: steps([false, false, false, false, false]), complete: false, peerUrls },
+          body: { steps: steps([false, false, false, false]), complete: false },
         },
       });
       const { unmount } = renderAsTenantPage(<OnboardingBanner />, [...certifier]);
-      expect(await screen.findByText(/Faltan 2 pasos/)).toBeDefined();
+      expect(await screen.findByText(/Falta 1 paso/)).toBeDefined();
       unmount();
 
       stubApi({
         '/api/onboarding': {
           status: 200,
-          body: { steps: steps([false, true, false, true, false]), complete: false, peerUrls },
+          body: { steps: steps([false, true, false, false]), complete: false },
         },
       });
       const { container } = renderAsTenantPage(<OnboardingBanner />, [...certifier]);
@@ -111,7 +104,7 @@ describe('onboarding', () => {
       stubApi({
         '/api/onboarding': {
           status: 200,
-          body: { steps: steps([false, true, false, true, false]), complete: false, peerUrls },
+          body: { steps: steps([false, true, false, false]), complete: false },
         },
       });
       renderAsTenantPage(<OnboardingView />, [...certifier]);
@@ -134,8 +127,8 @@ describe('onboarding', () => {
         status: 200,
         body: {
           organizations: [
-            entry('131000003', [true, false, false, false, false]),
-            entry('131000001', [true, true, true, true, true]),
+            entry('131000003', [true, false, false, false]),
+            entry('131000001', [true, true, true, true]),
           ],
         },
       },
@@ -144,9 +137,7 @@ describe('onboarding', () => {
 
     const behind = (await screen.findByText('Empresa 131000003')).closest('tr')!;
     expect(
-      within(behind).getByText(
-        'Falta: Certificado digital, Secuencias, Directorio de la DGII, Primer comprobante',
-      ),
+      within(behind).getByText('Falta: Certificado digital, Secuencias, Primer comprobante'),
     ).toBeDefined();
     expect(
       within(screen.getByText('Empresa 131000001').closest('tr')!).getByText('Completa'),

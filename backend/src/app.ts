@@ -217,12 +217,7 @@ export function createApp(
     events: webhooks,
     documentEvents,
   });
-  const onboarding = createOnboarding({
-    sequences,
-    directory,
-    logger,
-    now,
-  });
+  const onboarding = createOnboarding({ sequences, logger, now });
   const contingencies = createContingencies({ transmission, logger, now, events: webhooks });
   const invoicing = createInvoicing({ issuing, contingencies, transmission, logger, now });
   const billingPayments = createPayments({

@@ -6,12 +6,11 @@ const stepNames = (granted: Parameters<typeof onboardingStepsFor>[1]) =>
   onboardingStepsFor(steps, granted).map(({ step }) => step);
 
 describe('onboardingStepsFor', () => {
-  it('leaves a member the steps their permissions let them do, and DGII’s directory step to all', () => {
+  it('leaves a member only the steps their permissions let them do', () => {
     expect(stepNames(['billing.certificates.manage', 'billing.certification.manage'])).toEqual([
       'certificate',
-      'directory',
     ]);
-    expect(stepNames([])).toEqual(['directory']);
+    expect(stepNames([])).toEqual([]);
   });
 
   it('leaves every step to a member who may do everything, in their order', () => {

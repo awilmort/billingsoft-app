@@ -2067,8 +2067,6 @@
     "pending": "Pending",
     "banner": "{count, plural, one {1 step left} other {# steps left}} to complete the organization’s onboarding.",
     "continue": "Continue",
-    "receptionUrl": "Reception URL",
-    "approvalUrl": "Commercial approval URL",
     "steps": {
       "profile": {
         "title": "Company details",
@@ -2084,10 +2082,6 @@
         "title": "Sequences",
         "todo": "Record the e-NCF ranges DGII authorized for the company.",
         "action": "Go to Sequences"
-      },
-      "directory": {
-        "title": "DGII directory",
-        "todo": "Register these addresses with DGII, where other issuers will send you documents and approvals. This shows as done once DGII lists the company in its directory."
       },
       "first_document": {
         "title": "First document",

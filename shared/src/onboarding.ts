@@ -9,42 +9,32 @@ import type { Permission } from './permissions';
  * - `profile`: its address, which DGII requires on every document.
  * - `certificate`: a signing certificate that is valid now.
  * - `sequences`: an e-NCF range DGII authorized, that documents can still be numbered from.
- * - `directory`: its reception and approval URLs registered in DGII's directory (a step DGII's side
- *   takes, once the Organization asks it to).
  * - `first_document`: a document of its own that DGII accepted.
  */
-export const ONBOARDING_STEPS = [
-  'profile',
-  'certificate',
-  'sequences',
-  'directory',
-  'first_document',
-] as const;
+export const ONBOARDING_STEPS = ['profile', 'certificate', 'sequences', 'first_document'] as const;
 export const onboardingStepSchema = z.enum(ONBOARDING_STEPS);
 export type OnboardingStep = z.infer<typeof onboardingStepSchema>;
 
 /**
- * What a member needs to do each step, or `null` when any member can (it is DGII's to take). The
- * checklist is the Organization's; what each member sees of it is their own part, so a member is
- * never sent to a page their role cannot open (a partner's customer certifies and nothing else).
+ * What a member needs to do each step. The checklist is the Organization's; what each member sees
+ * of it is their own part, so a member is never sent to a page their role cannot open (a partner's
+ * customer certifies and nothing else).
+ *
+ * Registering the reception and approval URLs with DGII is not a step here: it is part of the
+ * certification, which the certification wizard walks through (`DGII_PEER_URLS`).
  */
 export const ONBOARDING_STEP_PERMISSIONS = {
   profile: 'billing.settings.manage',
   certificate: 'billing.certificates.manage',
   sequences: 'billing.sequences.manage',
-  directory: null,
   first_document: 'billing.invoices.manage',
-} as const satisfies Record<OnboardingStep, Permission | null>;
+} as const satisfies Record<OnboardingStep, Permission>;
 
 /** The `steps` a member holding `permissions` can act on. */
 export const onboardingStepsFor = <T extends { step: OnboardingStep }>(
   steps: readonly T[],
   permissions: readonly Permission[],
-): T[] =>
-  steps.filter(({ step }) => {
-    const needed = ONBOARDING_STEP_PERMISSIONS[step];
-    return needed === null || permissions.includes(needed);
-  });
+): T[] => steps.filter(({ step }) => permissions.includes(ONBOARDING_STEP_PERMISSIONS[step]));
 
 export const onboardingChecklistSchema = z.object({
   steps: z.array(z.object({ step: onboardingStepSchema, done: z.boolean() })),
@@ -53,8 +43,8 @@ export const onboardingChecklistSchema = z.object({
 export type OnboardingChecklist = z.infer<typeof onboardingChecklistSchema>;
 
 /**
- * The URLs every Organization registers with DGII (one set for all: peers are routed by the RNC in
- * each document). The authentication service is optional and not offered (BILLINGSOFT_ARCHITECTURE.md
+ * The URLs every Organization registers with DGII during its certification (one set for all: peers
+ * are routed by the RNC in each document). The authentication service is optional and not offered (BILLINGSOFT_ARCHITECTURE.md
  * §3.4).
  */
 export const DGII_PEER_URLS = {
@@ -62,11 +52,9 @@ export const DGII_PEER_URLS = {
   approval: 'https://api.billingsoft.net/fe/aprobacioncomercial/api/ecf',
 } as const;
 
-/** `GET /api/onboarding` — the active Organization's checklist, and the URLs to register. */
-export const onboardingResponseSchema = onboardingChecklistSchema.extend({
-  peerUrls: z.object({ reception: z.string(), approval: z.string() }),
-});
-export type OnboardingResponse = z.infer<typeof onboardingResponseSchema>;
+/** `GET /api/onboarding` — the active Organization's checklist. */
+export const onboardingResponseSchema = onboardingChecklistSchema;
+export type OnboardingResponse = OnboardingChecklist;
 
 /** One Organization on the platform console's onboarding board. */
 export const platformOnboardingSchema = onboardingChecklistSchema.extend({

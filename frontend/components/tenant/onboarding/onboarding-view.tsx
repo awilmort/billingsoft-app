@@ -18,7 +18,7 @@ import {
 
 export const ONBOARDING_QUERY_KEY = ['onboarding'] as const;
 
-/** Where each step is done; the directory's is DGII's, so it has no page of ours. */
+/** Where each step is done. */
 const STEP_LINKS = {
   profile: SETTINGS_PATH,
   certificate: CERTIFICATE_PATH,
@@ -70,25 +70,13 @@ export function OnboardingView() {
                   {!done && (
                     <span className="text-muted-foreground">{t(`steps.${step}.todo`)}</span>
                   )}
-                  {!done && step !== 'directory' && (
+                  {!done && (
                     <Link
                       href={STEP_LINKS[step]}
                       className="text-primary-deep underline-offset-4 hover:underline"
                     >
                       {t(`steps.${step}.action`)}
                     </Link>
-                  )}
-                  {!done && step === 'directory' && (
-                    <dl className="mt-1 grid gap-1">
-                      <dt className="text-muted-foreground">{t('receptionUrl')}</dt>
-                      <dd>
-                        <code className="break-all">{onboarding.data.peerUrls.reception}</code>
-                      </dd>
-                      <dt className="text-muted-foreground">{t('approvalUrl')}</dt>
-                      <dd>
-                        <code className="break-all">{onboarding.data.peerUrls.approval}</code>
-                      </dd>
-                    </dl>
                   )}
                 </div>
               </li>
