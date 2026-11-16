@@ -68,6 +68,11 @@ const certificationSchema = new Schema(
            * declaration): a message logged after that is DGII's answer.
            */
           logsBefore: { type: [String], default: undefined },
+          /**
+           * The portal step (7 to 12) at which BillingSoft confirmed the URLs or started DGII's
+           * test, so it is not done twice while DGII answers.
+           */
+          actedStep: { type: Number },
           /** Times the application was generated since the step started, or was last retried. */
           applicationAttempts: { type: Number },
           updatedAt: { type: Date },

@@ -22,7 +22,7 @@ describe('onboarding', () => {
     stubApi({
       '/api/onboarding': {
         status: 200,
-        body: { steps: steps([true, true, false, false]), complete: false },
+        body: { steps: steps([true, true, false, false]), complete: false, inProduction: true },
       },
     });
     renderAsTenantPage(<OnboardingView />);
@@ -40,7 +40,7 @@ describe('onboarding', () => {
     stubApi({
       '/api/onboarding': {
         status: 200,
-        body: { steps: steps([true, true, true, false]), complete: false },
+        body: { steps: steps([true, true, true, false]), complete: false, inProduction: true },
       },
     });
     const { unmount } = renderAsTenantPage(<OnboardingBanner />);
@@ -53,9 +53,25 @@ describe('onboarding', () => {
     stubApi({
       '/api/onboarding': {
         status: 200,
-        body: { steps: steps([true, true, true, true]), complete: true },
+        body: { steps: steps([true, true, true, true]), complete: true, inProduction: true },
       },
     });
+    const { container } = renderAsTenantPage(<OnboardingBanner />);
+    await vi.waitFor(() => expect(container.textContent).toBe(''));
+  });
+
+  it('says the production steps wait for DGII’s approval of the certification, and does not count them', async () => {
+    const body = { steps: steps([true, true, false, false]), complete: false, inProduction: false };
+    stubApi({ '/api/onboarding': { status: 200, body } });
+    const { unmount } = renderAsTenantPage(<OnboardingView />);
+
+    const sequences = (await screen.findByText('Secuencias')).closest('li')!;
+    expect(within(sequences).getByText(/Se habilita cuando la DGII apruebe/)).toBeDefined();
+    expect(within(sequences).queryByRole('link')).toBeNull();
+    expect(screen.getByText(/Los pasos restantes los hacen otras personas/)).toBeDefined();
+    unmount();
+
+    stubApi({ '/api/onboarding': { status: 200, body } });
     const { container } = renderAsTenantPage(<OnboardingBanner />);
     await vi.waitFor(() => expect(container.textContent).toBe(''));
   });
@@ -67,7 +83,7 @@ describe('onboarding', () => {
       stubApi({
         '/api/onboarding': {
           status: 200,
-          body: { steps: steps([false, false, false, false]), complete: false },
+          body: { steps: steps([false, false, false, false]), complete: false, inProduction: true },
         },
       });
       renderAsTenantPage(<OnboardingView />, [...certifier]);
@@ -83,7 +99,7 @@ describe('onboarding', () => {
       stubApi({
         '/api/onboarding': {
           status: 200,
-          body: { steps: steps([false, false, false, false]), complete: false },
+          body: { steps: steps([false, false, false, false]), complete: false, inProduction: true },
         },
       });
       const { unmount } = renderAsTenantPage(<OnboardingBanner />, [...certifier]);
@@ -93,7 +109,7 @@ describe('onboarding', () => {
       stubApi({
         '/api/onboarding': {
           status: 200,
-          body: { steps: steps([false, true, false, false]), complete: false },
+          body: { steps: steps([false, true, false, false]), complete: false, inProduction: true },
         },
       });
       const { container } = renderAsTenantPage(<OnboardingBanner />, [...certifier]);
@@ -104,7 +120,7 @@ describe('onboarding', () => {
       stubApi({
         '/api/onboarding': {
           status: 200,
-          body: { steps: steps([false, true, false, false]), complete: false },
+          body: { steps: steps([false, true, false, false]), complete: false, inProduction: true },
         },
       });
       renderAsTenantPage(<OnboardingView />, [...certifier]);
@@ -121,6 +137,7 @@ describe('onboarding', () => {
       createdAt: '2026-10-22T10:00:00.000Z',
       steps: steps(done),
       complete: done.every(Boolean),
+      inProduction: done.every(Boolean),
     });
     stubApi({
       '/api/platform/onboarding': {

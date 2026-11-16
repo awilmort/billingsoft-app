@@ -200,7 +200,8 @@ function AutomationStatus({ state, stages }: { state: CertificationState; stages
               {(automation.activity === 'application_rejected' ||
                 automation.activity === 'test_set_rejected' ||
                 automation.activity === 'printed_rejected' ||
-                automation.activity === 'declaration_rejected') &&
+                automation.activity === 'declaration_rejected' ||
+                automation.activity === 'communication_rejected') &&
                 `${t('automated.run.dgiiSaid')} `}
               {automation.message}
             </p>

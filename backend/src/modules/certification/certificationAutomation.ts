@@ -83,6 +83,16 @@ const PRINTED_STEP = 5;
 const PRINTED_VALIDATION_STEP = 6;
 /** The portal steps of the sworn declaration, and of DGII checking the RNC's status after it. */
 const DECLARATION_STEP = 13;
+/** The portal steps that confirm the URLs of the Organization's services: the test and the production ones. */
+const TEST_URLS_STEP = 7;
+const PRODUCTION_URLS_STEP = 12;
+/**
+ * The portal steps where DGII is asked to send its test documents to the Organization's services
+ * (e-CFs, then commercial approvals), and the ones after each, while DGII sends them and checks the
+ * answers.
+ */
+const RECEPTION_TEST_STEPS = [8, 10];
+const RECEPTION_VERDICT_STEPS = [9, 11];
 const STATUS_CHECK_STEP = 14;
 
 /** A consumer invoice for the portal, and what to record once it was uploaded. */
@@ -220,6 +230,7 @@ export function createCertificationAutomation({
       automation.applicationSubmittedAt = undefined;
       automation.printedSubmittedAt = undefined;
       automation.declarationSubmittedAt = undefined;
+      automation.actedStep = undefined;
       automation.logsBefore = undefined;
       automation.applicationAttempts = 0;
     }
@@ -636,6 +647,64 @@ export function createCertificationAutomation({
   }
 
   /**
+   * Steps 7 and 12 (confirming the URLs of the Organization's services) and 8 and 10 (asking DGII
+   * to test them): BillingSoft's services are the same for everyone, so it does what the portal
+   * asks once (`act`), and then DGII's answer is the first error it logs for the step. Starting
+   * again after an error does it again (`start` forgets it was done).
+   */
+  async function communication(
+    portalStep: number,
+    activity: AutomationActivity,
+    act: () => Promise<void>,
+    logs: string[],
+    automation: StoredAutomation,
+  ): Promise<Outcome> {
+    if (automation.actedStep === portalStep) {
+      return awaitingVerdict(
+        logs,
+        automation.logsBefore,
+        'communication_rejected',
+        TESTS_REVIEW_CHECK_INTERVAL_MS,
+      );
+    }
+    await doing(activity);
+    await record({ logsBefore: logs });
+    await act();
+    await record({ actedStep: portalStep });
+    return {
+      phase: 'waiting',
+      activity: 'awaiting_review',
+      runAgainInMs: TESTS_REVIEW_CHECK_INTERVAL_MS,
+    };
+  }
+
+  /**
+   * Steps 9 and 11: DGII sends its test documents to the Organization's services (the receiver
+   * answers by itself) and the portal moves on once they were answered well. The first error it
+   * logs stops the automation, with DGII's words; starting again takes what it said as answered.
+   */
+  async function receptionVerdict(
+    logs: string[],
+    automation: StoredAutomation,
+    restarted: boolean,
+  ): Promise<Outcome> {
+    if (restarted) {
+      await record({ logsBefore: logs });
+      return {
+        phase: 'waiting',
+        activity: 'awaiting_review',
+        runAgainInMs: TESTS_REVIEW_CHECK_INTERVAL_MS,
+      };
+    }
+    return awaitingVerdict(
+      logs,
+      automation.logsBefore,
+      'communication_rejected',
+      TESTS_REVIEW_CHECK_INTERVAL_MS,
+    );
+  }
+
+  /**
    * Reads the portal's step and does what BillingSoft can there. Getting into the portal and
    * reading where the application stands are not announced: they say nothing the Organization
    * needs, only the things done for the step do.
@@ -670,6 +739,27 @@ export function createCertificationAutomation({
     if (portalStep === SIMULATION_STEP) return simulation(session, logs, automation, restarted);
     if (portalStep === PRINTED_STEP) return printedRepresentations(session, logs, automation);
     if (portalStep === DECLARATION_STEP) return declaration(session, logs, automation);
+    if (portalStep === TEST_URLS_STEP || portalStep === PRODUCTION_URLS_STEP) {
+      return communication(
+        portalStep,
+        'confirming_urls',
+        () => session.confirmUrls(SOFTWARE),
+        logs,
+        automation,
+      );
+    }
+    if (RECEPTION_TEST_STEPS.includes(portalStep)) {
+      return communication(
+        portalStep,
+        'starting_reception_test',
+        () => session.startReceptionTest(),
+        logs,
+        automation,
+      );
+    }
+    if (RECEPTION_VERDICT_STEPS.includes(portalStep)) {
+      return receptionVerdict(logs, automation, restarted);
+    }
     if (portalStep === PRINTED_VALIDATION_STEP || portalStep === STATUS_CHECK_STEP) {
       return {
         phase: 'waiting',
@@ -726,6 +816,8 @@ export function createCertificationAutomation({
       };
     }
     if (err instanceof PortalError) {
+      // What the portal gave instead of what was expected is for whoever looks into the logs.
+      logger.warn({ err }, 'The DGII portal did not allow the automation to continue');
       return {
         phase: 'blocked',
         activity: 'portal_error',

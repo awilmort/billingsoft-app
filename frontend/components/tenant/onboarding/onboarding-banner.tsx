@@ -1,6 +1,6 @@
 'use client';
 
-import { onboardingStepsFor } from '@billingsoft/shared';
+import { onboardingStepsFor, PRODUCTION_ONBOARDING_STEPS } from '@billingsoft/shared';
 import { useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
@@ -17,8 +17,11 @@ export function OnboardingBanner() {
   const { organization } = useTenantSession();
   const onboarding = useQuery({ queryKey: ONBOARDING_QUERY_KEY, queryFn: api.onboarding });
   if (!onboarding.data || onboarding.data.complete) return null;
+  const { inProduction } = onboarding.data;
+  // The steps about issuing in production are not the member's to do until the Organization is there.
   const remaining = onboardingStepsFor(onboarding.data.steps, organization.permissions).filter(
-    (step) => !step.done,
+    ({ step, done }) =>
+      !done && (inProduction || !(PRODUCTION_ONBOARDING_STEPS as readonly string[]).includes(step)),
   ).length;
   if (remaining === 0) return null;
   return (

@@ -76,6 +76,26 @@ const declarationForms = `
     ${token}
   </form>`;
 
+/** Step 7's form, as the portal serves it (fields and names as probed; the sidebar's forms are outside `main`). */
+const urlsForm = `
+  <main><form action="${ROOT}/Postulacion/ConfirmarUrlPruebasComunicacion" method="post">
+    <input type="hidden" name="tiposUrl[0]" value="3" />
+    <input type="hidden" name="TipoRegistro" value="1" />
+    <input name="urlAutenticacion" type="text" value="" />
+    <input type="hidden" name="tiposUrl[1]" value="1" />
+    <input name="urlRecepcion" type="text" value="viejo.example.com" />
+    <input type="hidden" name="tiposUrl[2]" value="2" />
+    <input name="UrlAprobacionComercial" type="text" value="viejo.example.com" />
+    ${token}
+  </form></main>`;
+
+/** Step 10's forms: starting the test, and updating the URLs (which is not what is asked). */
+const receptionTestForms = `
+  <main><form action="${ROOT}/Postulacion/IniciarEnvioPruebasAprobaciones" method="post">${token}</form>
+  <form action="${ROOT}/Postulacion/ActualizarUrlsAprobacionesComerciales" method="post">
+    <input name="[0].Url" value="x.example.com" />${token}
+  </form></main>`;
+
 /** The sworn declaration as the portal generates it (with the byte order mark it may start with). */
 const declarationXml = `\uFEFF${SWORN_DECLARATION_XML}`;
 
@@ -107,6 +127,7 @@ function fakePortal({
   declarationExport = () => new Response(declarationXml),
   declarationUploadStatus = 200,
   testSet = new Response(XLSX_BYTES),
+  formAnswer = '<h1>Recibido</h1>',
 }: {
   password?: string;
   postulacion?: string;
@@ -120,6 +141,8 @@ function fakePortal({
   declarationExport?: () => Response;
   declarationUploadStatus?: number;
   testSet?: Response;
+  /** The page the portal answers to the forms of steps 7 to 12 with. */
+  formAnswer?: string;
 } = {}) {
   const sent: Sent[] = [];
   /** The session cookie the portal honors: each sign-in gets a new one. */
@@ -188,6 +211,9 @@ function fakePortal({
             ? new Response('<h1>Recibido</h1>', { status: declarationUploadStatus })
             : redirect(`${ROOT}/Login`),
         );
+      case `${ROOT}/Postulacion/ConfirmarUrlPruebasComunicacion`:
+      case `${ROOT}/Postulacion/IniciarEnvioPruebasAprobaciones`:
+        return Promise.resolve(holdsSession(cookie) ? html(formAnswer) : redirect(`${ROOT}/Login`));
       case `${ROOT}/Postulacion/DescargarSetDatos`:
       case `${ROOT}/Postulacion/DescargarSetDatosACECF`:
         return Promise.resolve(holdsSession(cookie) ? testSet.clone() : redirect(`${ROOT}/Login`));
@@ -776,6 +802,80 @@ describe('createPortalClient', () => {
       await expect(session.uploadPrintedRepresentations([...PRINTS])).rejects.toBeInstanceOf(
         PortalError,
       );
+    });
+  });
+
+  describe('confirmUrls', () => {
+    it('posts the form with the portal’s own fields and BillingSoft’s hosts', async () => {
+      const portal = fakePortal({ postulacion: flow(7) + urlsForm });
+      const session = await clientOf(portal).sessionFor('131000001', 'right');
+
+      await session.confirmUrls(SOFTWARE);
+
+      const post = portal.sent.find(({ path }) =>
+        path.endsWith('/ConfirmarUrlPruebasComunicacion'),
+      )!;
+      expect(post.method).toBe('POST');
+      const form = new URLSearchParams(post.body as URLSearchParams);
+      expect(Object.fromEntries(form)).toEqual({
+        'tiposUrl[0]': '3',
+        TipoRegistro: '1',
+        urlAutenticacion: '',
+        'tiposUrl[1]': '1',
+        urlRecepcion: 'recepcion.example.com',
+        'tiposUrl[2]': '2',
+        UrlAprobacionComercial: 'aprobacion.example.com',
+        __RequestVerificationToken: 'tok-1',
+      });
+    });
+
+    it('fails, saying what the page offers, when it has no such form (another step)', async () => {
+      const portal = fakePortal({ postulacion: flow(9) + receptionTestForms });
+      const session = await clientOf(portal).sessionFor('131000001', 'right');
+
+      const error = await session.confirmUrls(SOFTWARE).catch((err: unknown) => err);
+
+      expect(error).toBeInstanceOf(PortalError);
+      expect(String((error as Error).cause)).toContain('IniciarEnvioPruebasAprobaciones');
+    });
+
+    it('fails with the portal’s words when it gives the form back with errors', async () => {
+      const portal = fakePortal({
+        postulacion: flow(7) + urlsForm,
+        formAnswer:
+          '<div class="alert alert-danger">La URL del servicio de recepción no responde.</div>',
+      });
+      const session = await clientOf(portal).sessionFor('131000001', 'right');
+
+      await expect(session.confirmUrls(SOFTWARE)).rejects.toThrow(
+        'La URL del servicio de recepción no responde.',
+      );
+    });
+  });
+
+  describe('startReceptionTest', () => {
+    it('posts the test’s form, and not the one that updates the URLs', async () => {
+      const portal = fakePortal({ postulacion: flow(10) + receptionTestForms });
+      const session = await clientOf(portal).sessionFor('131000001', 'right');
+
+      await session.startReceptionTest();
+
+      const posts = portal.sent.filter(
+        ({ method }) => method === 'POST' && !method.includes('SignIn'),
+      );
+      const started = posts.filter(({ path }) => path.endsWith('/IniciarEnvioPruebasAprobaciones'));
+      expect(started).toHaveLength(1);
+      expect(posts.some(({ path }) => path.includes('ActualizarUrls'))).toBe(false);
+      expect(
+        new URLSearchParams(started[0]!.body as URLSearchParams).get('__RequestVerificationToken'),
+      ).toBe('tok-1');
+    });
+
+    it('fails when the portal does not offer the test (it is not at that step)', async () => {
+      const portal = fakePortal({ postulacion: flow(9) });
+      const session = await clientOf(portal).sessionFor('131000001', 'right');
+
+      await expect(session.startReceptionTest()).rejects.toBeInstanceOf(PortalError);
     });
   });
 });

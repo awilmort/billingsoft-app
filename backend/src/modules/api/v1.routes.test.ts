@@ -272,8 +272,10 @@ describe('GET /v1/onboarding', () => {
     expect(body).toMatchObject({ environment: 'testecf', certification: 'not_started' });
     expect(body.onboarding.complete).toBe(false);
     const done = Object.fromEntries(body.onboarding.steps.map((s) => [s.step, s.done]));
-    expect(done).toMatchObject({ profile: true, certificate: true, sequences: true });
+    // The ranges of the test environment are not what it needs to issue in production.
+    expect(done).toMatchObject({ profile: true, certificate: true, sequences: false });
     expect(done.first_document).toBe(false);
+    expect(body.onboarding.inProduction).toBe(false);
 
     await Organization.updateOne({ _id: organizationId }, { ambiente: 'certecf' });
     expect(apiOnboardingResponseSchema.parse((await api().get('/onboarding')).body)).toMatchObject({

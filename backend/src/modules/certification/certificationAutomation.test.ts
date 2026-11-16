@@ -129,6 +129,12 @@ beforeEach(async () => {
     submitDeclaration: vi.fn<PortalSession['submitDeclaration']>(async () => {
       await showing('submitDeclaration')();
     }),
+    confirmUrls: vi.fn<PortalSession['confirmUrls']>(async () => {
+      await showing('confirmUrls')();
+    }),
+    startReceptionTest: vi.fn<PortalSession['startReceptionTest']>(async () => {
+      await showing('startReceptionTest')();
+    }),
   };
   sets = {
     importSet: vi.fn<CertificationSets['importSet']>(async () => {
@@ -483,8 +489,8 @@ describe('runDue, at step 1', () => {
 });
 
 describe('runDue, at other steps', () => {
-  it('stops at a step it does not automate yet, saying which', async () => {
-    session.status.mockResolvedValue({ step: 7, logs: [] });
+  it('stops at a step it does not know, saying which', async () => {
+    session.status.mockResolvedValue({ step: 99, logs: [] });
     await started();
 
     await runDue();
@@ -492,7 +498,6 @@ describe('runDue, at other steps', () => {
     expect(await progress()).toMatchObject({
       phase: 'blocked',
       activity: 'step_not_automated',
-      portalStep: 7,
     });
     expect(session.exportApplication).not.toHaveBeenCalled();
   });
@@ -1426,5 +1431,139 @@ describe('runDue, at the sworn declaration (step 13)', () => {
       portalStep: 14,
     });
     expect(await nextRun()).toBe(new Date(clock.now().getTime() + MINUTE).toISOString());
+  });
+});
+
+describe('runDue, at the communication tests (steps 7 to 12)', () => {
+  const atStep = (step: number, logs: string[] = []) =>
+    session.status.mockResolvedValue({ step, logs });
+  const UNREACHABLE =
+    '12/11/2026 10:05 — Error: no fue posible conectar con el servicio de recepción';
+
+  it.each([7, 12])('confirms the URLs of its services at step %i, once', async (step) => {
+    atStep(step, [INFORMATION]);
+    await started();
+
+    await runDue();
+    clock.advance(MINUTE);
+    await runDue();
+
+    expect(session.confirmUrls).toHaveBeenCalledTimes(1);
+    expect(session.confirmUrls.mock.calls[0]![0]).toMatchObject({
+      receptionHost: 'api.billingsoft.net',
+      approvalHost: 'api.billingsoft.net',
+    });
+    expect(shownDuring.confirmUrls).toBe('confirming_urls');
+    expect(await progress()).toMatchObject({
+      phase: 'waiting',
+      activity: 'awaiting_review',
+      portalStep: step,
+    });
+    expect((await stored()).automation.logsBefore).toEqual([INFORMATION]);
+  });
+
+  it.each([8, 10])('asks DGII to start its test at step %i, once', async (step) => {
+    atStep(step);
+    await started();
+
+    await runDue();
+    clock.advance(MINUTE);
+    await runDue();
+
+    expect(session.startReceptionTest).toHaveBeenCalledTimes(1);
+    expect(shownDuring.startReceptionTest).toBe('starting_reception_test');
+    expect(await progress()).toMatchObject({ phase: 'waiting', activity: 'awaiting_review' });
+  });
+
+  it('goes on to the next step by doing what that one asks', async () => {
+    atStep(7);
+    await started();
+    await runDue();
+    clock.advance(MINUTE);
+    atStep(8);
+
+    await runDue();
+
+    expect(session.confirmUrls).toHaveBeenCalledTimes(1);
+    expect(session.startReceptionTest).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([9, 11])('only waits while DGII tests the reception (step %i)', async (step) => {
+    atStep(step);
+    await started();
+
+    await runDue();
+
+    expect(session.confirmUrls).not.toHaveBeenCalled();
+    expect(session.startReceptionTest).not.toHaveBeenCalled();
+    expect(await progress()).toMatchObject({
+      phase: 'waiting',
+      activity: 'awaiting_review',
+      portalStep: step,
+    });
+  });
+
+  it('stops on an error DGII logs after the test started, with its words', async () => {
+    atStep(8);
+    await started();
+    await runDue();
+    clock.advance(MINUTE);
+    atStep(9, [UNREACHABLE]);
+
+    await runDue();
+
+    expect(await progress()).toMatchObject({
+      phase: 'blocked',
+      activity: 'communication_rejected',
+      message: UNREACHABLE,
+    });
+  });
+
+  it('takes what DGII said before as answered when the Organization starts again', async () => {
+    atStep(8);
+    await started();
+    await runDue();
+    clock.advance(MINUTE);
+    atStep(9, [UNREACHABLE]);
+    await runDue();
+    expect((await progress()).phase).toBe('blocked');
+
+    await start();
+    atStep(9, [UNREACHABLE]);
+    await runDue();
+
+    expect(await progress()).toMatchObject({ phase: 'waiting', activity: 'awaiting_review' });
+  });
+
+  it('does the step again when the Organization starts again after it stopped', async () => {
+    atStep(7);
+    await started();
+    await runDue();
+    clock.advance(MINUTE);
+    atStep(7, [UNREACHABLE]);
+    await runDue();
+    expect((await progress()).phase).toBe('blocked');
+
+    await start();
+    await runDue();
+
+    expect(session.confirmUrls).toHaveBeenCalledTimes(2);
+  });
+
+  it('stops on what the portal says when it does not accept the URLs', async () => {
+    atStep(7);
+    session.confirmUrls.mockRejectedValue(
+      new PortalError('El portal no aceptó las URLs de los servicios: La URL no es válida.'),
+    );
+    await started();
+
+    await runDue();
+
+    expect(await progress()).toMatchObject({
+      phase: 'blocked',
+      activity: 'portal_error',
+      message: 'El portal no aceptó las URLs de los servicios: La URL no es válida.',
+    });
+    expect((await stored()).automation.actedStep).toBeUndefined();
   });
 });

@@ -962,6 +962,9 @@
             "signing_declaration": "Signing the sworn declaration with your digital certificate…",
             "uploading_declaration": "Sending the signed sworn declaration to DGII…",
             "declaration_rejected": "DGII did not accept the sworn declaration.",
+            "confirming_urls": "Confirming the URLs of your reception and commercial approval services in the portal…",
+            "starting_reception_test": "Asking DGII to send its test documents to BillingSoft…",
+            "communication_rejected": "DGII did not accept the communication tests.",
             "step_not_automated": "BillingSoft does not automate this stage yet. Switch to the step-by-step wizard to continue from here.",
             "password_rejected": "DGII did not accept the portal password. Enter it again.",
             "portal_unreachable": "DGII could not be reached. BillingSoft will try again automatically.",
@@ -2065,6 +2068,7 @@
     "complete": "The organization has completed its onboarding.",
     "done": "Done",
     "pending": "Pending",
+    "waitsForProduction": "Available once DGII approves the organization’s certification and it moves to the production environment.",
     "banner": "{count, plural, one {1 step left} other {# steps left}} to complete the organization’s onboarding.",
     "continue": "Continue",
     "steps": {

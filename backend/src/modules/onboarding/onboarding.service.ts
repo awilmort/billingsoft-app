@@ -22,16 +22,29 @@ export interface OnboardingDependencies {
  * The onboarding checklist of Organizations (implementation plans 10.2, 10.3), derived from their
  * own records. An Organization whose steps are all done is marked `complete`, and stays so: a
  * certificate expiring later is a matter for its own warnings, not a return to onboarding.
+ *
+ * The checklist ends at issuing e-CF in production, so the ranges and the document it counts are
+ * the production ones (`ecf`): what an Organization has in DGII's test and certification
+ * environments (the ranges and documents of its own certification) says nothing about being ready
+ * to issue for real, and the Organization is not complete until DGII has certified it.
  */
 export function createOnboarding({ sequences, logger, now }: OnboardingDependencies) {
   /** The checklist of the Organization `organizationId`, inside its tenant context. */
   async function checklistIn(organizationId: Types.ObjectId) {
     const organization = await Organization.findById(organizationId);
     if (!organization) throw new Error(`Organization ${String(organizationId)} not found`);
+    const inProduction = organization.ambiente === 'ecf';
     const [certificate, ranges, accepted] = await Promise.all([
       Certificate.findOne({ status: 'active' }),
-      sequences.list(),
-      EcfDocument.exists({ status: { $in: ['accepted', 'conditionally_accepted'] } }),
+      // The ranges listed are those of the Organization's environment: production ones only when
+      // it is there.
+      inProduction ? sequences.list() : [],
+      inProduction
+        ? EcfDocument.exists({
+            environment: 'ecf',
+            status: { $in: ['accepted', 'conditionally_accepted'] },
+          })
+        : null,
     ]);
     const done: Record<(typeof ONBOARDING_STEPS)[number], boolean> = {
       profile: !!organization.address,
@@ -43,10 +56,20 @@ export function createOnboarding({ sequences, logger, now }: OnboardingDependenc
     const checklist: OnboardingChecklist = {
       steps: ONBOARDING_STEPS.map((step) => ({ step, done: done[step] })),
       complete: ONBOARDING_STEPS.every((step) => done[step]),
+      inProduction,
     };
     if (checklist.complete && organization.onboardingStatus !== 'complete') {
       await Organization.updateOne({ _id: organizationId }, { onboardingStatus: 'complete' });
       logger.info({ organizationId: String(organizationId) }, 'Organization onboarding complete');
+    }
+    // One marked complete before the checklist counted production only, still certifying: it was
+    // never ready to issue for real.
+    if (!inProduction && organization.onboardingStatus === 'complete') {
+      await Organization.updateOne({ _id: organizationId }, { onboardingStatus: 'pending' });
+      logger.info(
+        { organizationId: String(organizationId) },
+        'Organization onboarding is pending again: it is not in production',
+      );
     }
     return checklist;
   }

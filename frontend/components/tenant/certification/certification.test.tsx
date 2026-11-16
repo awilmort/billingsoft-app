@@ -1007,6 +1007,14 @@ describe('the automated certification', () => {
     ['generating_declaration', 'Generando el archivo de la declaración jurada…'],
     ['signing_declaration', 'Firmando la declaración jurada con su certificado digital…'],
     ['uploading_declaration', 'Enviando la declaración jurada firmada a la DGII…'],
+    [
+      'confirming_urls',
+      'Confirmando en el portal las URLs de sus servicios de recepción y aprobación comercial…',
+    ],
+    [
+      'starting_reception_test',
+      'Pidiendo a la DGII que envíe sus comprobantes de prueba a BillingSoft…',
+    ],
   ] as const)('says what it does when it is %s', async (activity, text) => {
     stubApi({
       '/api/certification': {

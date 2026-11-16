@@ -8,7 +8,12 @@ import type { Express } from 'express';
 import request from 'supertest';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { adminHeaders } from '../../../test/app';
-import { billingOrganization, billingTestApp, type BillingTestApp } from '../../../test/billing';
+import {
+  authorizeSequences,
+  billingOrganization,
+  billingTestApp,
+  type BillingTestApp,
+} from '../../../test/billing';
 import { dashboardUser } from '../../../test/dashboard';
 import { useTestDatabase } from '../../../test/database';
 import { createOperator, createOrganization, PASSWORD } from '../../../test/fixtures';
@@ -32,6 +37,12 @@ const doneSteps = (steps: { step: OnboardingStep; done: boolean }[]) =>
 
 const checklistOf = async (as: { get: (path: string) => request.Test }) =>
   onboardingResponseSchema.parse((await as.get('/onboarding')).body);
+
+/** The Organization moves to DGII's production environment, where it needs its own ranges. */
+async function moveToProduction(org: Awaited<ReturnType<typeof billingOrganization>>) {
+  await Organization.updateOne({ _id: org.organizationId }, { ambiente: 'ecf' });
+  await authorizeSequences(org.admin);
+}
 
 async function issueAccepted(org: Awaited<ReturnType<typeof billingOrganization>>): Promise<void> {
   const res = await org.admin.post('/invoices', {
@@ -59,10 +70,12 @@ describe('GET /api/onboarding', () => {
 
     expect(doneSteps(body.steps)).toEqual(['profile']);
     expect(body.complete).toBe(false);
+    expect(body.inProduction).toBe(false);
   });
 
-  it('follows the Organization’s own records until it can issue and DGII has accepted a document', async () => {
+  it('follows the Organization’s own records until it can issue in production and DGII has accepted a document', async () => {
     const org = await billingOrganization(context, '131000001');
+    await moveToProduction(org);
     expect(doneSteps((await checklistOf(org.admin)).steps)).toEqual([
       'profile',
       'certificate',
@@ -72,13 +85,50 @@ describe('GET /api/onboarding', () => {
     await issueAccepted(org);
 
     const body = await checklistOf(org.admin);
-    expect(body).toMatchObject({ complete: true });
+    expect(body).toMatchObject({ complete: true, inProduction: true });
     expect(doneSteps(body.steps)).toHaveLength(4);
     expect((await Organization.findById(org.organizationId))!.onboardingStatus).toBe('complete');
   });
 
+  it('does not count the ranges and documents of the test and certification environments', async () => {
+    const org = await billingOrganization(context, '131000001'); // ranges for the test environment
+    await issueAccepted(org);
+    await Organization.updateOne({ _id: org.organizationId }, { ambiente: 'certecf' });
+    await authorizeSequences(org.admin);
+
+    const body = await checklistOf(org.admin);
+
+    expect(doneSteps(body.steps)).toEqual(['profile', 'certificate']);
+    expect(body).toMatchObject({ complete: false, inProduction: false });
+    expect((await Organization.findById(org.organizationId))!.onboardingStatus).toBe('pending');
+  });
+
+  it('does not count the documents of the certification once it is in production', async () => {
+    const org = await billingOrganization(context, '131000001');
+    await issueAccepted(org); // accepted in the test environment
+    await moveToProduction(org);
+
+    const body = await checklistOf(org.admin);
+
+    expect(doneSteps(body.steps)).toEqual(['profile', 'certificate', 'sequences']);
+    expect(body.complete).toBe(false);
+  });
+
+  it('takes an Organization marked complete while it certified back to pending', async () => {
+    const org = await billingOrganization(context, '131000001');
+    await Organization.updateOne(
+      { _id: org.organizationId },
+      { ambiente: 'certecf', onboardingStatus: 'complete' },
+    );
+
+    await checklistOf(org.admin);
+
+    expect((await Organization.findById(org.organizationId))!.onboardingStatus).toBe('pending');
+  });
+
   it('counts a missing address and an expired certificate as not done', async () => {
     const org = await billingOrganization(context, '131000001');
+    await moveToProduction(org);
     await Organization.updateOne({ _id: org.organizationId }, { $unset: { address: 1 } });
     context.clock.advance(4_000 * 24 * 60 * 60 * 1000);
     const later = await dashboardUser(app, org.organizationId, ['billing.access']);
@@ -89,6 +139,7 @@ describe('GET /api/onboarding', () => {
 
   it('keeps Organizations apart: another’s certificate and documents count for nothing', async () => {
     const done = await billingOrganization(context, '131000001');
+    await moveToProduction(done);
     await issueAccepted(done);
     const other = await dashboardUser(app, await createOrganization('131000002'), [
       'billing.access',
@@ -101,9 +152,11 @@ describe('GET /api/onboarding', () => {
 describe('GET /api/platform/onboarding', () => {
   it('lists active Organizations, the furthest from done first, naming each missing step', async () => {
     const finished = await billingOrganization(context, '131000001');
+    await moveToProduction(finished);
     await issueAccepted(finished);
     await checklistOf(finished.admin); // marks it complete
-    await billingOrganization(context, '131000002'); // certificate and ranges only
+    const ranges = await billingOrganization(context, '131000002');
+    await moveToProduction(ranges); // certificate and ranges only
     await createOrganization('131000003'); // nothing
     const inactive = await createOrganization('131000004');
     await Organization.updateOne({ _id: inactive }, { isActive: false });

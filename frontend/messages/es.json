@@ -962,6 +962,9 @@
             "signing_declaration": "Firmando la declaración jurada con su certificado digital…",
             "uploading_declaration": "Enviando la declaración jurada firmada a la DGII…",
             "declaration_rejected": "La DGII no aceptó la declaración jurada.",
+            "confirming_urls": "Confirmando en el portal las URLs de sus servicios de recepción y aprobación comercial…",
+            "starting_reception_test": "Pidiendo a la DGII que envíe sus comprobantes de prueba a BillingSoft…",
+            "communication_rejected": "La DGII no dio por buenas las pruebas de comunicación.",
             "step_not_automated": "BillingSoft todavía no automatiza esta etapa. Cambie al asistente paso a paso para continuar desde aquí.",
             "password_rejected": "La DGII no aceptó la contraseña del portal. Escríbala de nuevo.",
             "portal_unreachable": "No se pudo conectar con la DGII. BillingSoft lo intentará de nuevo automáticamente.",
@@ -2065,6 +2068,7 @@
     "complete": "La organización completó su incorporación.",
     "done": "Hecho",
     "pending": "Pendiente",
+    "waitsForProduction": "Se habilita cuando la DGII apruebe la certificación de la organización y esta pase al ambiente de producción.",
     "banner": "{count, plural, one {Falta 1 paso} other {Faltan # pasos}} para completar la incorporación de la organización.",
     "continue": "Continuar",
     "steps": {

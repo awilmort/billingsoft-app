@@ -93,6 +93,16 @@ export interface PortalSession {
   exportDeclaration(): Promise<string>;
   /** Step 13: uploads the sworn declaration, signed. */
   submitDeclaration(signedXml: string): Promise<void>;
+  /**
+   * Steps 7 (the test services) and 12 (the production services): confirms the URLs of the
+   * Organization's reception and commercial approval services, which are `software`'s hosts.
+   */
+  confirmUrls(software: PortalSoftware): Promise<void>;
+  /**
+   * Steps 8 (the reception of e-CFs) and 10 (the reception of commercial approvals): asks DGII to
+   * start sending its test documents to the Organization's services.
+   */
+  startReceptionTest(): Promise<void>;
 }
 
 export interface PortalClient {
@@ -176,6 +186,9 @@ const FORMS = {
   printed: `form[action$="${PRINTED_UPLOAD.slice(PORTAL_ROOT.length)}"]`,
 } as const;
 
+/** The forms the portal's step page offers to start DGII's tests of the Organization's services. */
+const RECEPTION_TEST_FORM = 'form[action*="/Postulacion/IniciarEnvioPruebas"]';
+
 const collapse = (text: string) => text.replace(/\s+/g, ' ').trim();
 
 /**
@@ -191,6 +204,25 @@ function visibleErrors($: cheerio.CheerioAPI) {
     .filter(Boolean)
     .join(' ');
 }
+
+/**
+ * What a page offers: the actions of its forms and the names of their fields, never their values.
+ * It goes with the error of a page that lacks what was expected, for whoever looks into why.
+ */
+function offeredBy($: cheerio.CheerioAPI) {
+  return $('main form')
+    .toArray()
+    .map((form) => {
+      const fields = $(form)
+        .find('input, select, textarea')
+        .toArray()
+        .map((field) => $(field).attr('name'))
+        .filter((name) => name && name !== '__RequestVerificationToken');
+      return `${$(form).attr('action') ?? '(no action)'} [${fields.join(', ')}]`;
+    })
+    .join('; ');
+}
+
 const escapeXml = (text: string) =>
   text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
@@ -310,6 +342,16 @@ export function createPortalClient({ fetch: fetcher = fetch }: { fetch?: typeof 
       const { response } = await signedIn(path);
       if (!response.ok) throw new PortalError(`El portal de la DGII respondió ${response.status}.`);
       return cheerio.load(await bodyOf(() => response.text()));
+    }
+
+    /**
+     * What the portal answered to a form: a page that shows errors (it validated what was sent and
+     * gave the form back) is not an acceptance, and says why.
+     */
+    async function requireAccepted(response: Response, what: string) {
+      if (!response.ok) throw new PortalError(`El portal rechazó ${what} (${response.status}).`);
+      const reason = visibleErrors(cheerio.load(await bodyOf(() => response.text())));
+      if (reason) throw new PortalError(`El portal no aceptó ${what}: ${reason}`);
     }
 
     await authenticate();
@@ -486,6 +528,56 @@ export function createPortalClient({ fetch: fetcher = fetch }: { fetch?: typeof 
         if (!response.ok) {
           throw new PortalError(`El portal rechazó la declaración jurada (${response.status}).`);
         }
+      },
+
+      async confirmUrls(software) {
+        const $ = await page(`${PORTAL_ROOT}/Postulacion`);
+        // The step's page is the same form at the test and the production steps: the one that asks
+        // for the reception and approval services' URLs.
+        const form = $('main form')
+          .filter(
+            (_, element) =>
+              $(element).find('[name="urlRecepcion"]').length > 0 &&
+              $(element).find('[name="UrlAprobacionComercial"]').length > 0,
+          )
+          .first();
+        const action = form.attr('action');
+        if (!action) {
+          throw new PortalError('El portal no ofrece confirmar las URLs de los servicios.', {
+            cause: new Error(`The page offers: ${offeredBy($)}`),
+          });
+        }
+        const overrides = new Map<string, string>([
+          ['urlRecepcion', software.receptionHost],
+          ['UrlAprobacionComercial', software.approvalHost],
+        ]);
+        const body = new URLSearchParams();
+        for (const [name, value] of formFields($, `form[action="${action}"]`)) {
+          body.append(name, overrides.get(name) ?? value);
+        }
+        const { response } = await request(action, {
+          method: 'POST',
+          headers: { 'content-type': 'application/x-www-form-urlencoded' },
+          body,
+        });
+        await requireAccepted(response, 'las URLs de los servicios');
+      },
+
+      async startReceptionTest() {
+        const $ = await page(`${PORTAL_ROOT}/Postulacion`);
+        const action = $(RECEPTION_TEST_FORM).first().attr('action');
+        if (!action) {
+          throw new PortalError('El portal no ofrece iniciar el envío de las pruebas.', {
+            cause: new Error(`The page offers: ${offeredBy($)}`),
+          });
+        }
+        const body = new URLSearchParams(formFields($, `form[action="${action}"]`));
+        const { response } = await request(action, {
+          method: 'POST',
+          headers: { 'content-type': 'application/x-www-form-urlencoded' },
+          body,
+        });
+        await requireAccepted(response, 'el inicio de las pruebas');
       },
     };
   }

@@ -1,6 +1,6 @@
 'use client';
 
-import { onboardingStepsFor } from '@billingsoft/shared';
+import { onboardingStepsFor, PRODUCTION_ONBOARDING_STEPS } from '@billingsoft/shared';
 import { useQuery } from '@tanstack/react-query';
 import { Check, Circle } from 'lucide-react';
 import Link from 'next/link';
@@ -35,6 +35,10 @@ export function OnboardingView() {
   const { organization } = useTenantSession();
   const onboarding = useQuery({ queryKey: ONBOARDING_QUERY_KEY, queryFn: api.onboarding });
   const mine = onboardingStepsFor(onboarding.data?.steps ?? [], organization.permissions);
+  /** A step about issuing in production waits for the Organization to be there: nothing to do yet. */
+  const waitsForProduction = (step: (typeof mine)[number]['step']) =>
+    !onboarding.data?.inProduction &&
+    (PRODUCTION_ONBOARDING_STEPS as readonly string[]).includes(step);
 
   return (
     <div className="flex max-w-2xl flex-col gap-6">
@@ -49,11 +53,12 @@ export function OnboardingView() {
               {t('complete')}
             </p>
           )}
-          {!onboarding.data.complete && mine.every(({ done }) => done) && (
-            <p role="status" className="rounded-xl border bg-card p-4 text-sm">
-              {t('nothingForYou')}
-            </p>
-          )}
+          {!onboarding.data.complete &&
+            mine.every(({ step, done }) => done || waitsForProduction(step)) && (
+              <p role="status" className="rounded-xl border bg-card p-4 text-sm">
+                {t('nothingForYou')}
+              </p>
+            )}
           <ol className="flex flex-col gap-3">
             {mine.map(({ step, done }) => (
               <li key={step} className="flex gap-3 rounded-xl border bg-card p-4">
@@ -67,10 +72,13 @@ export function OnboardingView() {
                 )}
                 <div className="flex flex-col gap-1 text-sm">
                   <span className="font-medium">{t(`steps.${step}.title`)}</span>
-                  {!done && (
+                  {!done && waitsForProduction(step) && (
+                    <span className="text-muted-foreground">{t('waitsForProduction')}</span>
+                  )}
+                  {!done && !waitsForProduction(step) && (
                     <span className="text-muted-foreground">{t(`steps.${step}.todo`)}</span>
                   )}
-                  {!done && (
+                  {!done && !waitsForProduction(step) && (
                     <Link
                       href={STEP_LINKS[step]}
                       className="text-primary-deep underline-offset-4 hover:underline"

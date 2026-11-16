@@ -8,12 +8,18 @@ import type { Permission } from './permissions';
  *
  * - `profile`: its address, which DGII requires on every document.
  * - `certificate`: a signing certificate that is valid now.
- * - `sequences`: an e-NCF range DGII authorized, that documents can still be numbered from.
- * - `first_document`: a document of its own that DGII accepted.
+ * - `sequences`: a production e-NCF range DGII authorized, that documents can still be numbered from.
+ * - `first_document`: a production document of its own that DGII accepted.
  */
 export const ONBOARDING_STEPS = ['profile', 'certificate', 'sequences', 'first_document'] as const;
 export const onboardingStepSchema = z.enum(ONBOARDING_STEPS);
 export type OnboardingStep = z.infer<typeof onboardingStepSchema>;
+
+/** The steps that are about issuing in production, and so wait for the Organization to be there. */
+export const PRODUCTION_ONBOARDING_STEPS = [
+  'sequences',
+  'first_document',
+] as const satisfies readonly OnboardingStep[];
 
 /**
  * What a member needs to do each step. The checklist is the Organization's; what each member sees
@@ -39,6 +45,12 @@ export const onboardingStepsFor = <T extends { step: OnboardingStep }>(
 export const onboardingChecklistSchema = z.object({
   steps: z.array(z.object({ step: onboardingStepSchema, done: z.boolean() })),
   complete: z.boolean(),
+  /**
+   * Whether the Organization is in DGII's production environment. `sequences` and `first_document`
+   * are about issuing there, so they cannot be done before: its ranges and documents in the test
+   * and certification environments do not count.
+   */
+  inProduction: z.boolean(),
 });
 export type OnboardingChecklist = z.infer<typeof onboardingChecklistSchema>;
 
