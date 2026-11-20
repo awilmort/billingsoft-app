@@ -5,6 +5,7 @@ import { createEmailSender } from './lib/email';
 import { createLogger } from './lib/logger';
 import { startBackgroundJobs } from './jobs/backgroundJobs';
 import { billingAutorun } from './modules/billing/autorun';
+import { createHandyPayClient, keyMode } from './modules/collections/handypay.client';
 import { createDocumentEvents } from './modules/documents/documentEvents';
 import { createAwsKmsDataKeys } from './modules/certificates/dataKeys';
 import { createMonitoring } from './modules/monitoring/monitoring.service';
@@ -12,6 +13,9 @@ import { createRequestMetrics } from './modules/monitoring/requestMetrics';
 
 const env = loadEnv();
 const logger = createLogger(env.LOG_LEVEL);
+if (env.NODE_ENV === 'production' && !env.TURNSTILE_SECRET_KEY) {
+  logger.warn('TURNSTILE_SECRET_KEY is not set: sign-up and the contact form have no bot check');
+}
 
 await connectMongo(env.MONGODB_URI, logger);
 
@@ -30,7 +34,13 @@ const monitoring = createMonitoring({
   logger,
   now,
 });
+// Card collection through HandyPay: off unless switched on (Env.HANDYPAY_ENABLED).
+const handyPay =
+  env.HANDYPAY_ENABLED === 'true'
+    ? createHandyPayClient({ apiKey: env.HANDYPAY_API_KEY! })
+    : undefined;
 const app = createApp(env, logger, {
+  collectionProvider: handyPay,
   monitoring,
   metrics,
   pingMongo,
@@ -46,6 +56,11 @@ const server = app.listen(env.PORT, () => {
 const stopBackgroundJobs = startBackgroundJobs(env, logger, {
   monitoring: env.NODE_ENV === 'production' ? monitoring : undefined,
   billing: billingAutorun(env) ? { appOrigin: env.APP_ORIGIN } : undefined,
+  handypay: handyPay && {
+    provider: handyPay,
+    apiKeyMode: keyMode(env.HANDYPAY_API_KEY!),
+    appOrigin: env.APP_ORIGIN,
+  },
   emailSender,
   dataKeys,
   documentEvents,

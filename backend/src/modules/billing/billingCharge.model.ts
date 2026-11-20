@@ -1,4 +1,11 @@
-import { CHARGE_LINE_KINDS, CHARGE_STATUSES, LINE_TAXES } from '@billingsoft/shared';
+import {
+  CHARGE_KINDS,
+  CHARGE_LINE_KINDS,
+  CHARGE_STATUSES,
+  LINE_TAXES,
+  BILLING_INTERVALS,
+  PLAN_IDS,
+} from '@billingsoft/shared';
 import { model, Schema, type InferSchemaType } from 'mongoose';
 
 const customerSchema = new Schema(
@@ -50,6 +57,34 @@ const billingChargeSchema = new Schema(
     },
     /** `COB-000001`. */
     number: { type: String, required: true, unique: true },
+    /**
+     * `monthly`: a month in arrears, charged to the Organization's account; `subscription`: a term
+     * paid in advance by card; `pack`: transactions bought by card.
+     */
+    kind: { type: String, enum: CHARGE_KINDS, required: true, default: 'monthly' },
+    /**
+     * What paying it does, for a card charge: the plan and interval of the term it pays for, or
+     * the transactions it buys. Set when it is created, never changed.
+     */
+    term: {
+      type: new Schema(
+        {
+          plan: { type: String, enum: PLAN_IDS, required: true },
+          billingInterval: { type: String, enum: BILLING_INTERVALS, required: true },
+          monthlyPrice: { type: Number, min: 0 },
+        },
+        { _id: false },
+      ),
+    },
+    pack: {
+      type: new Schema({ transactions: { type: Number, required: true, min: 1 } }, { _id: false }),
+    },
+    /** Names the card payment it was created for, so one payment never creates two charges. */
+    externalKey: { type: String },
+    /** When what paying it grants (the term, the pack) was granted: only once. */
+    fulfilledAt: { type: Date },
+    /** When a refund took back what it granted: only once. */
+    takenBackAt: { type: Date },
     /** `YYYY-MM` it is for, in Dominican time. */
     period: { type: String, required: true, match: /^\d{4}-\d{2}$/ },
     lines: { type: [lineSchema], validate: (lines: unknown[]) => lines.length > 0 },
@@ -72,11 +107,16 @@ const billingChargeSchema = new Schema(
   { timestamps: true },
 );
 
-// An Organization is charged once a month. A voided charge is replaced by a new one for the same
-// month; MongoDB's partial indexes cannot say `status != void`, hence the flag.
+// An Organization is charged once a month, in arrears. A voided charge is replaced by a new one for
+// the same month; MongoDB's partial indexes cannot say `status != void`, hence the flag. Card
+// charges are made when they are paid, as many as are paid, so they are outside this.
 billingChargeSchema.index(
   { organizationId: 1, period: 1 },
-  { unique: true, partialFilterExpression: { isCurrent: true } },
+  { unique: true, partialFilterExpression: { isCurrent: true, kind: 'monthly' } },
+);
+billingChargeSchema.index(
+  { externalKey: 1 },
+  { unique: true, partialFilterExpression: { externalKey: { $exists: true } } },
 );
 billingChargeSchema.index({ status: 1, dueDate: 1 });
 billingChargeSchema.index({ period: 1 });

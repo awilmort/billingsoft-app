@@ -28,6 +28,7 @@ import { DgiiSubmission } from '../transmission/dgiiSubmission.model';
 import type { DocumentEvents } from './documentEvents';
 import { renderDocumentPdf } from './documentPdf';
 import { EcfDocument, type EcfDocumentAttributes } from './ecfDocument.model';
+import { visibleDocuments } from './environmentScope';
 import type { Invoicing } from './invoicing.service';
 import { issuedContent } from './issuedContent';
 import { creditableOn } from './references';
@@ -192,7 +193,10 @@ const exportRecord = (document: ListedDocument) =>
  */
 export const listDocuments: RequestHandler = async (req, res) => {
   const page = pageSchema.parse(req.query.page);
-  const query = documentQuery(parseQuery(documentFiltersSchema, req.query));
+  const query = {
+    ...documentQuery(parseQuery(documentFiltersSchema, req.query)),
+    ...(await visibleDocuments()),
+  };
   const { skip, limit } = pageWindow(page, DOCUMENTS_PAGE_SIZE);
   const [documents, total] = await Promise.all([
     EcfDocument.find(query, WITHOUT_XML).sort(NEWEST_FIRST).skip(skip).limit(limit),
@@ -229,7 +233,10 @@ export function documentsRouter(
 
   // Every document the filters select, as CSV, written as it is read.
   router.get('/export', canView, async (req, res) => {
-    const query = documentQuery(parseQuery(documentFiltersSchema, req.query));
+    const query = {
+      ...documentQuery(parseQuery(documentFiltersSchema, req.query)),
+      ...(await visibleDocuments()),
+    };
     setFiscalFileHeaders(res, 'text/csv; charset=utf-8', 'attachment; filename="comprobantes.csv"');
     res.write(CSV_BYTE_ORDER_MARK + csvRow(EXPORT_HEADER));
     for await (const document of EcfDocument.find(query, WITHOUT_XML).sort(NEWEST_FIRST).cursor()) {

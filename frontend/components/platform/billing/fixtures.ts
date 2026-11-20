@@ -28,6 +28,7 @@ export const OVERVIEW: BillingOverview = {
 export const CHARGE: Charge = {
   id: 'c1',
   number: 'COB-000001',
+  kind: 'monthly',
   organization: { id: 'o1', razonSocial: 'Hotel Ejemplo SRL', rnc: '131000301' },
   period: '2026-10',
   lines: [
@@ -70,7 +71,10 @@ export const BILLING_ORGANIZATION: BillingOrganization = {
   contractedPrice: 800,
   discount: { kind: 'percent', value: 10 },
   billingEmail: 'cobros@hotel.example',
+  contactEmail: 'cobros@hotel.example',
   paused: false,
+  manual: true,
+  packs: 0,
   isActive: true,
   balance: 944,
 };
@@ -102,6 +106,8 @@ export const SETTINGS: BillingSettingsResponse = {
     dueDays: 10,
     notifyEmail: 'contabilidad@billingsoft.net',
     paymentInstructions: 'Banco Popular, cuenta 123',
+    cardFeePercent: 4.9,
+    cardFeeFixed: 24,
   },
   issuer: READY_ISSUER,
 };

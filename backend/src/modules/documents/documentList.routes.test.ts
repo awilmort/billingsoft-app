@@ -12,6 +12,7 @@ import type { TestClock } from '../../../test/app';
 import { billingOrganization, billingTestApp } from '../../../test/billing';
 import { dashboardUser, type DashboardUser } from '../../../test/dashboard';
 import { useTestDatabase } from '../../../test/database';
+import { Organization } from '../organizations/organization.model';
 import { runWithTenant } from '../../tenancy/tenantContext';
 import { EcfDocument } from './ecfDocument.model';
 
@@ -205,5 +206,31 @@ describe('another Organization’s documents', () => {
       const csv = await other.get(`/documents/export${query}`);
       expect(csv.text.split('\r\n').slice(1), query).toEqual(['']);
     }
+  });
+});
+
+describe('the certification’s documents, once the Organization is in production', () => {
+  it('are out of the list and the export, and a real document is all that is left', async () => {
+    const all = await listed('');
+    expect(all).toHaveLength(4);
+    const real = all[1]!; // not the note, whose row names the invoice it corrects
+    // One of them is a real document (issued in production); the rest were issued while certifying.
+    // (Raw, as retention forbids changing a document's environment.)
+    await EcfDocument.collection.updateOne({ encf: real }, { $set: { environment: 'ecf' } });
+
+    // Still being certified: everything it issued is the process.
+    await Organization.updateOne({ _id: organizationId }, { ambiente: 'certecf' });
+    expect(await listed('')).toHaveLength(4);
+
+    // In production: a new environment, with only its real documents.
+    await Organization.updateOne({ _id: organizationId }, { ambiente: 'ecf' });
+    expect(await listed('')).toEqual([real]);
+    const exported = await user.get('/documents/export');
+    expect(exported.text).toContain(real);
+    for (const hidden of all.filter((encf) => encf !== real))
+      expect(exported.text).not.toContain(hidden);
+
+    // Nothing was deleted.
+    expect(await runWithTenant(organizationId, () => EcfDocument.countDocuments({}))).toBe(4);
   });
 });

@@ -1,6 +1,10 @@
 'use client';
 
-import type { TotpSetupResponse } from '@billingsoft/shared';
+import {
+  totpConfirmRequestSchema,
+  totpDisableRequestSchema,
+  type TotpSetupResponse,
+} from '@billingsoft/shared';
 import { Loader2, ShieldCheck } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { toString as qrSvg } from 'qrcode';
@@ -9,6 +13,7 @@ import { FormError, FormField, FormStatus } from '@/components/auth/form-parts';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import type { TotpCalls } from '@/lib/api';
+import { useSchemaSubmit } from '@/lib/use-schema-submit';
 import { useSubmit } from '@/lib/use-submit';
 
 /** The enrollment URI as a QR code image (an SVG data URL: no canvas, allowed by the CSP). */
@@ -126,14 +131,14 @@ function ConfirmForm({
   const t = useTranslations('security');
   const qrCode = useQrCode(setup.uri);
   const [code, setCode] = useState('');
-  const confirm = useSubmit(async () => {
-    await calls.confirm(code);
+  const confirm = useSchemaSubmit(totpConfirmRequestSchema, async (request) => {
+    await calls.confirm(request.code);
     await onConfirmed();
   });
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!(await confirm.submit())) setCode('');
+    if (!(await confirm.submit({ code }))) setCode('');
   }
 
   return (
@@ -181,14 +186,14 @@ function ConfirmForm({
 function DisableForm({ calls, onDisabled }: { calls: TotpCalls; onDisabled: () => Promise<void> }) {
   const t = useTranslations('security');
   const [password, setPassword] = useState('');
-  const disable = useSubmit(async () => {
-    await calls.disable(password);
+  const disable = useSchemaSubmit(totpDisableRequestSchema, async (request) => {
+    await calls.disable(request.password);
     await onDisabled();
   });
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    await disable.submit();
+    await disable.submit({ password });
   }
 
   return (

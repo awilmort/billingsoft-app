@@ -46,6 +46,16 @@ export function PaymentsTab() {
         ecf: missing ? 'missing' : undefined,
         page,
       }),
+    // DGII answers an e-CF a few seconds after it is sent: until it has, the table asks again.
+    refetchInterval: (query) =>
+      query.state.data?.items.some(
+        (payment) =>
+          payment.ecf?.status === 'in_process' ||
+          payment.ecf?.status === 'signed' ||
+          payment.reversal?.creditNote?.status === 'in_process',
+      )
+        ? 4_000
+        : false,
   });
 
   return (

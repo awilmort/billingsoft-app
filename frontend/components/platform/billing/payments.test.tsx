@@ -39,19 +39,19 @@ describe('the payments list', () => {
     expect(row.getByText('Aceptado')).toBeDefined();
   });
 
-  it('says why a payment has no e-CF, and that it came from PortalDom when it did', async () => {
+  it('says why a payment has no e-CF, and that it came from HandyPay when it did', async () => {
     show([
       {
         ...PAYMENT,
         ecf: undefined,
         ecfError: 'La organización emisora de BillingSoft no tiene un certificado digital vigente.',
-        source: 'portaldom',
+        source: 'handypay',
       },
     ]);
 
     expect(await screen.findByText('Sin e-CF')).toBeDefined();
     expect(screen.getByText(/no tiene un certificado digital vigente/)).toBeDefined();
-    expect(screen.getByText('PortalDom')).toBeDefined();
+    expect(screen.getByText('HandyPay')).toBeDefined();
   });
 
   it('shows a reversed payment dimmed, with why and its credit note, and nothing to do with it', async () => {
@@ -156,6 +156,42 @@ describe('what can be done with a payment', () => {
     await openActions();
     expect(await screen.findByRole('menuitem', { name: 'Emitir el e-CF de nuevo' })).toBeDefined();
   });
+
+  it('shows DGII’s reason when it rejected the e-CF, so no one has to dig for it', async () => {
+    show([
+      {
+        ...PAYMENT,
+        ecf: {
+          ...PAYMENT.ecf!,
+          status: 'rejected',
+          messages: [
+            { code: '1209', message: 'El RNC Emisor 131918794, no tiene una postulación activa.' },
+          ],
+        },
+      },
+    ]);
+
+    expect(await screen.findByText(/1209: El RNC Emisor 131918794/)).toBeDefined();
+  });
+
+  it('asks again while DGII has not answered, and shows its verdict without a reload', async () => {
+    let answered = false;
+    stubApi({
+      [LIST]: () => ({
+        status: 200,
+        body: pageOf([
+          { ...PAYMENT, ecf: { ...PAYMENT.ecf!, status: answered ? 'accepted' : 'in_process' } },
+        ]),
+      }),
+    });
+    renderWithProviders(<PaymentsTab />);
+    expect(await screen.findByText('En proceso')).toBeDefined();
+
+    answered = true;
+
+    expect(await screen.findByText('Aceptado', {}, { timeout: 7_000 })).toBeDefined();
+    expect(screen.queryByText('En proceso')).toBeNull();
+  }, 12_000);
 
   it('does not offer to issue an e-CF that is already in force', async () => {
     show();

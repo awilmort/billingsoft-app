@@ -70,6 +70,8 @@ describe('startBackgroundJobs', () => {
       plan: 'pro',
       address: 'Calle 1',
       email: 'hotel@example.com',
+      // Billed by hand, in arrears: card customers pay in advance and have no monthly charge.
+      billing: { manual: true },
     });
     await Organization.collection.updateOne(
       { _id: hotel._id },

@@ -221,6 +221,7 @@ describe('the Organizations tab', () => {
     expect(sentBody(fetchMock, index)).toEqual({
       billingEmail: 'nuevo@hotel.example',
       paused: true,
+      manual: true,
     });
   });
 
@@ -271,7 +272,7 @@ describe('the settings', () => {
     expect((screen.getByLabelText(/Cómo pagar/) as HTMLTextAreaElement).value).toBe(
       'Banco Popular, cuenta 123',
     );
-    expect(screen.getByText(/confirme con su contador/)).toBeDefined();
+    expect(screen.getByText(/están exentos de ITBIS/)).toBeDefined();
   });
 
   it('saves what was changed, and says so', async () => {
@@ -297,6 +298,8 @@ describe('the settings', () => {
       dueDays: 15,
       notifyEmail: 'contabilidad@billingsoft.net',
       paymentInstructions: 'Banco Popular, cuenta 123',
+      cardFeePercent: 4.9,
+      cardFeeFixed: 24,
     });
   });
 
@@ -351,5 +354,46 @@ describe('the settings', () => {
     renderWithProviders(<SettingsTab />);
 
     expect(await screen.findByRole('alert')).toBeDefined();
+  });
+});
+
+describe('HandyPay events that need a person', () => {
+  it('lets an operator mark one as reviewed, and it leaves the list', async () => {
+    let reviewed = false;
+    const fetchMock = stubApi({
+      [`${BILLING_API}/settings`]: { status: 200, body: SETTINGS },
+      [`${BILLING_API}/collections/health`]: {
+        status: 200,
+        body: { enabled: true, mode: 'test', account: null, webhook: null, problems: [] },
+      },
+      [`${BILLING_API}/collections/events`]: () => ({
+        status: 200,
+        body: {
+          items: reviewed
+            ? []
+            : [
+                {
+                  id: 'ev1',
+                  eventId: 'evt_1',
+                  type: 'checkout.session.completed',
+                  status: 'unmatched',
+                  problem: 'El pago nombra una compra inválida.',
+                  attempts: 1,
+                  receivedAt: '2026-11-18T01:17:54.000Z',
+                },
+              ],
+        },
+      }),
+      [`POST ${BILLING_API}/collections/events/ev1/review`]: () => {
+        reviewed = true;
+        return { status: 204 };
+      },
+    });
+    renderWithProviders(<SettingsTab />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Marcar como revisado' }));
+
+    expect(await screen.findByText('No hay eventos pendientes de revisar.')).toBeDefined();
+    expect(requestsMade(fetchMock)).toContain(`POST ${BILLING_API}/collections/events/ev1/review`);
   });
 });

@@ -463,6 +463,32 @@ describe('reading Organizations', () => {
     ).toEqual(['Segunda', 'Primera']);
   });
 
+  it('shows whom to write to: its owner’s email, and the billing email when one is set', async () => {
+    const token = await loginOperator();
+    const created = createOrganizationResponseSchema.parse(
+      (await asOperator(token).post('/organizations', NEW_ORGANIZATION)).body,
+    ).organization;
+    // The owner is who signed it up; nothing else was ever typed in.
+    expect(created).toMatchObject({
+      ownerEmail: 'ana@hotel.example',
+      contactEmail: 'ana@hotel.example',
+    });
+
+    const listed = platformOrganizationListResponseSchema
+      .parse((await asOperator(token).get('/organizations')).body)
+      .organizations.find((org) => org.id === created.id);
+    expect(listed).toMatchObject({ ownerEmail: 'ana@hotel.example' });
+
+    await Organization.updateOne({ _id: created.id }, { 'billing.email': 'cobros@hotel.example' });
+    const read = platformOrganizationResponseSchema.parse(
+      (await asOperator(token).get(`/organizations/${created.id}`)).body,
+    ).organization;
+    expect(read).toMatchObject({
+      ownerEmail: 'ana@hotel.example',
+      contactEmail: 'cobros@hotel.example',
+    });
+  });
+
   it('reads one by id, and answers 404 for an unknown or malformed id', async () => {
     const org = await createOrganization('101000001', 'Primera');
     const token = await loginOperator();
@@ -493,7 +519,9 @@ describe('GET /api/platform/organizations/:id/subscription', () => {
     expect(subscriptionResponseSchema.parse(res.body).subscription).toMatchObject({
       plan: 'pro',
       billingInterval: 'annual',
-      status: 'trial_expired',
+      // Nothing paid, and the trial ended: BillingSoft does not issue for it until it pays.
+      status: 'locked',
+      lockedReason: 'trial_ended',
       billedBy: 'billingsoft',
       users: { used: 0, limit: 3 },
       transactions: { used: 0, included: 1000, extra: 0, overageUnitPrice: 2.4 },

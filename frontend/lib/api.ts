@@ -1,5 +1,22 @@
 import {
   apiErrorBodySchema,
+  invitationPreviewSchema,
+  invitationResponseSchema,
+  checkoutQuoteResponseSchema,
+  cardSubscriptionsResponseSchema,
+  collectionHealthSchema,
+  diagnosticsResponseSchema,
+  eventLogResponseSchema,
+  organizationDiagnosticSchema,
+  packOrderResponseSchema,
+  packQuoteResponseSchema,
+  priceChangeSchema,
+  priceChangesResponseSchema,
+  ownChargesResponseSchema,
+  payLinkResponseSchema,
+  paymentMethodResponseSchema,
+  providerEventsResponseSchema,
+  providerLinkResponseSchema,
   billingOrganizationListResponseSchema,
   billingOrganizationSchema,
   billingOverviewSchema,
@@ -55,6 +72,10 @@ import {
   totpSetupResponseSchema,
   webhookResponseSchema,
   webhookSecretResponseSchema,
+  type BuyPackRequest,
+  type CreatePriceChangeRequest,
+  type GrantTermRequest,
+  type StartCheckoutRequest,
   type ContactRequest,
   type ChangeSubscriptionRequest,
   type CreateOrganizationRequest,
@@ -74,7 +95,9 @@ import {
   type InviteUserRequest,
   type IssueInvoiceRequest,
   type IssueNoteRequest,
+  type AcceptInvitationRequest,
   type LoginRequest,
+  type PasswordResetRequest,
   type SetWebhookRequest,
   type SignupRequest,
   type StartContingencyRequest,
@@ -269,8 +292,13 @@ export const api = {
   selectOrganization: (organizationId: string) =>
     sendForNothing('/auth/active-organization', 'POST', { organizationId }),
   permissionCatalog: () => sendForJson('/permissions', permissionCatalogResponseSchema),
-  requestPasswordReset: (email: string) =>
-    sendForNothing('/auth/password-reset', 'POST', { email }),
+  requestPasswordReset: (request: PasswordResetRequest) =>
+    sendForNothing('/auth/password-reset', 'POST', request),
+  /** What an invitation's e-mailed link is about (public: whoever holds the link). */
+  invitation: (token: string) =>
+    sendForJson(`/auth/invitation?token=${encodeURIComponent(token)}`, invitationPreviewSchema),
+  acceptInvitation: (request: AcceptInvitationRequest) =>
+    sendForNothing('/auth/invitation/accept', 'POST', request),
   confirmPasswordReset: (token: string, newPassword: string) =>
     sendForNothing('/auth/password-reset/confirm', 'POST', { token, newPassword }),
   confirmAccountSetup: (token: string, newPassword: string) =>
@@ -370,12 +398,54 @@ export const api = {
   publicPlans: () => sendForJson('/public/plans', plansResponseSchema),
   changeSubscription: (request: ChangeSubscriptionRequest) =>
     sendForJson('/subscription', subscriptionResponseSchema, 'PATCH', request),
+  /** The card the Organization keeps on file for its subscription (HandyPay). */
+  paymentMethod: () => sendForJson('/subscription/payment-method', paymentMethodResponseSchema),
+  /** What subscribing to a plan costs and when it renews, before the Organization commits. */
+  checkoutQuote: (query: { plan?: string; billingInterval?: string; priceChange?: boolean }) =>
+    sendForJson(
+      `/subscription/payment-method/quote${queryOf({ ...query, priceChange: query.priceChange ? 'true' : undefined })}`,
+      checkoutQuoteResponseSchema,
+    ),
+  /** Where to send the Organization to subscribe by card: it has accepted the terms. */
+  startCardCheckout: (request: StartCheckoutRequest) =>
+    sendForJson(
+      '/subscription/payment-method/checkout',
+      providerLinkResponseSchema,
+      'POST',
+      request,
+    ),
+  /** What `quantity` more transactions cost. */
+  packQuote: (quantity: number) =>
+    sendForJson(`/subscription/packs/quote?quantity=${quantity}`, packQuoteResponseSchema),
+  /** Whether a purchase of transactions has been paid and credited. */
+  packOrder: (orderId: string) =>
+    sendForJson(`/subscription/packs/${encodeURIComponent(orderId)}`, packOrderResponseSchema),
+  /** Where to send the Organization to pay for transactions. */
+  buyPack: (request: BuyPackRequest) =>
+    sendForJson('/subscription/packs', providerLinkResponseSchema, 'POST', request),
+  /** The Organization accepts the terms and conditions in force. */
+  acceptTerms: () => sendForNothing('/subscription/terms', 'POST', { acceptTerms: true }),
+  /** HandyPay's page to update the card, see invoices or cancel. */
+  cardPortal: () =>
+    sendForJson('/subscription/payment-method/portal', providerLinkResponseSchema, 'POST'),
+  cancelCard: () => sendForNothing('/subscription/payment-method', 'DELETE'),
+  /** The Organization's own charges, newest first. */
+  ownCharges: () => sendForJson('/subscription/charges', ownChargesResponseSchema),
+  /** Where to send the Organization to pay a charge by card. */
+  payOwnCharge: (chargeId: string) =>
+    sendForJson(
+      `/subscription/charges/${encodeURIComponent(chargeId)}/pay`,
+      providerLinkResponseSchema,
+      'POST',
+    ),
   organizationSettings: () => sendForJson('/organization', organizationSettingsResponseSchema),
   updateOrganizationSettings: (request: UpdateOrganizationSettingsRequest) =>
     sendForJson('/organization', organizationSettingsResponseSchema, 'PUT', request),
   team: () => sendForJson('/users', teamResponseSchema),
   inviteUser: (request: InviteUserRequest) =>
-    sendForJson('/users', teamMemberResponseSchema, 'POST', request),
+    sendForJson('/users', invitationResponseSchema, 'POST', request),
+  revokeInvitation: (invitationId: string) =>
+    sendForNothing(`/users/invitations/${encodeURIComponent(invitationId)}`, 'DELETE'),
   updateMember: (userId: string, request: UpdateMembershipRequest) =>
     sendForJson(`/users/${encodeURIComponent(userId)}`, teamMemberResponseSchema, 'PATCH', request),
   signingEvents: (page: number) =>
@@ -453,6 +523,41 @@ export const platformApi = {
       'POST',
       request,
     ),
+  /** A card payment link for a charge, emailed to the Organization unless `email` is false. */
+  payLink: (id: string, email = true) =>
+    sendForJson(
+      `${BILLING}/charges/${encodeURIComponent(id)}/pay-link`,
+      payLinkResponseSchema,
+      'POST',
+      { email },
+    ),
+  collectionEvents: () =>
+    sendForJson(`${BILLING}/collections/events`, providerEventsResponseSchema),
+  collectionHealth: () => sendForJson(`${BILLING}/collections/health`, collectionHealthSchema),
+  /** The checks of whether HandyPay and BillingSoft agree, run now. */
+  collectionDiagnostics: () =>
+    sendForJson(`${BILLING}/collections/diagnostics`, diagnosticsResponseSchema),
+  /** The log of every delivery from HandyPay, newest first, optionally filtered. */
+  collectionEventLog: (filter: { status?: string; type?: string; before?: string } = {}) => {
+    const query = new URLSearchParams(
+      Object.entries(filter).filter((entry): entry is [string, string] => !!entry[1]),
+    ).toString();
+    return sendForJson(
+      `${BILLING}/collections/events/log${query ? `?${query}` : ''}`,
+      eventLogResponseSchema,
+    );
+  },
+  cardSubscriptions: () =>
+    sendForJson(`${BILLING}/collections/subscriptions`, cardSubscriptionsResponseSchema),
+  /** One Organization's subscription at both ends, asking HandyPay now. */
+  organizationDiagnostic: (id: string) =>
+    sendForJson(
+      `${BILLING}/collections/organizations/${encodeURIComponent(id)}`,
+      organizationDiagnosticSchema,
+    ),
+  /** An operator looked at an event that could not be applied: it stops counting as a problem. */
+  reviewCollectionEvent: (id: string) =>
+    sendForNothing(`${BILLING}/collections/events/${encodeURIComponent(id)}/review`, 'POST'),
   notifyCharge: (id: string) =>
     sendForJson(
       `${BILLING}/charges/${encodeURIComponent(id)}/notify`,
@@ -480,6 +585,23 @@ export const platformApi = {
     sendForJson(
       `${BILLING}/payments/${encodeURIComponent(id)}/reverse`,
       paymentResponseSchema,
+      'POST',
+      request,
+    ),
+  priceChanges: () => sendForJson(`${BILLING}/price-changes`, priceChangesResponseSchema),
+  createPriceChange: (request: CreatePriceChangeRequest) =>
+    sendForJson(
+      `${BILLING}/price-changes`,
+      z.object({ change: priceChangeSchema }),
+      'POST',
+      request,
+    ),
+  cancelPriceChange: (id: string) =>
+    sendForNothing(`${BILLING}/price-changes/${encodeURIComponent(id)}`, 'DELETE'),
+  grantTerm: (id: string, request: GrantTermRequest) =>
+    sendForJson(
+      `${BILLING}/organizations/${encodeURIComponent(id)}/grant`,
+      billingOrganizationResponseSchema,
       'POST',
       request,
     ),

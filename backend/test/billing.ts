@@ -1,11 +1,15 @@
 import { customerResponseSchema, ECF_TYPE_RULES, ECF_TYPES } from '@billingsoft/shared';
 import { pino } from 'pino';
 import { createCertificateCustody } from '../src/modules/certificates/certificateCustody';
-import type { AppConfig } from '../src/app';
+import type { AppConfig, AppDependencies } from '../src/app';
 import { buildTestApp } from './app';
 import { dashboardUser, type DashboardUser } from './dashboard';
 import { FakeDgii } from './fakeDgii';
 import { createIssuer } from './fixtures';
+import {
+  BILLING_SETTINGS_KEY,
+  BillingSettingsModel,
+} from '../src/modules/billing/billingSettings.model';
 
 /** The customer every billing Organization starts with. */
 export const HOTEL = {
@@ -18,10 +22,13 @@ export const HOTEL = {
  * The API as billing tests use it: DGII stood in for, and the clock at 22 October 2026, 10:05 in
  * Santo Domingo.
  */
-export function billingTestApp(config: Partial<AppConfig> = {}) {
+export function billingTestApp(
+  config: Partial<AppConfig> = {},
+  dependencies: Partial<AppDependencies> = {},
+) {
   const dgii = new FakeDgii();
   const { app, outbox, clock, dataKeys, documentEvents } = buildTestApp(
-    { fetch: dgii.fetch },
+    { fetch: dgii.fetch, ...dependencies },
     config,
   );
   clock.advance(new Date('2026-10-22T14:05:09Z').getTime() - clock.now().getTime());
@@ -68,4 +75,16 @@ export async function billingOrganization(
     admin,
     customerId: customerResponseSchema.parse(customer.body).customer.id,
   };
+}
+
+/**
+ * Billing is exempt from ITBIS until an operator says otherwise. Tests about what the tax does say
+ * 18% first, and can still save settings of their own.
+ */
+export async function chargeItbis() {
+  await BillingSettingsModel.updateOne(
+    { key: BILLING_SETTINGS_KEY },
+    { $set: { tax: 'itbis18' }, $setOnInsert: { key: BILLING_SETTINGS_KEY } },
+    { upsert: true },
+  );
 }

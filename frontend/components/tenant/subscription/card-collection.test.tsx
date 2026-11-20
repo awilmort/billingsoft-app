@@ -1,0 +1,235 @@
+/** @vitest-environment jsdom */
+import type { OwnChargesResponse, PaymentMethodResponse, Subscription } from '@billingsoft/shared';
+import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { requestsMade, stubApi } from '@/test/api-stub';
+import { renderAsTenantPage } from '@/test/render';
+import { CardCollection } from './card-collection';
+import { OwnCharges } from './own-charges';
+
+let query = '';
+vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams(query) }));
+const goTo = vi.fn();
+vi.mock('@/lib/navigate', () => ({ goTo: (url: string) => goTo(url) }));
+
+beforeEach(() => {
+  query = '';
+  goTo.mockReset();
+});
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+const METHOD = '/api/subscription/payment-method';
+const status = (body: Partial<PaymentMethodResponse>) => ({
+  status: 200,
+  body: { enabled: true, ineligible: null, mandate: null, ...body },
+});
+const MANDATE: NonNullable<PaymentMethodResponse['mandate']> = {
+  status: 'active',
+  billingInterval: 'monthly',
+  amount: 944,
+  since: '2026-11-13T15:00:00.000Z',
+};
+
+const SUBSCRIPTION: Subscription = {
+  plan: 'pro',
+  billingInterval: 'monthly',
+  status: 'active',
+  prepaid: true,
+  term: {
+    start: '2026-11-13T04:00:00.000Z',
+    end: '2026-12-13T04:00:00.000Z',
+    periodMonths: 1,
+  },
+  termsAccepted: true,
+  priceChange: null,
+  billedBy: 'billingsoft',
+  charge: { price: 800, discountAmount: 0, total: 800 },
+  period: { start: '2026-11-13T04:00:00.000Z', end: '2026-12-13T04:00:00.000Z' },
+  users: { used: 1, limit: 3 },
+  transactions: {
+    used: 10,
+    included: 1000,
+    extra: 0,
+    overageUnitPrice: 2.4,
+    overageAmount: 0,
+    packs: 0,
+  },
+};
+
+describe('CardCollection', () => {
+  it.each([
+    ['HandyPay is off', status({ enabled: false })],
+    ['it is a partner’s customer', status({ ineligible: 'partner_customer' })],
+    ['its plan is custom', status({ ineligible: 'custom' })],
+    ['an operator bills it by hand', status({ ineligible: 'manual' })],
+  ])('is not shown when %s', async (_case, answer) => {
+    const fetchMock = stubApi({ [METHOD]: answer });
+    const { container } = renderAsTenantPage(<CardCollection subscription={SUBSCRIPTION} />);
+
+    await waitFor(() => expect(requestsMade(fetchMock)).toContain(`GET ${METHOD}`));
+    await waitFor(() => expect(fetchMock.mock.results[0]).toBeDefined());
+    expect(container.textContent).toBe('');
+  });
+
+  it('sends nobody to enter a card by itself: subscribing is choosing a plan', async () => {
+    stubApi({ [METHOD]: status({}) });
+    renderAsTenantPage(<CardCollection subscription={{ ...SUBSCRIPTION, term: null }} />);
+
+    expect(await screen.findByText(/Elija un plan arriba para empezar/)).toBeDefined();
+    expect(screen.queryByRole('button')).toBeNull();
+  });
+
+  it('shows the active card’s amount, when it is charged next, and opens the processor’s page to update it', async () => {
+    stubApi({
+      [METHOD]: status({ mandate: MANDATE }),
+      [`POST ${METHOD}/portal`]: { status: 200, body: { url: 'https://pay.example/portal' } },
+    });
+    renderAsTenantPage(<CardCollection subscription={SUBSCRIPTION} />);
+
+    expect(await screen.findByText('Activo')).toBeDefined();
+    expect(screen.getByText(/RD\$944/)).toBeDefined();
+    expect(screen.getByText(/por mes/)).toBeDefined();
+    expect(screen.getByText('Próximo cobro')).toBeDefined();
+    fireEvent.click(screen.getByRole('button', { name: 'Actualizar tarjeta' }));
+    await waitFor(() => expect(goTo).toHaveBeenCalledWith('https://pay.example/portal'));
+  });
+
+  it('warns of a card that could not be charged, without saying nothing is at stake', async () => {
+    stubApi({
+      [METHOD]: status({
+        mandate: { ...MANDATE, status: 'past_due', pastDueSince: '2026-11-10T15:00:00.000Z' },
+      }),
+    });
+    renderAsTenantPage(<CardCollection subscription={SUBSCRIPTION} />);
+
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toContain('No pudimos cobrar');
+    expect(alert.textContent).not.toContain('no se interrumpe');
+  });
+
+  it('cancels only after the Organization confirms, saying what it keeps until when', async () => {
+    let cancelled = false;
+    const fetchMock = stubApi({
+      [METHOD]: () => status({ mandate: cancelled ? null : MANDATE }),
+      '/api/subscription': { status: 200, body: { subscription: SUBSCRIPTION } },
+      [`DELETE ${METHOD}`]: () => {
+        cancelled = true;
+        return { status: 204 };
+      },
+    });
+    renderAsTenantPage(<CardCollection subscription={SUBSCRIPTION} />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Cancelar cobro automático' }));
+    expect(screen.getByText(/Seguirá usando BillingSoft hasta el/)).toBeDefined();
+    expect(requestsMade(fetchMock)).not.toContain(`DELETE ${METHOD}`);
+    fireEvent.click(await screen.findByRole('button', { name: 'Sí, cancelar' }));
+
+    expect(await screen.findByText(/La renovación automática está desactivada/)).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Reactivar la renovación' })).toBeDefined();
+  });
+
+  it('waits for the processor’s confirmation when it comes back from entering a card, instead of a stale state', async () => {
+    query = 'tarjeta=ok';
+    stubApi({ [METHOD]: status({ mandate: { ...MANDATE, status: 'pending' } }) });
+    renderAsTenantPage(<CardCollection subscription={SUBSCRIPTION} />);
+
+    expect((await screen.findByRole('status')).textContent).toContain('Confirmando');
+  });
+});
+
+describe('OwnCharges', () => {
+  const CHARGES: OwnChargesResponse = {
+    enabled: true,
+    charges: [
+      {
+        id: 'c2',
+        number: 'COB-000002',
+        kind: 'monthly',
+        period: '2026-10',
+        total: 944,
+        balance: 944,
+        status: 'open',
+        dueDate: '2026-11-10',
+        overdue: true,
+      },
+      {
+        id: 'c1',
+        number: 'COB-000001',
+        kind: 'subscription',
+        period: '2026-09',
+        total: 944,
+        balance: 0,
+        status: 'paid',
+        dueDate: '2026-10-10',
+        overdue: false,
+      },
+    ],
+  };
+
+  it('lists the charges, and offers to pay by card only what is owed', async () => {
+    stubApi({
+      '/api/subscription/charges': { status: 200, body: CHARGES },
+      'POST /api/subscription/charges/c2/pay': {
+        status: 200,
+        body: { url: 'https://pay.example/cs_7' },
+      },
+    });
+    renderAsTenantPage(<OwnCharges />);
+
+    expect(await screen.findByText(/COB-000002/)).toBeDefined();
+    expect(screen.getByText('Vencido')).toBeDefined();
+    expect(screen.getAllByRole('button', { name: 'Pagar con tarjeta' })).toHaveLength(1);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Pagar con tarjeta' }));
+    await waitFor(() => expect(goTo).toHaveBeenCalledWith('https://pay.example/cs_7'));
+  });
+
+  it('keeps a refunded charge on the list as refunded: not gone, and not something to pay', async () => {
+    stubApi({
+      '/api/subscription/charges': {
+        status: 200,
+        body: {
+          enabled: true,
+          charges: [
+            {
+              id: 'c9',
+              number: 'COB-000006',
+              kind: 'pack',
+              period: '2026-11',
+              total: 175.08,
+              balance: 0,
+              status: 'refunded',
+              dueDate: '2026-11-17',
+              overdue: false,
+            },
+          ],
+        },
+      },
+    });
+    renderAsTenantPage(<OwnCharges />);
+
+    expect(await screen.findByText(/COB-000006/)).toBeDefined();
+    expect(screen.getByText('Reembolsado')).toBeDefined();
+    expect(screen.getByText(/Se le devolvió este pago/)).toBeDefined();
+    expect(screen.queryByRole('button', { name: 'Pagar con tarjeta' })).toBeNull();
+    expect(screen.queryByText('Por pagar')).toBeNull();
+  });
+
+  it('shows no pay button where cards are off', async () => {
+    stubApi({ '/api/subscription/charges': { status: 200, body: { ...CHARGES, enabled: false } } });
+    renderAsTenantPage(<OwnCharges />);
+
+    await screen.findByText(/COB-000002/);
+    expect(screen.queryByRole('button', { name: 'Pagar con tarjeta' })).toBeNull();
+  });
+
+  it('thanks the Organization after it pays, while the confirmation arrives', async () => {
+    query = 'pago=ok';
+    stubApi({ '/api/subscription/charges': { status: 200, body: CHARGES } });
+    renderAsTenantPage(<OwnCharges />);
+
+    expect(await screen.findByText(/Estamos confirmando su pago/)).toBeDefined();
+  });
+});

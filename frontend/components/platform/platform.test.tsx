@@ -32,10 +32,21 @@ const SUBSCRIPTION: Subscription = {
   billingInterval: 'monthly',
   status: 'active',
   billedBy: 'billingsoft',
+  prepaid: false,
+  term: null,
+  termsAccepted: true,
+  priceChange: null,
   charge: { price: 475, discountAmount: 0, total: 475 },
   period: { start: '2026-11-01T04:00:00.000Z', end: '2026-12-01T04:00:00.000Z' },
   users: { used: 1, limit: 1 },
-  transactions: { used: 120, included: 300, extra: 0, overageUnitPrice: 4.75, overageAmount: 0 },
+  transactions: {
+    used: 120,
+    included: 300,
+    extra: 0,
+    overageUnitPrice: 4.75,
+    overageAmount: 0,
+    packs: 0,
+  },
 };
 /** What the detail page also reads: the Organization's plan and usage. */
 const SUBSCRIPTION_ROUTE = {
@@ -320,6 +331,7 @@ describe('OrganizationDetail', () => {
           charge: { price: 1500, discountAmount: 0, total: 1500 },
           transactions: { used: 0, included: 3000, extra: 0 },
           overageAmount: 0,
+          packs: 0,
         },
         customers: [],
         totals: { monthly: 1500, annual: 0 },

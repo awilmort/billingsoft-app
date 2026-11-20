@@ -158,6 +158,17 @@ function OrganizationEditor({ organization }: { organization: PlatformOrganizati
           hint={t('form.rncFixed')}
           readOnly
         />
+        <FormField
+          label={t('organizations.ownerEmail')}
+          value={organization.ownerEmail ?? '—'}
+          readOnly
+        />
+        <FormField
+          label={t('organizations.contactEmail')}
+          value={organization.contactEmail ?? '—'}
+          hint={t('organizations.contactEmailHelp')}
+          readOnly
+        />
         <div className="grid gap-4 sm:grid-cols-2">
           <SelectField
             label={t('organizations.plan')}

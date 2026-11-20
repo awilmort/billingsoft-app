@@ -26,6 +26,7 @@ export async function operatorClient(app: Express, email = 'ops@billingsoft.net'
     post: (path: string, body: object = {}) => as(request(app).post(url(path))).send(body),
     put: (path: string, body: object = {}) => as(request(app).put(url(path))).send(body),
     patch: (path: string, body: object = {}) => as(request(app).patch(url(path))).send(body),
+    delete: (path: string) => as(request(app).delete(url(path))),
   };
 }
 

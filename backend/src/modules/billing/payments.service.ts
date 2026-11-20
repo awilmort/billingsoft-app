@@ -16,6 +16,7 @@ import type { Invoicing } from '../documents/invoicing.service';
 import { issuedContent } from '../documents/issuedContent';
 import { Organization } from '../organizations/organization.model';
 import { BillingCharge } from './billingCharge.model';
+import { takeBackCardCharge } from './cardGrants';
 import { BillingPayment, type BillingPaymentAttributes } from './billingPayment.model';
 import type { ChargeDocument } from './charges.service';
 import { fromCents, netForGross, periodLabelEs, pesos, round2, toCents } from './chargeMath';
@@ -70,8 +71,8 @@ export interface PaymentsDependencies {
  * lost: if the e-CF cannot be issued (the issuer is not ready, DGII refuses the document) the
  * payment stays recorded with the reason, and the e-CF is issued again from the console.
  *
- * Everything that records a payment goes through `record`: a person in the console now, PortalDom's
- * collections later (`source: 'portaldom'`).
+ * Everything that records a payment goes through `record`: a person in the console, or HandyPay's
+ * card collections (`source: 'handypay'`, with the processor's reference).
  */
 export function createPayments({
   logger,
@@ -85,7 +86,7 @@ export function createPayments({
   async function recompute(chargeId: Types.ObjectId): Promise<ChargeDocument> {
     const charge = await BillingCharge.findById(chargeId);
     if (!charge) throw new AppError(404, 'NOT_FOUND', 'Cobro no encontrado.');
-    if (charge.status === 'void') return charge;
+    if (charge.status === 'void' || charge.status === 'refunded') return charge;
     const payments = await BillingPayment.find({ chargeId, status: 'recorded' }).select('amount');
     const paid = round2(payments.reduce((sum, payment) => sum + payment.amount, 0));
     const balance = round2(Math.max(0, charge.total - paid));
@@ -287,11 +288,15 @@ export function createPayments({
       chargeId: Types.ObjectId,
       input: RecordPaymentRequest,
       by: string,
-      source: 'manual' | 'portaldom' = 'manual',
+      source: 'manual' | 'handypay' = 'manual',
+      provider?: { name: 'handypay'; paymentRef: string; invoiceRef?: string },
     ): Promise<{ payment: PaymentDocument; charge: ChargeDocument }> {
       const charge = await BillingCharge.findById(chargeId);
       if (!charge) throw new AppError(404, 'NOT_FOUND', 'Cobro no encontrado.');
       if (charge.status === 'void') throw new AppError(409, 'CONFLICT', 'Este cobro está anulado.');
+      if (charge.status === 'refunded') {
+        throw new AppError(409, 'CONFLICT', 'Este cobro fue reembolsado.');
+      }
       if (charge.status === 'paid' || charge.balance <= 0) {
         throw new AppError(409, 'CONFLICT', 'Este cobro ya está pagado.');
       }
@@ -319,6 +324,7 @@ export function createPayments({
         ...(input.reference && { reference: input.reference }),
         ...(input.notes && { notes: input.notes }),
         source,
+        ...(provider && { provider }),
         recordedBy: by,
         status: 'recorded',
       });
@@ -423,7 +429,9 @@ export function createPayments({
         { returnDocument: 'after' },
       );
       if (!reversed) throw new AppError(409, 'CONFLICT', 'Este pago cambió: vuelva a cargarlo.');
-      await recompute(reversed.chargeId);
+      const charge = await recompute(reversed.chargeId);
+      // A card charge has no use unpaid: what it granted goes back, and it is marked refunded.
+      if (charge.kind !== 'monthly') await takeBackCardCharge(charge._id, now);
       return reversed;
     },
 

@@ -7,6 +7,10 @@ export const ERROR_CODES = [
   /** The password was right; the account also needs its authenticator's code. */
   'TOTP_REQUIRED',
   'FORBIDDEN',
+  /** Nothing is paid for: the Organization subscribes or pays before it issues. */
+  'PAYMENT_REQUIRED',
+  /** Its transactions are all used: it buys more before it issues. */
+  'QUOTA_EXCEEDED',
   'NOT_FOUND',
   'CONFLICT',
   'RATE_LIMITED',

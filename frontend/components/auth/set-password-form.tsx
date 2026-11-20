@@ -1,6 +1,6 @@
 'use client';
 
-import { PASSWORD_MIN_LENGTH } from '@billingsoft/shared';
+import { PASSWORD_MIN_LENGTH, setPasswordFromLinkSchema } from '@billingsoft/shared';
 import { Loader2 } from 'lucide-react';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
@@ -8,7 +8,7 @@ import { useState, type FormEvent } from 'react';
 import { FormError, FormField, FormStatus } from '@/components/auth/form-parts';
 import { Button } from '@/components/ui/button';
 import { api } from '@/lib/api';
-import { useSubmit } from '@/lib/use-submit';
+import { useSchemaSubmit } from '@/lib/use-schema-submit';
 
 /** What an emailed link that sets a password is for. */
 export type SetPasswordPurpose = 'reset' | 'setup';
@@ -32,11 +32,14 @@ export function SetPasswordForm({
   const t = useTranslations('auth');
   const [password, setPassword] = useState('');
   const [done, setDone] = useState(false);
-  const { submit, pending, error, fieldErrors } = useSubmit(ACTIONS[purpose]);
+  const { submit, pending, error, fieldErrors } = useSchemaSubmit(
+    setPasswordFromLinkSchema,
+    ({ token: linkToken, newPassword }) => ACTIONS[purpose](linkToken, newPassword),
+  );
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (await submit(token, password)) setDone(true);
+    if (await submit({ token, newPassword: password })) setDone(true);
   }
 
   if (done) {

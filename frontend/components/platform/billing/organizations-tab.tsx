@@ -22,6 +22,7 @@ import { Dialog, DialogContent } from '@/components/ui/dialog';
 import { platformApi } from '@/lib/api';
 import { formatPesos } from '@/lib/money';
 import { ORGANIZATIONS_PATH } from '@/lib/platform-routes';
+import { useMoment } from '@/lib/use-moment';
 import { useSubmit } from '@/lib/use-submit';
 
 const COLUMNS = 8;
@@ -39,6 +40,7 @@ export function OrganizationsTab() {
   const [page, setPage] = useState(1);
   const [editing, setEditing] = useState<BillingOrganization | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const moment = useMoment();
   const organizations = useQuery({
     queryKey: [...BILLING_QUERY_KEY, 'organizations', { query, page }],
     queryFn: () => platformApi.billingOrganizations({ q: query || undefined, page }),
@@ -110,7 +112,7 @@ export function OrganizationsTab() {
                     : formatPesos(organization.discount.value)
                   : '—'}
               </td>
-              <td className="px-4 py-3">{organization.billingEmail ?? '—'}</td>
+              <td className="px-4 py-3">{organization.contactEmail ?? '—'}</td>
               <td className="px-4 py-3 text-right tabular-nums">
                 {organization.balance > 0 ? (
                   <strong>{formatPesos(organization.balance)}</strong>
@@ -120,7 +122,21 @@ export function OrganizationsTab() {
               </td>
               <td className="px-4 py-3">
                 <span className="flex flex-wrap gap-1">
-                  {organization.notCharged ? (
+                  {organization.access ? (
+                    <Badge
+                      variant={
+                        organization.access === 'active'
+                          ? 'success'
+                          : organization.access === 'locked'
+                            ? 'destructive'
+                            : organization.access === 'grace'
+                              ? 'warning'
+                              : 'neutral'
+                      }
+                    >
+                      {t(`access.${organization.access}`)}
+                    </Badge>
+                  ) : organization.notCharged ? (
                     <Badge>{t(`notCharged.${organization.notCharged}`)}</Badge>
                   ) : organization.paused ? (
                     <Badge variant="warning">{t('paused')}</Badge>
@@ -129,7 +145,14 @@ export function OrganizationsTab() {
                   ) : (
                     <Badge variant="success">{t('active')}</Badge>
                   )}
+                  {organization.manual && <Badge>{t('manualBadge')}</Badge>}
                 </span>
+                {organization.paidThrough && (
+                  <span className="mt-1 block text-xs text-muted-foreground">
+                    {t('paidThrough', { date: moment(organization.paidThrough) })}
+                    {organization.packs > 0 && ` · ${t('packs', { count: organization.packs })}`}
+                  </span>
+                )}
               </td>
               <td className="px-4 py-3 text-right">
                 <Button variant="outline" size="sm" onClick={() => setEditing(organization)}>
@@ -176,11 +199,20 @@ function EditOrganizationDialog({
   const refresh = useRefreshBilling();
   const [email, setEmail] = useState(organization?.billingEmail ?? '');
   const [paused, setPaused] = useState(organization?.paused ?? false);
+  const [manual, setManual] = useState(organization?.manual ?? false);
+  const [days, setDays] = useState('15');
+  const [reason, setReason] = useState('');
   const { submit, pending, error, fieldErrors } = useSubmit(async () => {
     await platformApi.updateBillingOrganization(organization!.id, {
       billingEmail: email.trim(),
       paused,
+      manual,
     });
+    await refresh();
+    onSaved();
+  });
+  const grant = useSubmit(async () => {
+    await platformApi.grantTerm(organization!.id, { days: Number(days), reason: reason.trim() });
     await refresh();
     onSaved();
   });
@@ -213,6 +245,12 @@ function EditOrganizationDialog({
             checked={paused}
             onChange={setPaused}
           />
+          <CheckboxField
+            label={t('manual')}
+            hint={t('manualHelp')}
+            checked={manual}
+            onChange={setManual}
+          />
           <FormError error={error} />
           <div className="flex justify-end gap-2">
             <Button type="button" variant="outline" onClick={onClose} disabled={pending}>
@@ -224,6 +262,42 @@ function EditOrganizationDialog({
             </Button>
           </div>
         </form>
+        {organization?.access && (
+          <div className="flex flex-col gap-3 border-t pt-4">
+            <h3 className="font-semibold">{t('grantTitle')}</h3>
+            <p className="text-sm text-muted-foreground">{t('grantHelp')}</p>
+            <div className="grid gap-3 sm:grid-cols-[8rem_1fr]">
+              <FormField
+                label={t('grantDays')}
+                type="number"
+                inputMode="numeric"
+                min="1"
+                max="366"
+                value={days}
+                onChange={(event) => setDays(event.target.value)}
+                error={grant.fieldErrors.days}
+              />
+              <FormField
+                label={t('grantReason')}
+                value={reason}
+                onChange={(event) => setReason(event.target.value)}
+                error={grant.fieldErrors.reason}
+              />
+            </div>
+            <FormError error={grant.error} />
+            <div>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => void grant.submit()}
+                disabled={grant.pending || reason.trim().length < 3}
+              >
+                {grant.pending && <Loader2 className="animate-spin" aria-hidden />}
+                {t('grantAction')}
+              </Button>
+            </div>
+          </div>
+        )}
       </DialogContent>
     </Dialog>
   );

@@ -4,6 +4,8 @@ import { tenantScopedPlugin, type TenantOwned } from '../../tenancy/tenantScoped
 export const AUDIT_ACTIONS = [
   'organization.settings_updated',
   'user.invited',
+  'invitation.revoked',
+  'invitation.accepted',
   'membership.role_changed',
   'membership.deactivated',
   'membership.reactivated',
@@ -19,6 +21,9 @@ export const AUDIT_ACTIONS = [
   'partner.organization_updated',
   'organization.signed_up',
   'subscription.changed',
+  'collection.card_requested',
+  'collection.card_canceled',
+  'collection.pack_requested',
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];

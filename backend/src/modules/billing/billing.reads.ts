@@ -6,7 +6,7 @@ import {
   type ChargeStatus,
   type Payment,
 } from '@billingsoft/shared';
-import type { Types } from 'mongoose';
+import { Types } from 'mongoose';
 import { dominicanDate, dominicanPeriod, periodBounds } from '../../lib/dominicanTime';
 import { pageWindow } from '../../lib/pagination';
 import type { Logger } from '../../lib/logger';
@@ -18,6 +18,9 @@ import { Organization } from '../organizations/organization.model';
 import { planDiscountOf } from '../organizations/planDiscount';
 import { BillingCharge, type BillingChargeAttributes } from './billingCharge.model';
 import { BillingPayment, type BillingPaymentAttributes } from './billingPayment.model';
+import { accessOf, isPrepaid } from '../subscriptions/entitlement';
+import { ownerEmails } from './recipient';
+import { DgiiSubmission } from '../transmission/dgiiSubmission.model';
 import { notChargedReason, type ChargeDocument } from './charges.service';
 import type { IssuerResolver } from './issuer';
 
@@ -62,6 +65,35 @@ export function createBillingReads({ issuer, logger, now }: BillingReadsDependen
     return new Map(documents.map((document) => [String(document._id), document.status]));
   }
 
+  /**
+   * What DGII said about documents it rejected or never confirmed, by document id: the reason an
+   * operator has to act on, which is otherwise only in the submission's record.
+   */
+  async function dgiiReasons(ids: Types.ObjectId[]) {
+    const reasons = new Map<string, { code?: string; message: string }[]>();
+    if (ids.length === 0) return reasons;
+    const submissions = await runAsPlatform(
+      {
+        reason: 'read DGII’s answer to the e-CF issued for payments',
+        actor: 'system:billing',
+        logger,
+      },
+      () =>
+        DgiiSubmission.find({ documentId: { $in: ids } }, { documentId: 1, messages: 1 })
+          .sort({ _id: 1 })
+          .lean(),
+    );
+    // The newest submission of each document has the answer that stands.
+    for (const submission of submissions) {
+      const messages = (submission.messages ?? []).map((m) => ({
+        ...(m.code && { code: m.code }),
+        message: m.message,
+      }));
+      reasons.set(String(submission.documentId), messages);
+    }
+    return reasons;
+  }
+
   async function organizationRefs(ids: Types.ObjectId[]) {
     const organizations = await Organization.find({ _id: { $in: ids } }).select('razonSocial rnc');
     return new Map(organizations.map((organization) => [String(organization._id), organization]));
@@ -77,6 +109,7 @@ export function createBillingReads({ issuer, logger, now }: BillingReadsDependen
       return {
         id: String(charge._id),
         number: charge.number,
+        kind: charge.kind ?? 'monthly',
         organization: {
           id: String(charge.organizationId),
           razonSocial: organization?.razonSocial ?? '—',
@@ -136,11 +169,19 @@ export function createBillingReads({ issuer, logger, now }: BillingReadsDependen
       ),
     ]);
     const numbers = new Map(charges.map((charge) => [String(charge._id), charge.number]));
+    const reasons = await dgiiReasons(
+      [...statuses]
+        .filter(([, status]) => status === 'rejected' || status === 'unresolved')
+        .map(([id]) => new Types.ObjectId(id)),
+    );
     const ecfOf = (ref?: { documentId: Types.ObjectId; encf: string } | null) =>
       ref && {
         documentId: String(ref.documentId),
         encf: ref.encf,
         status: (statuses.get(String(ref.documentId)) ?? 'signed') as never,
+        ...(reasons.get(String(ref.documentId))?.length && {
+          messages: reasons.get(String(ref.documentId)),
+        }),
       };
     return documents.map((payment) => ({
       id: String(payment._id),
@@ -190,8 +231,10 @@ export function createBillingReads({ issuer, logger, now }: BillingReadsDependen
       { $group: { _id: '$organizationId', balance: { $sum: '$balance' } } },
     ]);
     const balances = new Map(owed.map(({ _id, balance }) => [String(_id), balance]));
+    const owners = await ownerEmails(organizations.map((organization) => organization._id));
     return organizations.map((organization) => {
-      const notCharged = notChargedReason(organization, issuerId);
+      const prepaid = isPrepaid(organization, issuerId);
+      const notCharged = prepaid ? 'card' : notChargedReason(organization, issuerId);
       const discount = planDiscountOf(organization);
       return {
         id: String(organization._id),
@@ -202,9 +245,22 @@ export function createBillingReads({ issuer, logger, now }: BillingReadsDependen
         ...(organization.contract && { contractedPrice: organization.contract.monthlyPrice }),
         ...(discount && { discount }),
         ...(organization.billing?.email && { billingEmail: organization.billing.email }),
+        ...((organization.billing?.email ||
+          organization.email ||
+          owners.get(String(organization._id))) && {
+          contactEmail:
+            organization.billing?.email ||
+            organization.email ||
+            owners.get(String(organization._id)),
+        }),
         paused: !!organization.billing?.paused,
+        manual: !!organization.billing?.manual,
         isActive: organization.isActive,
         ...(notCharged && { notCharged }),
+        ...(prepaid && { access: accessOf(organization, now()).status }),
+        ...(prepaid &&
+          organization.term && { paidThrough: organization.term.paidThrough.toISOString() }),
+        packs: organization.packBalance ?? 0,
         balance: Math.round((balances.get(String(organization._id)) ?? 0) * 100) / 100,
       };
     });

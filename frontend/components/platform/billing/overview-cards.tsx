@@ -7,7 +7,8 @@ import { Button } from '@/components/ui/button';
 import { formatPesos } from '@/lib/money';
 import { usePeriodLabel } from './billing-ui';
 
-export type BillingTab = 'charges' | 'payments' | 'organizations' | 'plans' | 'settings';
+export type BillingTab =
+  'charges' | 'payments' | 'organizations' | 'plans' | 'settings' | 'diagnostics';
 
 function Notice({
   tone,

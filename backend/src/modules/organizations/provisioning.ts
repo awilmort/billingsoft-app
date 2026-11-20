@@ -1,3 +1,4 @@
+import { canonicalEmail } from '@billingsoft/shared';
 import { mongo, type ClientSession, type Types } from 'mongoose';
 import { AppError } from '../../lib/errors';
 import type { OrganizationDocument } from '../../tenancy/organizationResolution';
@@ -39,7 +40,10 @@ export async function provisionOrganization(
   admin: NewAdmin,
   session: ClientSession,
 ): Promise<{ organization: OrganizationDocument; adminUserId: Types.ObjectId }> {
-  let user = await User.findOne({ email: admin.email }).session(session);
+  // The same mailbox under another alias is the same person: they gain the membership.
+  let user = await User.findOne({
+    $or: [{ email: admin.email }, { emailCanonical: canonicalEmail(admin.email) }],
+  }).session(session);
   if (user && !user.isActive) {
     throw new AppError(409, 'CONFLICT', 'El usuario administrador indicado está desactivado.', {
       'admin.email': 'Este usuario está desactivado.',

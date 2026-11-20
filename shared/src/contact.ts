@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { emailSchema } from './auth';
 import { localeSchema } from './locales';
+import { turnstileTokenSchema } from './turnstile';
 
 /** Optional free text: absent and blank both mean "not given". */
 const optionalText = (max: number) =>
@@ -27,6 +28,7 @@ export const contactRequestSchema = z.object({
     .max(5000, 'El mensaje no puede pasar de 5000 caracteres.'),
   /** The language the visitor wrote in, so the reply can match it. */
   locale: localeSchema,
+  turnstileToken: turnstileTokenSchema,
 });
 export type ContactRequest = z.input<typeof contactRequestSchema>;
 export type ParsedContactRequest = z.output<typeof contactRequestSchema>;

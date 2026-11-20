@@ -269,24 +269,63 @@ export function planCatalog(prices: MonthlyPrices = DEFAULT_MONTHLY_PRICES): Pla
 }
 
 /**
- * Where a subscription stands: on a `trial`, past it (`trial_expired`, which warns and blocks
- * nothing until payments exist), or `active`.
+ * Where a subscription stands:
+ * - `trial`: the free trial has not ended;
+ * - `active`: a term it paid for is running;
+ * - `grace`: the term ended without a payment; it still works while the payment is retried;
+ * - `locked`: nothing is paid for: BillingSoft does not issue for it until it pays.
+ * Only an Organization BillingSoft charges directly (`prepaid`) is ever `grace` or `locked`.
  */
-export const SUBSCRIPTION_STATUSES = ['trial', 'trial_expired', 'active'] as const;
+export const SUBSCRIPTION_STATUSES = ['trial', 'active', 'grace', 'locked'] as const;
 export const subscriptionStatusSchema = z.enum(SUBSCRIPTION_STATUSES);
 export type SubscriptionStatus = z.infer<typeof subscriptionStatusSchema>;
 
+export const LOCKED_REASONS = ['trial_ended', 'payment_required', 'canceled'] as const;
+export const lockedReasonSchema = z.enum(LOCKED_REASONS);
+export type LockedReason = z.infer<typeof lockedReasonSchema>;
+
+/** The price change an Organization has been told of, and what it comes to for it. */
+export const priceChangeNoticeSchema = z.object({
+  id: z.string(),
+  /** `YYYY-MM-DD`. */
+  effectiveOn: z.string(),
+  /** What each charge costs it now, and what each will cost, ITBIS and card fee included. */
+  currentTotal: z.number(),
+  newTotal: z.number(),
+  /** It already authorized the new price: nothing is left for it to do. */
+  authorized: z.boolean(),
+});
+export type PriceChangeNotice = z.infer<typeof priceChangeNoticeSchema>;
+
 /**
- * An Organization's subscription and what it has used of it this calendar month (Dominican time).
- * Nothing is blocked by usage but the users a plan includes: transactions beyond those included are
- * issued, and charged at `overageUnitPrice` each. `null` limits belong to `custom` plans.
+ * An Organization's subscription and what it has used of it in its current period (Dominican time).
+ * One BillingSoft charges directly (`prepaid`) pays in advance, by card, from the day it
+ * subscribed: its period runs from one monthly anniversary of that day to the next, and the
+ * transactions it issues beyond those its plan includes come out of the packs it bought. Any other
+ * Organization is charged in arrears for the calendar month and is never blocked: transactions
+ * beyond those included are issued, and charged at `overageUnitPrice` each. `null` limits belong
+ * to `custom` plans.
  */
 export const subscriptionSchema = z.object({
   plan: planIdSchema,
   billingInterval: billingIntervalSchema,
   status: subscriptionStatusSchema,
+  /** BillingSoft charges it directly, in advance, by card; see above. */
+  prepaid: z.boolean(),
+  /** Why it is locked, when it is. */
+  lockedReason: lockedReasonSchema.optional(),
+  /** When the grace after an unpaid term ends, if it is in it. */
+  graceEndsAt: z.iso.datetime().optional(),
+  /** The term it has paid for (a month or a year), if any. */
+  term: z
+    .object({ start: z.iso.datetime(), end: z.iso.datetime(), periodMonths: z.number().int() })
+    .nullable(),
   /** When the trial ends or ended; absent once subscribed. */
   trialEndsAt: z.iso.datetime().optional(),
+  /** It accepted the version of the terms and conditions in force. */
+  termsAccepted: z.boolean(),
+  /** A price change it was told of that it has yet to deal with, if any. */
+  priceChange: priceChangeNoticeSchema.nullable(),
   /**
    * Who charges the Organization. A customer a partner provisioned pays the partner, never
    * BillingSoft: its plan sets its limits, and the amounts here are what BillingSoft charges the
@@ -313,6 +352,8 @@ export const subscriptionSchema = z.object({
     overageUnitPrice: z.number().nullable(),
     /** What the extra transactions cost so far this period. */
     overageAmount: z.number().nullable(),
+    /** Bought transactions it has left: used once its plan's are gone, and they never expire. */
+    packs: z.number().int(),
   }),
 });
 export type Subscription = z.infer<typeof subscriptionSchema>;

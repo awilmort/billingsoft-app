@@ -59,6 +59,9 @@ export function OrganizationsList() {
                   {t('rnc')}
                 </th>
                 <th scope="col" className="px-4 py-3 font-medium">
+                  {t('email')}
+                </th>
+                <th scope="col" className="px-4 py-3 font-medium">
                   {t('plan')}
                 </th>
                 <th scope="col" className="px-4 py-3 font-medium">
@@ -84,6 +87,7 @@ export function OrganizationsList() {
                     </Link>
                   </td>
                   <td className="px-4 py-3 tabular-nums">{organization.rnc}</td>
+                  <td className="px-4 py-3">{organization.contactEmail ?? '—'}</td>
                   <td className="px-4 py-3">{tPlans(organization.plan)}</td>
                   <td className="px-4 py-3">
                     <code className="text-xs">{organization.ambiente}</code>

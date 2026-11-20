@@ -13,6 +13,8 @@ const GLOBAL_MODELS = new Set([
   'Organization',
   'User',
   'OrganizationMembership',
+  // An invitation is opened by someone with no Organization in context; every query names it.
+  'Invitation',
   'ApiClient',
   'Session',
   'AuthToken',
@@ -35,6 +37,12 @@ const GLOBAL_MODELS = new Set([
   'BillingCharge',
   'BillingPayment',
   'Counter',
+  // Card collection through HandyPay: the platform's own books (§4.6), naming the Organization.
+  'CollectionMandate',
+  'PackOrder',
+  'PriceChange',
+  'TermsAcceptance',
+  'ProviderEvent',
 ]);
 
 /**

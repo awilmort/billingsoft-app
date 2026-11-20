@@ -8,6 +8,7 @@ import { Router } from 'express';
 import type { Contingencies } from '../contingency/contingency.service';
 import { Certificate } from '../certificates/certificate.model';
 import { certificateState } from '../certificates/certificateState';
+import { visibleDocuments } from '../documents/environmentScope';
 import { EcfDocument } from '../documents/ecfDocument.model';
 import { toSummary, WITHOUT_XML } from '../documents/documents.routes';
 import { currentEnvironment } from '../organizations/environment';
@@ -38,15 +39,16 @@ export function dashboardRouter(
     const body: Dashboard = { dgii: { environment: await currentEnvironment() } };
 
     if (may('billing.invoices.view')) {
+      const scope = await visibleDocuments();
       const [recent, attention, awaitingDgii, rejected] = await Promise.all([
-        EcfDocument.find({}, WITHOUT_XML)
+        EcfDocument.find(scope, WITHOUT_XML)
           .sort({ createdAt: -1, _id: -1 })
           .limit(ATTENTION_LIST_SIZE),
-        EcfDocument.find({ status: { $in: NEEDS_ATTENTION } }, WITHOUT_XML)
+        EcfDocument.find({ ...scope, status: { $in: NEEDS_ATTENTION } }, WITHOUT_XML)
           .sort({ createdAt: -1, _id: -1 })
           .limit(ATTENTION_LIST_SIZE),
-        EcfDocument.countDocuments({ status: { $in: AWAITING_DGII } }),
-        EcfDocument.countDocuments({ status: 'rejected' }),
+        EcfDocument.countDocuments({ ...scope, status: { $in: AWAITING_DGII } }),
+        EcfDocument.countDocuments({ ...scope, status: 'rejected' }),
       ]);
       body.documents = {
         recent: recent.map(toSummary),

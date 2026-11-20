@@ -771,11 +771,35 @@ describe('SequencesView', () => {
       await within(screen.getByRole('table')).findByText('31 · Factura de crédito fiscal'),
     ).toBeDefined();
     const index = requestsMade(fetchMock).indexOf('POST /api/sequences');
+    // What the API's own schema made of the typed values (numbers), not the raw strings.
     expect(sentBody(fetchMock, index)).toEqual({
       documentType: '31',
-      rangeStart: '1',
-      rangeEnd: '500',
+      rangeStart: 1,
+      rangeEnd: 500,
       expiresOn: '2027-12-31',
     });
+  });
+
+  it('checks the range itself, and calls the API with nothing, when it is empty or inverted', async () => {
+    const fetchMock = stubApi({
+      '/api/sequences': { status: 200, body: { sequences: [] } },
+      'POST /api/sequences': { status: 201, body: {} },
+    });
+    renderAsTenantPage(<SequencesView />);
+    await screen.findByText(/no tiene rangos|Registrar rango/i);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Registrar rango' }));
+    expect(
+      (await screen.findAllByText(/./, { selector: 'p.text-destructive' })).length,
+    ).toBeGreaterThan(0);
+
+    type('Desde', '500');
+    type('Hasta', '100');
+    fireEvent.click(screen.getByRole('button', { name: 'Registrar rango' }));
+    expect(
+      await screen.findByText('El final del rango no puede ser menor que su inicio.'),
+    ).toBeDefined();
+
+    expect(requestsMade(fetchMock)).not.toContain('POST /api/sequences');
   });
 });

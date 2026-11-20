@@ -56,6 +56,23 @@ services:
         sync: false
       - key: AWS_SECRET_ACCESS_KEY
         sync: false
+      # Card collection through HandyPay (docs/HANDYPAY_INTEGRATION_PLAN.md). Off until the merchant
+      # account, the live key and the webhook exist; switching it off again is the kill switch.
+      - key: HANDYPAY_ENABLED
+        value: 'false'
+      # Blocks issuing for an Organization with no trial or paid term, and past its transactions.
+      # Switch on together with HANDYPAY_ENABLED: while nobody can pay, blocking would lock everyone.
+      - key: SUBSCRIPTION_ENFORCEMENT
+        value: 'false'
+      - key: HANDYPAY_API_KEY
+        sync: false
+      - key: HANDYPAY_WEBHOOK_SECRET
+        sync: false
+      # Cloudflare Turnstile's secret key: sign-up, the contact form and password reset are accepted
+      # only with a token it vouches for. Optional: unset, the check is off and nothing else changes.
+      # Set it together with the Vercel project's NEXT_PUBLIC_TURNSTILE_SITE_KEY (the same widget).
+      - key: TURNSTILE_SECRET_KEY
+        sync: false
       # BillingSoft's sales inbox: where marketing-site contact requests are sent.
       - key: CONTACT_NOTIFICATION_EMAIL
         sync: false

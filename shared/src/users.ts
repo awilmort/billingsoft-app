@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { emailSchema } from './auth';
+import { emailedTokenSchema, emailSchema, newPasswordSchema } from './auth';
 import { objectIdSchema } from './ids';
 
 /**
@@ -7,7 +7,11 @@ import { objectIdSchema } from './ids';
  * membership in it, and the role each holds there.
  */
 
-/** `POST /api/users` — invites someone by e-mail with a role; a new user is emailed a link. */
+/**
+ * `POST /api/users` — invites someone by e-mail with a role. Nobody is added: the person is e-mailed
+ * an invitation and joins only by accepting it. Inviting an address again replaces its invitation
+ * (a new link, the role chosen now), which is also how one is sent again.
+ */
 export const inviteUserRequestSchema = z.object({
   name: z.string().trim().min(1, 'Ingrese el nombre.').max(120, 'El nombre es demasiado largo.'),
   email: emailSchema,
@@ -38,6 +42,19 @@ export const teamMemberSchema = z.object({
 });
 export type TeamMember = z.infer<typeof teamMemberSchema>;
 
+/** An invitation not yet accepted: who was asked, with which role, and until when. */
+export const invitationSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  email: z.string(),
+  roleId: z.string(),
+  /** Null if the role no longer exists. */
+  roleName: z.string().nullable(),
+  invitedAt: z.string(),
+  expiresAt: z.string(),
+});
+export type Invitation = z.infer<typeof invitationSchema>;
+
 export const roleChoiceSchema = z.object({
   id: z.string(),
   name: z.string(),
@@ -49,9 +66,38 @@ export type RoleChoice = z.infer<typeof roleChoiceSchema>;
 export const teamResponseSchema = z.object({
   members: z.array(teamMemberSchema),
   roles: z.array(roleChoiceSchema),
+  /** Invitations waiting for an answer. */
+  invitations: z.array(invitationSchema),
 });
 export type TeamResponse = z.infer<typeof teamResponseSchema>;
 
 /** `POST /api/users` (201), `PATCH /api/users/:userId`. */
 export const teamMemberResponseSchema = z.object({ member: teamMemberSchema });
 export type TeamMemberResponse = z.infer<typeof teamMemberResponseSchema>;
+
+/**
+ * `POST /api/users` (201). Always the same answer: whether the address already has a BillingSoft
+ * account is never revealed to the Organization inviting it.
+ */
+export const invitationResponseSchema = z.object({ invitation: invitationSchema });
+export type InvitationResponse = z.infer<typeof invitationResponseSchema>;
+
+/** `GET /api/auth/invitation?token=` — what the invitation's e-mail link is about, to its holder. */
+export const invitationPreviewSchema = z.object({
+  organizationName: z.string(),
+  /** The address the invitation was sent to. */
+  email: z.string(),
+  /** Whether the person must choose a password to accept (no account, or one never activated). */
+  needsPassword: z.boolean(),
+});
+export type InvitationPreview = z.infer<typeof invitationPreviewSchema>;
+
+/**
+ * `POST /api/auth/invitation/accept` — 204. Someone with an account accepts signed in as that
+ * account, with no password; someone without one chooses a password, which creates it.
+ */
+export const acceptInvitationRequestSchema = z.object({
+  token: emailedTokenSchema,
+  newPassword: newPasswordSchema.optional(),
+});
+export type AcceptInvitationRequest = z.infer<typeof acceptInvitationRequestSchema>;

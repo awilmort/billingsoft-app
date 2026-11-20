@@ -1,3 +1,4 @@
+import { ownerEmails } from '../billing/recipient';
 import {
   planChargeOf,
   pricedPlanOf,
@@ -82,8 +83,14 @@ function assertDiscountWithinPrice(discount: PlanDiscount, organization: Organiz
   }
 }
 
-export function toPlatformOrganization(organization: OrganizationDocument): PlatformOrganization {
+export function toPlatformOrganization(
+  organization: OrganizationDocument,
+  ownerEmail?: string,
+): PlatformOrganization {
+  const contactEmail = organization.billing?.email || organization.email || ownerEmail;
   return {
+    ...(ownerEmail && { ownerEmail }),
+    ...(contactEmail && { contactEmail }),
     id: String(organization._id),
     razonSocial: organization.razonSocial,
     rnc: organization.rnc,
@@ -147,14 +154,23 @@ export function createPlatformOrganizationsService({
     return organization;
   }
 
+  /** One Organization as the console shows it, with the email of its owner. */
+  async function withOwner(organization: OrganizationDocument): Promise<PlatformOrganization> {
+    const owners = await ownerEmails([organization._id]);
+    return toPlatformOrganization(organization, owners.get(String(organization._id)));
+  }
+
   return {
     async list(): Promise<PlatformOrganization[]> {
       const organizations = await Organization.find().sort({ createdAt: -1, _id: -1 });
-      return organizations.map(toPlatformOrganization);
+      const owners = await ownerEmails(organizations.map((organization) => organization._id));
+      return organizations.map((organization) =>
+        toPlatformOrganization(organization, owners.get(String(organization._id))),
+      );
     },
 
     async get(id: string): Promise<PlatformOrganization> {
-      return toPlatformOrganization(await findOrganization(id));
+      return withOwner(await findOrganization(id));
     },
 
     /** The Organization's plan and what it has used of it this month. */
@@ -211,7 +227,7 @@ export function createPlatformOrganizationsService({
       }
 
       return {
-        organization: toPlatformOrganization(created.organization),
+        organization: await withOwner(created.organization),
         admin: await inviteAdmin(auth, created.adminUserId, created.organization, now),
       };
     },
@@ -282,7 +298,7 @@ export function createPlatformOrganizationsService({
           events?.emit('organization.certified', { environment: 'ecf' }),
         );
       }
-      return toPlatformOrganization(organization);
+      return withOwner(organization);
     },
   };
 }

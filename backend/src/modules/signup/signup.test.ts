@@ -1,4 +1,9 @@
-import { apiErrorBodySchema, signupResponseSchema, TRIAL_DAYS } from '@billingsoft/shared';
+import {
+  apiErrorBodySchema,
+  signupResponseSchema,
+  TERMS_VERSION,
+  TRIAL_DAYS,
+} from '@billingsoft/shared';
 import request from 'supertest';
 import { describe, expect, it } from 'vitest';
 import { browserHeaders, buildTestApp, marketingHeaders } from '../../../test/app';
@@ -9,6 +14,7 @@ import { runWithTenant } from '../../tenancy/tenantContext';
 import { AuditEvent } from '../audit/auditEvent.model';
 import { OrganizationMembership } from '../memberships/membership.model';
 import { Organization } from '../organizations/organization.model';
+import { TermsAcceptance } from '../subscriptions/termsAcceptance.model';
 
 useTestDatabase();
 
@@ -18,6 +24,7 @@ const SIGNUP = {
   address: 'Calle El Conde 1, Santo Domingo',
   plan: 'pro',
   billingInterval: 'annual',
+  acceptTerms: true,
   admin: { name: 'Ana Pérez', email: 'ana@hotel.example' },
 };
 
@@ -45,6 +52,24 @@ describe('POST /api/signup', () => {
       new Date(clock.now().getTime() + TRIAL_DAYS * 24 * 60 * 60 * 1000).toISOString(),
     );
     expect(organization!.partnerId).toBeUndefined();
+  });
+
+  it('needs the terms and conditions accepted, and keeps who accepted them, when and from where', async () => {
+    const { app } = buildTestApp();
+    const { acceptTerms, ...without } = SIGNUP;
+    void acceptTerms;
+
+    const refused = await submit(app, without);
+    expect(refused.status).toBe(400);
+    expect(await Organization.countDocuments()).toBe(0);
+    expect((await submit(app, { ...SIGNUP, acceptTerms: false }, '203.0.113.31')).status).toBe(400);
+
+    expect((await submit(app, SIGNUP, '203.0.113.32')).status).toBe(201);
+    const organization = await Organization.findOne({ rnc: SIGNUP.rnc });
+    const acceptance = await TermsAcceptance.findOne({ organizationId: organization!._id });
+    expect(acceptance).toMatchObject({ version: TERMS_VERSION, context: 'signup' });
+    expect(acceptance!.userId).toBeDefined();
+    expect(organization!.acceptedTerms?.version).toBe(TERMS_VERSION);
   });
 
   it('makes the person its owner and emails them the link to choose a password', async () => {
@@ -152,5 +177,150 @@ describe('POST /api/signup', () => {
 
     expect(fromDashboard.status).toBe(403);
     expect(await Organization.countDocuments()).toBe(0);
+  });
+});
+
+describe('one person, one account', () => {
+  it('treats every alias of a mailbox as the account that already exists', async () => {
+    const { app } = buildTestApp();
+    await createUser('example@gmail.com');
+
+    const aliases = ['example+alias@gmail.com', 'ex.am.ple@gmail.com', 'EXAMPLE@googlemail.com'];
+    for (const [i, email] of aliases.entries()) {
+      const res = await submit(app, {
+        ...SIGNUP,
+        rnc: `13100002${i}`,
+        admin: { ...SIGNUP.admin, email },
+      });
+
+      expect(res.status).toBe(409);
+      expect(apiErrorBodySchema.parse(res.body).error.fields).toHaveProperty('admin.email');
+    }
+    expect(await Organization.countDocuments()).toBe(0);
+  });
+
+  it('turns a second sign-up through an alias of the first away, even for another company', async () => {
+    const { app } = buildTestApp();
+    const admin = { ...SIGNUP.admin, email: 'persona@gmail.com' };
+
+    expect((await submit(app, { ...SIGNUP, admin })).status).toBe(201);
+    const again = await submit(app, {
+      ...SIGNUP,
+      rnc: '131000002',
+      admin: { ...admin, email: 'p.e.r.s.o.n.a+otra@gmail.com' },
+    });
+
+    expect(again.status).toBe(409);
+    expect(await Organization.countDocuments()).toBe(1);
+  });
+
+  it('stores the canonical mailbox, so the guarantee holds for every way a user is created', async () => {
+    const { app } = buildTestApp();
+    await submit(app, { ...SIGNUP, admin: { ...SIGNUP.admin, email: 'A.B+x@gmail.com' } });
+
+    const { User } = await import('../users/user.model');
+    expect(await User.findOne({ email: 'a.b+x@gmail.com' })).toMatchObject({
+      emailCanonical: 'ab@gmail.com',
+    });
+    await expect(User.create({ email: 'ab@googlemail.com', name: 'Otra' })).rejects.toMatchObject({
+      code: 11000,
+    });
+  });
+
+  it('refuses a throwaway-inbox address, naming the field', async () => {
+    const { app } = buildTestApp();
+
+    const res = await submit(app, {
+      ...SIGNUP,
+      admin: { ...SIGNUP.admin, email: 'x@mailinator.com' },
+    });
+
+    expect(res.status).toBe(400);
+    expect(apiErrorBodySchema.parse(res.body).error.fields).toHaveProperty('admin.email');
+  });
+});
+
+describe('the person check (Cloudflare Turnstile)', () => {
+  const turnstile = {
+    enabled: true,
+    verify: (token: string | undefined) => Promise.resolve(token === 'solved'),
+  };
+
+  it('refuses a sign-up without a solved widget, before anything is created', async () => {
+    const { app } = buildTestApp({ turnstile });
+
+    const without = await submit(app, SIGNUP);
+    const wrong = await submit(app, { ...SIGNUP, turnstileToken: 'forged' });
+
+    expect(without.status).toBe(400);
+    expect(wrong.status).toBe(400);
+    expect(apiErrorBodySchema.parse(without.body).error.fields).toHaveProperty('turnstileToken');
+    expect(await Organization.countDocuments()).toBe(0);
+  });
+
+  it('accepts one with it, and never lets the token reach the Organization', async () => {
+    const { app } = buildTestApp({ turnstile });
+
+    const res = await submit(app, { ...SIGNUP, turnstileToken: 'solved' });
+
+    expect(res.status).toBe(201);
+    expect(await Organization.countDocuments({ rnc: SIGNUP.rnc })).toBe(1);
+  });
+
+  it('is asked on the contact form and on password reset too', async () => {
+    const { app } = buildTestApp({ turnstile });
+    const contact = (body: object) =>
+      request(app).post('/api/contact').set(marketingHeaders).send(body);
+    const message = {
+      name: 'Ana',
+      email: 'ana@example.com',
+      message: 'Quiero una demostración, gracias.',
+      locale: 'es',
+    };
+
+    expect((await contact(message)).status).toBe(400);
+    expect((await contact({ ...message, turnstileToken: 'solved' })).status).toBe(204);
+
+    const reset = (body: object) =>
+      request(app).post('/api/auth/password-reset').set(browserHeaders).send(body);
+    expect((await reset({ email: 'ana@example.com' })).status).toBe(400);
+    expect((await reset({ email: 'ana@example.com', turnstileToken: 'solved' })).status).toBe(204);
+  });
+
+  it('counts only people who passed it against everyone’s hourly ceiling and a mailbox’s', async () => {
+    const { app } = buildTestApp({ turnstile });
+    // Scripts that never solve the widget fail before any limit that is shared with real people.
+    for (let i = 0; i < 8; i += 1) {
+      await submit(
+        app,
+        { ...SIGNUP, admin: { ...SIGNUP.admin, email: 'ana@hotel.example' } },
+        `203.0.113.${i + 100}`,
+      );
+    }
+
+    const res = await submit(app, { ...SIGNUP, turnstileToken: 'solved' }, '203.0.113.200');
+
+    expect(res.status).toBe(201);
+  });
+});
+
+describe('password reset flooding', () => {
+  it('stops one inbox being flooded from many IPs: the address has its own limit', async () => {
+    const { app } = buildTestApp();
+    const statuses: number[] = [];
+    for (let i = 0; i < 7; i += 1) {
+      statuses.push(
+        (
+          await request(app)
+            .post('/api/auth/password-reset')
+            .set(browserHeaders)
+            .set(CLIENT_IP_HEADER, `198.51.100.${i + 1}`)
+            .send({ email: 'victima@example.com' })
+        ).status,
+      );
+    }
+
+    expect(statuses.slice(0, 5)).toEqual([204, 204, 204, 204, 204]);
+    expect(statuses.slice(5)).toEqual([429, 429]);
   });
 });

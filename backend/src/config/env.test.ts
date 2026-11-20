@@ -136,6 +136,23 @@ describe('loadEnv', () => {
     ).toBe('resend');
   });
 
+  it('boots without the Turnstile secret, in production too: the person check is just off', () => {
+    const production = {
+      ...VALID,
+      NODE_ENV: 'production',
+      OPERATIONS_ALERT_EMAIL: 'operaciones@billingsoft.net',
+      EMAIL_TRANSPORT: 'resend',
+      EMAIL_FROM: 'BillingSoft <no-reply@billingsoft.net>',
+      RESEND_API_KEY: 're_test',
+    };
+    expect(loadEnv(production).TURNSTILE_SECRET_KEY).toBeUndefined();
+    expect(
+      loadEnv({ ...production, TURNSTILE_SECRET_KEY: 'turnstile-secret-test' })
+        .TURNSTILE_SECRET_KEY,
+    ).toBe('turnstile-secret-test');
+    expect(loadEnv({ ...VALID, TURNSTILE_SECRET_KEY: '' }).TURNSTILE_SECRET_KEY).toBeUndefined();
+  });
+
   it('requires the operators’ alert address in production only', () => {
     const production = {
       ...VALID,
@@ -152,5 +169,61 @@ describe('loadEnv', () => {
     expect(
       loadEnv({ ...VALID, OPERATIONS_ALERT_EMAIL: '' }).OPERATIONS_ALERT_EMAIL,
     ).toBeUndefined();
+  });
+
+  it('allows issuing BillingSoft’s own e-CF from a test environment only outside production', () => {
+    expect(loadEnv({ ...VALID, BILLING_ISSUER_ANY_ENVIRONMENT: 'true' })).toMatchObject({
+      BILLING_ISSUER_ANY_ENVIRONMENT: 'true',
+    });
+    expect(
+      errorMessageOf({
+        ...VALID,
+        NODE_ENV: 'production',
+        EMAIL_TRANSPORT: 'resend',
+        EMAIL_FROM: 'BillingSoft <no-reply@billingsoft.net>',
+        RESEND_API_KEY: 're_test',
+        OPERATIONS_ALERT_EMAIL: 'operaciones@billingsoft.net',
+        BILLING_ISSUER_ANY_ENVIRONMENT: 'true',
+      }),
+    ).toContain('BILLING_ISSUER_ANY_ENVIRONMENT');
+  });
+
+  describe('HandyPay', () => {
+    const KEYS = { HANDYPAY_WEBHOOK_SECRET: 'whsec_1234567890' };
+
+    it('is off by default and needs nothing', () => {
+      expect(loadEnv(VALID).HANDYPAY_ENABLED).toBeUndefined();
+    });
+
+    it('needs both secrets once it is on', () => {
+      const message = errorMessageOf({ ...VALID, HANDYPAY_ENABLED: 'true' });
+      expect(message).toContain('HANDYPAY_API_KEY');
+      expect(message).toContain('HANDYPAY_WEBHOOK_SECRET');
+    });
+
+    it('refuses a sandbox key in production, and a live key anywhere else, without echoing it', () => {
+      const production = {
+        ...VALID,
+        NODE_ENV: 'production',
+        EMAIL_TRANSPORT: 'resend',
+        EMAIL_FROM: 'a@b.co',
+        RESEND_API_KEY: 'resend-key',
+        OPERATIONS_ALERT_EMAIL: 'ops@billingsoft.net',
+        ...KEYS,
+      };
+      const sandboxInProduction = errorMessageOf({
+        ...production,
+        HANDYPAY_API_KEY: 'hp_test_abcdef123456',
+      });
+      expect(sandboxInProduction).toContain('sandbox');
+      expect(sandboxInProduction).not.toContain('hp_test_abcdef123456');
+      expect(errorMessageOf({ ...production, HANDYPAY_API_KEY: 'hp_live_abcdef123456' })).toBe('');
+      expect(
+        errorMessageOf({ ...VALID, ...KEYS, HANDYPAY_API_KEY: 'hp_live_abcdef123456' }),
+      ).toContain('live');
+      expect(
+        errorMessageOf({ ...VALID, ...KEYS, HANDYPAY_API_KEY: 'sk_something_else' }),
+      ).toContain('hp_test_');
+    });
   });
 });

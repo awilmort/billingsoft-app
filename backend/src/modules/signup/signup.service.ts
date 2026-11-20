@@ -1,11 +1,19 @@
-import { TRIAL_DAYS, type ParsedSignupRequest, type SignupResponse } from '@billingsoft/shared';
+import {
+  canonicalEmail,
+  TERMS_VERSION,
+  TRIAL_DAYS,
+  type ParsedSignupRequest,
+  type SignupResponse,
+} from '@billingsoft/shared';
 import mongoose from 'mongoose';
 import { AppError } from '../../lib/errors';
 import type { Logger } from '../../lib/logger';
 import { runAsPlatform, runWithTenant } from '../../tenancy/tenantContext';
 import { recordAudit } from '../audit/audit';
 import type { AuthService } from '../auth/auth.service';
+import { Organization } from '../organizations/organization.model';
 import { duplicateOrganizationError, provisionOrganization } from '../organizations/provisioning';
+import { TermsAcceptance } from '../subscriptions/termsAcceptance.model';
 import { User } from '../users/user.model';
 
 const SIGNUP_ACTOR = 'system:signup';
@@ -29,13 +37,13 @@ export interface SignupDependencies {
  */
 export function createSignup({ logger, auth, now }: SignupDependencies) {
   return {
-    async signUp({
-      admin,
-      plan,
-      billingInterval,
-      ...business
-    }: ParsedSignupRequest): Promise<SignupResponse> {
-      if (await User.exists({ email: admin.email })) {
+    async signUp(
+      { admin, plan, billingInterval, acceptTerms: _accepted, ...business }: ParsedSignupRequest,
+      origin: { ip?: string; userAgent?: string } = {},
+    ): Promise<SignupResponse> {
+      // Any alias of an existing mailbox counts as that account: `a+1@gmail.com` is `a@gmail.com`.
+      const emailCanonical = canonicalEmail(admin.email);
+      if (await User.exists({ $or: [{ email: admin.email }, { emailCanonical }] })) {
         throw new AppError(
           409,
           'CONFLICT',
@@ -60,6 +68,34 @@ export function createSignup({ logger, auth, now }: SignupDependencies) {
                 },
                 admin,
                 session,
+              );
+              // Whoever signs up ticks the box for the terms in force: kept as the evidence of it.
+              await TermsAcceptance.create(
+                [
+                  {
+                    organizationId: provisioned.organization._id,
+                    userId: provisioned.adminUserId,
+                    version: TERMS_VERSION,
+                    context: 'signup',
+                    acceptedAt: startedAt,
+                    ...(origin.ip && { ip: origin.ip.slice(0, 64) }),
+                    ...(origin.userAgent && { userAgent: origin.userAgent.slice(0, 300) }),
+                  },
+                ],
+                { session },
+              );
+              await Organization.updateOne(
+                { _id: provisioned.organization._id },
+                {
+                  $set: {
+                    acceptedTerms: {
+                      version: TERMS_VERSION,
+                      acceptedAt: startedAt,
+                      acceptedBy: provisioned.adminUserId,
+                    },
+                  },
+                },
+                { session },
               );
               await runWithTenant(provisioned.organization._id, () =>
                 recordAudit(

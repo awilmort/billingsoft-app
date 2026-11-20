@@ -1,4 +1,4 @@
-import type { ApiErrorBody } from '@billingsoft/shared';
+import { canonicalEmail, type ApiErrorBody } from '@billingsoft/shared';
 import type { Request, RequestHandler } from 'express';
 import { ipKeyGenerator, rateLimit, type Options } from 'express-rate-limit';
 
@@ -61,6 +61,18 @@ export function passwordResetRateLimit(): RequestHandler {
   });
 }
 
+/**
+ * Password-reset emails per address per hour, whatever the client IP: the per-IP limit above stops
+ * one source, this one stops many sources flooding one person's inbox.
+ */
+export function passwordResetAddressRateLimit(): RequestHandler {
+  return limiter({
+    windowMs: 60 * MINUTE,
+    limit: 5,
+    keyGenerator: (req) => `address|${(req.body as { email: string }).email}`,
+  });
+}
+
 /** Requests per signed-in user per hour, for actions that send email (verification links). */
 export function perUserHourlyRateLimit(limit: number): RequestHandler {
   return limiter({
@@ -94,6 +106,28 @@ export function contactRateLimit(): RequestHandler {
 export function signupRateLimit(): RequestHandler {
   return limiter({ windowMs: 60 * MINUTE, limit: 5, keyGenerator: clientKey });
 }
+
+/** Sign-up attempts per mailbox (every alias of it counts as one) per hour, whatever the IP. */
+export function signupMailboxRateLimit(): RequestHandler {
+  return limiter({
+    windowMs: 60 * MINUTE,
+    limit: 5,
+    keyGenerator: (req) =>
+      `mailbox|${canonicalEmail((req.body as { admin: { email: string } }).admin.email)}`,
+  });
+}
+
+/**
+ * Sign-ups across every client per hour: a ceiling a botnet rotating IPs and mailboxes cannot go
+ * past, however many it has. Generous for real demand; raise it when demand outgrows it.
+ */
+export const SIGNUPS_PER_HOUR = 60;
+export function signupCeilingRateLimit(limit = SIGNUPS_PER_HOUR): RequestHandler {
+  return limiter({ windowMs: 60 * MINUTE, limit, keyGenerator: () => 'all' });
+}
+
+/** Invitations a signed-in user may send per hour: each emails a stranger from BillingSoft's domain. */
+export const INVITATIONS_PER_HOUR = 20;
 
 /**
  * Requests per client IP over 15 minutes on the peer endpoints (`/fe/*`), which other taxpayers'

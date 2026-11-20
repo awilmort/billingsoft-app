@@ -1,17 +1,23 @@
-import type {
-  InviteUserRequest,
-  RoleChoice,
-  TeamMember,
-  UpdateMembershipRequest,
+import {
+  canonicalEmail,
+  type Invitation as InvitationBody,
+  type InviteUserRequest,
+  type RoleChoice,
+  type TeamMember,
+  type UpdateMembershipRequest,
 } from '@billingsoft/shared';
 import mongoose, { Types } from 'mongoose';
 import { AppError } from '../../lib/errors';
 import type { Logger } from '../../lib/logger';
 import { currentOrganizationId } from '../../tenancy/tenantContext';
 import { userActor } from '../../lib/actor';
+import type { EmailSender } from '../../lib/email';
+import { generateToken, hashToken } from '../../lib/token';
 import { recordAudit } from '../audit/audit';
 import type { AuditAction } from '../audit/auditEvent.model';
-import type { AuthService } from '../auth/auth.service';
+import { invitationEmail } from '../auth/auth.emails';
+import { Invitation } from '../invitations/invitation.model';
+import { INVITATION_TTL_DAYS, INVITATION_TTL_MS } from '../invitations/invitations.service';
 import { OrganizationMembership } from '../memberships/membership.model';
 import { Organization } from '../organizations/organization.model';
 import { Role } from '../roles/role.model';
@@ -20,8 +26,10 @@ import { User } from './user.model';
 
 export interface TeamDependencies {
   logger: Logger;
-  /** Emails a new user the link to choose their password. */
-  auth: Pick<AuthService, 'sendAccountSetup'>;
+  /** Sends the invitations. */
+  emailSender: EmailSender;
+  /** The dashboard's origin, the base of the link in an invitation. */
+  appOrigin: string;
   /** Knows whether the plan has a user left to give. */
   subscriptions: Pick<Subscriptions, 'assertUserSeatAvailable'>;
   now: () => Date;
@@ -38,13 +46,25 @@ const refused = (status: 404 | 409 | 400, message: string, field?: string) =>
   );
 
 /**
+ * Invitations an Organization may have waiting at once. Each one e-mails a stranger from
+ * BillingSoft's domain, so the number is bounded whatever the plan's seats (a trial's included).
+ */
+export const MAX_PENDING_INVITATIONS = 25;
+
+/**
  * The current Organization's users (implementation plan 8.2): inviting, changing a role,
  * deactivating and reactivating a membership. Memberships are global records, so every query here
  * names the Organization. Each change commits with its audit record. The owner's membership and
  * one's own are never changed here: an Organization always keeps an owner, and nobody locks
  * themselves out or promotes themselves.
  */
-export function createTeam({ logger, auth, subscriptions, now }: TeamDependencies) {
+export function createTeam({
+  logger,
+  emailSender,
+  appOrigin,
+  subscriptions,
+  now,
+}: TeamDependencies) {
   const organizationId = () => currentOrganizationId('Managing users');
 
   async function roleChoices(): Promise<RoleChoice[]> {
@@ -93,8 +113,32 @@ export function createTeam({ logger, auth, subscriptions, now }: TeamDependencie
     return membership;
   }
 
+  const pendingInvitations = () =>
+    Invitation.find({
+      organizationId: organizationId(),
+      state: 'pending',
+      expiresAt: { $gt: now() },
+    }).sort({ createdAt: -1 });
+
+  const toInvitation = (
+    invitation: InstanceType<typeof Invitation>,
+    roleName: string | null,
+  ): InvitationBody => ({
+    id: String(invitation._id),
+    name: invitation.name,
+    email: invitation.email,
+    roleId: String(invitation.roleId),
+    roleName,
+    invitedAt: invitation.createdAt.toISOString(),
+    expiresAt: invitation.expiresAt.toISOString(),
+  });
+
   return {
-    async list(): Promise<{ members: TeamMember[]; roles: RoleChoice[] }> {
+    async list(): Promise<{
+      members: TeamMember[];
+      roles: RoleChoice[];
+      invitations: InvitationBody[];
+    }> {
       const [memberships, roles] = await Promise.all([
         OrganizationMembership.find({ organizationId: organizationId() }),
         roleChoices(),
@@ -112,61 +156,132 @@ export function createTeam({ logger, auth, subscriptions, now }: TeamDependencie
         ),
       );
       members.sort((a, b) => a.name.localeCompare(b.name, 'es') || a.email.localeCompare(b.email));
-      return { members, roles };
+      const roleNamesById = new Map(roles.map((role) => [role.id, role.name]));
+      const invitations = (await pendingInvitations()).map((invitation) =>
+        toInvitation(invitation, roleNamesById.get(String(invitation.roleId)) ?? null),
+      );
+      return { members, roles, invitations };
     },
 
     /**
-     * Gives `email` a membership with `roleId`. A person already in BillingSoft keeps their account
-     * (and name); a new one is created and emailed a link to choose a password.
+     * Invites `email` with `roleId`: e-mails them a link, and adds them only if they accept it
+     * (invitations.service.ts). Nothing here depends on whether the address already has a
+     * BillingSoft account, so the answer never reveals it. Inviting an address that already has a
+     * waiting invitation replaces it — a fresh link, the role chosen now — which is how one is sent
+     * again. Someone already in the Organization is refused: the inviter sees their own members.
      */
-    async invite(request: InviteUserRequest, actorId: Types.ObjectId): Promise<TeamMember> {
+    async invite(request: InviteUserRequest, actorId: Types.ObjectId): Promise<InvitationBody> {
       const role = await requireRole(request.roleId);
       const email = request.email.trim().toLowerCase();
-      const existing = await User.findOne({ email }).select('+passwordHash');
-      if (existing && !existing.isActive) {
-        throw refused(409, 'Este usuario está desactivado en BillingSoft.', 'email');
-      }
-      if (existing) {
-        const membership = await OrganizationMembership.findOne({
-          organizationId: organizationId(),
-          userId: existing._id,
-        });
-        if (membership) {
-          throw refused(
-            409,
-            membership.isActive
-              ? 'Esta persona ya forma parte de la organización.'
-              : 'Esta persona ya fue desactivada en la organización: reactívela.',
-            'email',
-          );
-        }
+      const emailCanonical = canonicalEmail(email);
+
+      const account = await User.exists({ $or: [{ email }, { emailCanonical }] });
+      const membership = account
+        ? await OrganizationMembership.findOne({
+            organizationId: organizationId(),
+            userId: account._id,
+          })
+        : null;
+      if (membership) {
+        throw refused(
+          409,
+          membership.isActive
+            ? 'Esta persona ya forma parte de la organización.'
+            : 'Esta persona ya fue desactivada en la organización: reactívela.',
+          'email',
+        );
       }
 
       await subscriptions.assertUserSeatAvailable();
-      const { user, membership } = await mongoose.connection.transaction(async (session) => {
-        const user =
-          existing ?? (await User.create([{ email, name: request.name }], { session }))[0]!;
-        const [membership] = await OrganizationMembership.create(
-          [{ userId: user._id, organizationId: organizationId(), roleId: role._id }],
+      const waiting = await pendingInvitations();
+      const replacing = waiting.some((invitation) => invitation.emailCanonical === emailCanonical);
+      if (!replacing && waiting.length >= MAX_PENDING_INVITATIONS) {
+        throw refused(
+          409,
+          `Ya hay ${MAX_PENDING_INVITATIONS} invitaciones pendientes. Espere a que las acepten o cancele alguna.`,
+          'email',
+        );
+      }
+
+      const token = generateToken();
+      const at = now();
+      const invitation = await mongoose.connection.transaction(async (session) => {
+        await Invitation.updateMany(
+          { organizationId: organizationId(), emailCanonical, state: 'pending' },
+          { state: 'revoked', resolvedAt: at },
+          { session },
+        );
+        const [created] = await Invitation.create(
+          [
+            {
+              organizationId: organizationId(),
+              email,
+              emailCanonical,
+              name: request.name,
+              roleId: role._id,
+              invitedBy: actorId,
+              tokenHash: hashToken(token),
+              expiresAt: new Date(at.getTime() + INVITATION_TTL_MS),
+            },
+          ],
           { session },
         );
         await recordAudit(
           {
             actor: userActor(actorId),
             action: 'user.invited',
-            targetUserId: user._id,
             details: { email, role: role.name },
           },
           logger,
           session,
         );
-        return { user, membership: membership! };
+        return created!;
       });
-      if (!existing) {
-        const organization = await Organization.findById(organizationId());
-        await auth.sendAccountSetup(user, organization!.razonSocial, now());
-      }
-      return memberOf(membership, user, role.name);
+
+      const [organization, inviter] = await Promise.all([
+        Organization.findById(organizationId()),
+        User.findById(actorId, { name: 1 }),
+      ]);
+      const link = `${appOrigin}/aceptar-invitacion?token=${encodeURIComponent(token)}`;
+      // In the background: how long sending takes must not tell whether the address has an account.
+      emailSender
+        .send(
+          invitationEmail(
+            email,
+            organization!.razonSocial,
+            inviter?.name ?? 'Un administrador',
+            link,
+            INVITATION_TTL_DAYS,
+            appOrigin,
+          ),
+        )
+        .catch((err: unknown) => {
+          logger.error({ err, purpose: 'invitation' }, 'Email delivery failed');
+        });
+      return toInvitation(invitation, role.name);
+    },
+
+    /** Cancels a waiting invitation: its link stops working. */
+    async revokeInvitation(invitationId: string, actorId: Types.ObjectId): Promise<void> {
+      await mongoose.connection.transaction(async (session) => {
+        const invitation = Types.ObjectId.isValid(invitationId)
+          ? await Invitation.findOneAndUpdate(
+              { _id: invitationId, organizationId: organizationId(), state: 'pending' },
+              { state: 'revoked', resolvedAt: now() },
+              { session },
+            )
+          : null;
+        if (!invitation) throw refused(404, 'Invitación no encontrada.');
+        await recordAudit(
+          {
+            actor: userActor(actorId),
+            action: 'invitation.revoked',
+            details: { email: invitation.email },
+          },
+          logger,
+          session,
+        );
+      });
     },
 
     /** Applies a role change and/or (de)activation to `userId`'s membership. */

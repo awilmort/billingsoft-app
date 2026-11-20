@@ -9,6 +9,8 @@ import type { OrganizationDocument } from '../../tenancy/organizationResolution'
 export interface IssuerDependencies {
   /** The company's own RNC (`DGII_DIRECTORY_RNC`); none when the API is not told it. */
   rnc?: string;
+  /** Development only: issue from any DGII environment, not only production (`BILLING_ISSUER_ANY_ENVIRONMENT`). */
+  anyEnvironment?: boolean;
   logger: Logger;
   now: () => Date;
 }
@@ -25,7 +27,12 @@ export interface ResolvedIssuer {
  * issues from — and it must be active, in DGII's production environment, with a certificate that
  * signs. Without it payments are still recorded; their e-CF waits.
  */
-export function createIssuerResolver({ rnc, logger, now }: IssuerDependencies) {
+export function createIssuerResolver({
+  rnc,
+  anyEnvironment = false,
+  logger,
+  now,
+}: IssuerDependencies) {
   return {
     /** The RNC the issuer is looked up by, if the API was told it. */
     rnc,
@@ -48,7 +55,7 @@ export function createIssuerResolver({ rnc, logger, now }: IssuerDependencies) {
       const ref = { id: String(organization._id), razonSocial: organization.razonSocial };
       const state = !organization.isActive
         ? 'inactive'
-        : organization.ambiente !== 'ecf'
+        : organization.ambiente !== 'ecf' && !anyEnvironment
           ? 'not_production'
           : (await hasWorkingCertificate(organization))
             ? 'ready'

@@ -1,4 +1,5 @@
 import {
+  acceptTermsRequestSchema,
   changeSubscriptionRequestSchema,
   type ChangeSubscriptionRequest,
   type SubscriptionResponse,
@@ -27,11 +28,22 @@ export function subscriptionHandlers(subscriptions: Pick<Subscriptions, 'current
  * behind `tenantFromSession`; needs `billing.subscription.manage`, like the amounts it shows.
  */
 export function subscriptionRouter(
-  subscriptions: Pick<Subscriptions, 'current' | 'change'>,
+  subscriptions: Pick<Subscriptions, 'current' | 'change' | 'acceptTerms'>,
+  /** The card on file and card payments (`/payment-method`, `/charges`): when HandyPay is wired. */
+  collections?: Router,
 ): Router {
   const router = Router();
   router.use(requirePermission('billing.subscription.manage'));
+  if (collections) router.use(collections);
   router.get('/', subscriptionHandlers(subscriptions).get);
+  // The Organization accepts the terms and conditions in force (asked again whenever they change).
+  router.post('/terms', validateBody(acceptTermsRequestSchema), async (req, res) => {
+    await subscriptions.acceptTerms(req.user!.userId, 'login', {
+      ip: req.ip,
+      userAgent: req.get('user-agent'),
+    });
+    res.status(204).end();
+  });
   router.patch('/', validateBody(changeSubscriptionRequestSchema), async (req, res) => {
     const body: SubscriptionResponse = {
       subscription: await subscriptions.change(

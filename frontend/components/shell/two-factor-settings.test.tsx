@@ -110,9 +110,24 @@ describe('two-step verification settings', () => {
       />,
     );
 
+    fireEvent.change(screen.getByLabelText('Contraseña actual'), {
+      target: { value: 'incorrecta' },
+    });
     fireEvent.click(screen.getByRole('button', { name: 'Desactivar' }));
 
     expect(await screen.findByText('La contraseña no es correcta.')).toBeDefined();
     expect(onChanged).not.toHaveBeenCalled();
+  });
+
+  it('asks for the password itself, without calling the API, when it is empty', async () => {
+    const disable = vi.fn();
+    renderWithProviders(
+      <SecurityPage enabled calls={fakeCalls({ disable })} onChanged={vi.fn()} />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Desactivar' }));
+
+    expect(await screen.findByText('Ingrese su contraseña.')).toBeDefined();
+    expect(disable).not.toHaveBeenCalled();
   });
 });

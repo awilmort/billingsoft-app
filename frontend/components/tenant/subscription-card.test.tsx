@@ -13,6 +13,10 @@ const subscription = (billedBy: 'billingsoft' | 'partner') => ({
   plan: 'essential',
   billingInterval: 'monthly',
   status: 'active',
+  prepaid: false,
+  term: null,
+  termsAccepted: true,
+  priceChange: null,
   billedBy,
   charge: { price: 475, discountAmount: 0, total: 475 },
   period: { start: '2026-11-01T04:00:00.000Z', end: '2026-12-01T04:00:00.000Z' },
@@ -23,6 +27,7 @@ const subscription = (billedBy: 'billingsoft' | 'partner') => ({
     extra: 10,
     overageUnitPrice: 4.75,
     overageAmount: 47.5,
+    packs: 0,
   },
 });
 

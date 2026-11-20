@@ -165,29 +165,17 @@ describe('ReceivedDetail', () => {
     expect(sentBody(fetchMock, index)).toEqual({ decision: 'approved' });
   });
 
-  it('rejects the document with its reason, showing the API’s refusal next to the field', async () => {
-    let attempts = 0;
+  it('asks for the reason itself before sending anything, then rejects the document with it', async () => {
     const fetchMock = stubApi({
       [PATH]: { status: 200, body: { document: DETAIL } },
-      [`POST ${PATH}/decision`]: () =>
-        ++attempts === 1
-          ? {
-              status: 400,
-              body: {
-                error: {
-                  code: 'VALIDATION_ERROR',
-                  message: 'Revise los datos ingresados.',
-                  fields: { reason: 'Indique el motivo del rechazo.' },
-                },
-              },
-            }
-          : { status: 201, body: { document: DECIDED } },
+      [`POST ${PATH}/decision`]: { status: 201, body: { document: DECIDED } },
     });
     renderAsTenantPage(<ReceivedDetail id={DETAIL.id} />);
 
     fireEvent.click(await screen.findByLabelText('Rechazar'));
     fireEvent.click(screen.getByRole('button', { name: 'Rechazar documento' }));
     expect(await screen.findByText('Indique el motivo del rechazo.')).toBeDefined();
+    expect(requestsMade(fetchMock)).not.toContain(`POST ${PATH}/decision`);
 
     fireEvent.change(screen.getByLabelText('Motivo del rechazo'), {
       target: { value: 'Mercancía no recibida' },
@@ -200,6 +188,31 @@ describe('ReceivedDetail', () => {
       decision: 'rejected',
       reason: 'Mercancía no recibida',
     });
+  });
+
+  it('shows what the API still refuses next to the field', async () => {
+    stubApi({
+      [PATH]: { status: 200, body: { document: DETAIL } },
+      [`POST ${PATH}/decision`]: {
+        status: 400,
+        body: {
+          error: {
+            code: 'VALIDATION_ERROR',
+            message: 'Revise los datos ingresados.',
+            fields: { reason: 'El DGII no acepta ese motivo.' },
+          },
+        },
+      },
+    });
+    renderAsTenantPage(<ReceivedDetail id={DETAIL.id} />);
+
+    fireEvent.click(await screen.findByLabelText('Rechazar'));
+    fireEvent.change(screen.getByLabelText('Motivo del rechazo'), {
+      target: { value: 'No lo pedí' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Rechazar documento' }));
+
+    expect(await screen.findByText('El DGII no acepta ese motivo.')).toBeDefined();
   });
 
   it('offers no decision to a role that can only view', async () => {

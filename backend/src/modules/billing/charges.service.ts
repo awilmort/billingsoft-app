@@ -24,6 +24,7 @@ import type { OrganizationDocument } from '../../tenancy/organizationResolution'
 import { isPartnerPlan } from '../organizations/apiAccess';
 import { Organization } from '../organizations/organization.model';
 import { billingOf } from '../subscriptions/billing';
+import { isPrepaid } from '../subscriptions/entitlement';
 import { transactionsByOrganization } from '../subscriptions/usage';
 import { BillingCharge, type BillingChargeAttributes } from './billingCharge.model';
 import { BillingPayment } from './billingPayment.model';
@@ -42,7 +43,7 @@ import { getBillingSettings } from './settings';
 
 export type ChargeDocument = HydratedDocument<BillingChargeAttributes>;
 
-const PLAN_NAME_ES: Record<PricedPlanId, string> = {
+export const PLAN_NAME_ES: Record<PricedPlanId, string> = {
   essential: 'Esencial',
   pro: 'Pro',
   max: 'Max',
@@ -67,6 +68,9 @@ export function notChargedReason(
   if (!pricedPlanOf(organization.plan)) return 'custom';
   return undefined;
 }
+
+/** Charges paid by card when they are made: outside the monthly run and its one-a-month rule. */
+const CARD_CHARGE_KINDS = ['subscription', 'pack'] as const;
 
 const shorten = (text: string, length: number) =>
   text.length > length ? `${text.slice(0, length - 1)}…` : text;
@@ -342,11 +346,14 @@ export function createCharges({ logger, now, emailSender, appOrigin }: ChargesDe
     if ((reason && !owesPricedTerms) || (options.respectPause && organization.billing?.paused)) {
       return skip('not_chargeable');
     }
+    // One BillingSoft charges directly pays in advance, by card: nothing is left to charge in arrears.
+    if (isPrepaid(organization, issuerId)) return skip('not_chargeable');
     if (dominicanPeriod(organization.createdAt) > period) return skip('nothing_to_charge');
 
     const existing = await BillingCharge.findOne({
       organizationId: organization._id,
       isCurrent: true,
+      kind: { $nin: [...CARD_CHARGE_KINDS] },
       period,
     });
     if (existing) return { document: existing, created: false, reason: 'exists' };
@@ -410,6 +417,7 @@ export function createCharges({ logger, now, emailSender, appOrigin }: ChargesDe
         (await BillingCharge.findOne({
           organizationId: organization._id,
           isCurrent: true,
+          kind: { $nin: [...CARD_CHARGE_KINDS] },
           period,
         }));
       if (raced) return { document: raced, created: false, reason: 'exists' };
@@ -470,6 +478,9 @@ export function createCharges({ logger, now, emailSender, appOrigin }: ChargesDe
       if (!charge) throw new AppError(404, 'NOT_FOUND', 'Cobro no encontrado.');
       if (charge.status === 'void') {
         throw new AppError(409, 'CONFLICT', 'Este cobro ya está anulado.');
+      }
+      if (charge.status === 'refunded') {
+        throw new AppError(409, 'CONFLICT', 'Este cobro fue reembolsado: ya no debe nada.');
       }
       if (await BillingPayment.exists({ chargeId: charge._id, status: 'recorded' })) {
         throw new AppError(409, 'CONFLICT', 'Este cobro tiene pagos. Revierta los pagos primero.');

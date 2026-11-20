@@ -5,6 +5,7 @@ import { pinoHttp } from 'pino-http';
 import type { Env } from './config/env';
 import type { EmailSender } from './lib/email';
 import type { Logger } from './lib/logger';
+import { createTurnstile, type Turnstile } from './lib/turnstile';
 import { createSecretBox } from './lib/secretBox';
 import { csrfGuard } from './middleware/csrf';
 import { requireEdgeSecret } from './middleware/edge';
@@ -24,7 +25,10 @@ import type { DataKeyProvider } from './modules/certificates/dataKeys';
 import { contactRouter } from './modules/contact/contact.routes';
 import { signupRouter } from './modules/signup/signup.routes';
 import { createSignup } from './modules/signup/signup.service';
+import { createInvitations } from './modules/invitations/invitations.service';
 import { subscriptionRouter } from './modules/subscriptions/subscriptions.routes';
+import { createPriceChanges } from './modules/billing/priceChanges.service';
+import { createEntitlements } from './modules/subscriptions/entitlements.service';
 import { createSubscriptions } from './modules/subscriptions/subscriptions.service';
 import { customersRouter } from './modules/customers/customers.routes';
 import { createDgiiClients } from './modules/dgii/clients';
@@ -69,6 +73,16 @@ import { billingRouter } from './modules/billing/billing.routes';
 import { publicRouter } from './modules/billing/public.routes';
 import { createCharges } from './modules/billing/charges.service';
 import { createPayments } from './modules/billing/payments.service';
+import {
+  collectionsRouter,
+  handyPayWebhookRouter,
+  isHandyPayWebhook,
+  WEBHOOK_PATH,
+} from './modules/collections/collections.routes';
+import { createCollections } from './modules/collections/collections.service';
+import { createCollectionDiagnostics } from './modules/collections/diagnostics';
+import { keyMode } from './modules/collections/handypay.client';
+import type { CollectionProvider } from './modules/collections/provider';
 import { createIssuerResolver } from './modules/billing/issuer';
 import { createPlatformOrganizationsService } from './modules/platform/platformOrganizations.service';
 import { PlatformUser } from './modules/platform/platformUser.model';
@@ -98,6 +112,11 @@ export type AppConfig = Pick<
   | 'EDGE_SECRET'
   | 'TOTP_ENCRYPTION_KEY'
   | 'CONTACT_NOTIFICATION_EMAIL'
+  | 'TURNSTILE_SECRET_KEY'
+  | 'HANDYPAY_API_KEY'
+  | 'HANDYPAY_WEBHOOK_SECRET'
+  | 'SUBSCRIPTION_ENFORCEMENT'
+  | 'BILLING_ISSUER_ANY_ENVIRONMENT'
 >;
 
 /** External services and the clock, injected so tests can stand them in. */
@@ -112,8 +131,12 @@ export interface AppDependencies {
   /** Where the polling job and the routes meet: what the status streams tell the dashboards. */
   documentEvents: DocumentEvents;
   now: () => Date;
+  /** HandyPay, when card collection is on; absent otherwise. Injected in tests. */
+  collectionProvider?: CollectionProvider;
   /** How DGII is called: injected in tests, the global `fetch` otherwise. */
   fetch?: typeof fetch;
+  /** The person check on public forms: built from `TURNSTILE_SECRET_KEY` unless injected (tests). */
+  turnstile?: Turnstile;
 }
 
 /**
@@ -151,7 +174,10 @@ export function createApp(
   // Small bodies everywhere but a data set's upload, which its own router reads after the
   // permission check (modules/certification/certification.routes.ts).
   const smallJson = express.json({ limit: '100kb' });
-  app.use((req, res, next) => (isSetUpload(req) ? next() : smallJson(req, res, next)));
+  // ...and HandyPay's webhook, whose signature is over the exact bytes it sent.
+  app.use((req, res, next) =>
+    isSetUpload(req) || isHandyPayWebhook(req) ? next() : smallJson(req, res, next),
+  );
 
   // Public and outside the edge check: Render's health check calls it directly.
   app.use(
@@ -171,9 +197,23 @@ export function createApp(
   });
   const platformAuth = createPlatformAuthService({ logger, totpSecrets });
   const twoFactor = createTwoFactorService(totpSecrets);
-  const subscriptions = createSubscriptions({ logger, now });
   // What BillingSoft charges its Organizations (§4.6), issuing from the company's own Organization.
-  const billingIssuer = createIssuerResolver({ rnc: config.DGII_DIRECTORY_RNC, logger, now });
+  const billingIssuer = createIssuerResolver({
+    rnc: config.DGII_DIRECTORY_RNC,
+    anyEnvironment: config.BILLING_ISSUER_ANY_ENVIRONMENT === 'true',
+    logger,
+    now,
+  });
+  const subscriptions = createSubscriptions({ logger, now, issuer: billingIssuer });
+  // What an Organization may issue: nothing unpaid, and no more transactions than it paid for.
+  const entitlements = createEntitlements({
+    logger,
+    now,
+    emailSender,
+    appOrigin: config.APP_ORIGIN,
+    issuer: billingIssuer,
+    enforced: config.SUBSCRIPTION_ENFORCEMENT === 'true',
+  });
   const billingCharges = createCharges({
     logger,
     now,
@@ -182,7 +222,21 @@ export function createApp(
   });
   const billingReads = createBillingReads({ issuer: billingIssuer, logger, now });
   const partnerStatements = createPartnerStatement({ logger, now });
-  const team = createTeam({ logger, auth, subscriptions, now });
+  const team = createTeam({
+    logger,
+    emailSender,
+    appOrigin: config.APP_ORIGIN,
+    subscriptions,
+    now,
+  });
+  const invitations = createInvitations({ logger, subscriptions, now });
+  const turnstile =
+    dependencies.turnstile ??
+    createTurnstile({
+      secret: config.TURNSTILE_SECRET_KEY,
+      logger,
+      fetch: dependencies.fetch,
+    });
   const certificateCustody = createCertificateCustody({ dataKeys, logger, now });
 
   // Issuing and sending documents (implementation plans 2–6), each Organization with its own DGII
@@ -203,6 +257,7 @@ export function createApp(
     ecfSigning,
     logger,
     now,
+    entitlements,
   });
   const dgiiClients = createDgiiClients({
     custody: certificateCustody,
@@ -227,6 +282,35 @@ export function createApp(
     appOrigin: config.APP_ORIGIN,
     issuer: billingIssuer,
     invoicing,
+  });
+  // Card collection through HandyPay (docs/HANDYPAY_INTEGRATION_PLAN.md); without a provider, off.
+  const collections = createCollections({
+    logger,
+    now,
+    emailSender,
+    appOrigin: config.APP_ORIGIN,
+    provider: dependencies.collectionProvider,
+    ...(config.HANDYPAY_API_KEY && { apiKeyMode: keyMode(config.HANDYPAY_API_KEY) }),
+    payments: billingPayments,
+    issuer: billingIssuer,
+  });
+  const collectionDiagnostics = createCollectionDiagnostics({
+    logger,
+    now,
+    provider: dependencies.collectionProvider,
+    ...(config.HANDYPAY_API_KEY && { apiKeyMode: keyMode(config.HANDYPAY_API_KEY) }),
+    issuer: billingIssuer,
+    enforced: config.SUBSCRIPTION_ENFORCEMENT === 'true',
+  });
+  // Price changes for Organizations already subscribed: told in advance, confirmed by each.
+  const priceChanges = createPriceChanges({
+    logger,
+    now,
+    emailSender,
+    appOrigin: config.APP_ORIGIN,
+    ...(collections.enabled() && {
+      stopRenewal: (organizationId, by) => collections.cancel(organizationId, by),
+    }),
   });
   const certification = createCertification({
     ecfSigning,
@@ -276,10 +360,18 @@ export function createApp(
   browserApi.use(
     '/contact',
     marketingEndpoint(
-      contactRouter({ emailSender, logger, notificationEmail: config.CONTACT_NOTIFICATION_EMAIL }),
+      contactRouter({
+        emailSender,
+        logger,
+        turnstile,
+        notificationEmail: config.CONTACT_NOTIFICATION_EMAIL,
+      }),
     ),
   );
-  browserApi.use('/signup', marketingEndpoint(signupRouter(createSignup({ logger, auth, now }))));
+  browserApi.use(
+    '/signup',
+    marketingEndpoint(signupRouter(createSignup({ logger, auth, now }), turnstile)),
+  );
 
   // admin.billingsoft.net: platform operators only.
   browserApi.use(
@@ -314,6 +406,9 @@ export function createApp(
             now,
             charges: billingCharges,
             payments: billingPayments,
+            collections,
+            diagnostics: collectionDiagnostics,
+            priceChanges,
             reads: billingReads,
             issuer: billingIssuer,
           }),
@@ -326,7 +421,7 @@ export function createApp(
   // app.billingsoft.net: Organization users.
   browserApi.use(
     surfaceRouter(config.APP_ORIGIN, 'tenant', now, (router) => {
-      router.use('/auth', authRouter(auth, now));
+      router.use('/auth', authRouter(auth, invitations, turnstile, now));
       router.use(
         '/me/totp',
         requireAuth,
@@ -401,7 +496,10 @@ export function createApp(
         '/subscription',
         requireAuth,
         tenantFromSession,
-        subscriptionRouter(subscriptions),
+        subscriptionRouter(
+          subscriptions,
+          collectionsRouter({ collections, subscriptions, logger, now }),
+        ),
       );
       router.use('/partner', requireAuth, tenantFromSession, partnerRouter(partnerStatements));
       router.use(
@@ -447,6 +545,14 @@ export function createApp(
       now,
     }),
   );
+
+  // HandyPay's webhook, straight to the API: authenticated by its signature, not by a session.
+  if (config.HANDYPAY_WEBHOOK_SECRET && dependencies.collectionProvider) {
+    app.use(
+      WEBHOOK_PATH,
+      handyPayWebhookRouter({ collections, secret: config.HANDYPAY_WEBHOOK_SECRET, logger }),
+    );
+  }
 
   // Other taxpayers' systems, straight to api.billingsoft.net (implementation plan 7.1).
   app.use(

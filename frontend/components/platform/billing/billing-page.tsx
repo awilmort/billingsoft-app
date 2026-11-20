@@ -5,6 +5,7 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { FormError } from '@/components/auth/form-parts';
 import { ChargesTab } from '@/components/platform/billing/charges-tab';
+import { DiagnosticsTab } from '@/components/platform/billing/diagnostics-tab';
 import { OrganizationsTab } from '@/components/platform/billing/organizations-tab';
 import { OverviewCards, type BillingTab } from '@/components/platform/billing/overview-cards';
 import { PaymentsTab } from '@/components/platform/billing/payments-tab';
@@ -20,6 +21,7 @@ export const BILLING_TABS: readonly BillingTab[] = [
   'organizations',
   'plans',
   'settings',
+  'diagnostics',
 ];
 
 /**
@@ -84,6 +86,7 @@ export function BillingPage() {
         {tab === 'organizations' && <OrganizationsTab />}
         {tab === 'plans' && <PlansTab />}
         {tab === 'settings' && <SettingsTab />}
+        {tab === 'diagnostics' && <DiagnosticsTab />}
       </div>
     </div>
   );

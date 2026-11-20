@@ -1,9 +1,14 @@
 'use client';
 
-import { inviteUserRequestSchema, type RoleChoice, type TeamMember } from '@billingsoft/shared';
+import {
+  inviteUserRequestSchema,
+  type Invitation,
+  type RoleChoice,
+  type TeamMember,
+} from '@billingsoft/shared';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Loader2, UserPlus } from 'lucide-react';
-import { useTranslations } from 'next-intl';
+import { useFormatter, useTranslations } from 'next-intl';
 import { useState } from 'react';
 import type { z } from 'zod';
 import { FormError, FormField, FormStatus, SelectField } from '@/components/auth/form-parts';
@@ -30,6 +35,9 @@ export function UsersView() {
       {team.data && (
         <>
           <InviteForm roles={team.data.roles} />
+          {team.data.invitations.length > 0 && (
+            <InvitationsTable invitations={team.data.invitations} />
+          )}
           <div className="overflow-x-auto rounded-xl border bg-card">
             <table className="w-full text-left text-sm">
               <thead className="border-b text-muted-foreground">
@@ -67,7 +75,7 @@ interface InviteValues {
 function InviteForm({ roles }: { roles: RoleChoice[] }) {
   const t = useTranslations('tenant.users');
   const queryClient = useQueryClient();
-  const [invited, setInvited] = useState<TeamMember>();
+  const [invitedEmail, setInvitedEmail] = useState<string>();
   const { form, error, submitWith, pending } = useApiForm<
     InviteValues,
     z.output<typeof inviteUserRequestSchema>
@@ -75,8 +83,8 @@ function InviteForm({ roles }: { roles: RoleChoice[] }) {
   const { errors } = form.formState;
 
   const onSubmit = submitWith(async (request) => {
-    setInvited(undefined);
-    setInvited((await api.inviteUser(request)).member);
+    setInvitedEmail(undefined);
+    setInvitedEmail((await api.inviteUser(request)).invitation.email);
     form.reset();
     await queryClient.invalidateQueries({ queryKey: TEAM_QUERY_KEY });
   });
@@ -114,19 +122,94 @@ function InviteForm({ roles }: { roles: RoleChoice[] }) {
         {pending ? <Loader2 className="animate-spin" aria-hidden /> : <UserPlus aria-hidden />}
         {pending ? t('inviting') : t('invite')}
       </Button>
-      {invited && (
+      {invitedEmail && (
         <div className="sm:col-span-2">
-          <FormStatus>
-            {invited.pending
-              ? t('invitedNew', { email: invited.email })
-              : t('invitedExisting', { email: invited.email })}
-          </FormStatus>
+          {/* The same words whether or not the address has an account: the API never says. */}
+          <FormStatus>{t('invited', { email: invitedEmail })}</FormStatus>
         </div>
       )}
       <div className="sm:col-span-2">
         <FormError error={error} />
       </div>
     </form>
+  );
+}
+
+/** Invitations waiting for an answer: sent again, or cancelled (their link stops working). */
+function InvitationsTable({ invitations }: { invitations: Invitation[] }) {
+  const t = useTranslations('tenant.users');
+  return (
+    <div className="flex flex-col gap-2">
+      <h2 className="font-semibold">{t('invitationsTitle')}</h2>
+      <div className="overflow-x-auto rounded-xl border bg-card">
+        <table className="w-full text-left text-sm">
+          <thead className="border-b text-muted-foreground">
+            <tr>
+              <th scope="col" className="px-4 py-3 font-medium">
+                {t('name')}
+              </th>
+              <th scope="col" className="px-4 py-3 font-medium">
+                {t('role')}
+              </th>
+              <th scope="col" className="px-4 py-3 font-medium">
+                {t('status')}
+              </th>
+            </tr>
+          </thead>
+          <tbody className="divide-y">
+            {invitations.map((invitation) => (
+              <InvitationRow key={invitation.id} invitation={invitation} />
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
+function InvitationRow({ invitation }: { invitation: Invitation }) {
+  const t = useTranslations('tenant.users');
+  const format = useFormatter();
+  const queryClient = useQueryClient();
+  const refresh = () => queryClient.invalidateQueries({ queryKey: TEAM_QUERY_KEY });
+  const resend = useSubmit(async () => {
+    await api.inviteUser({
+      name: invitation.name,
+      email: invitation.email,
+      roleId: invitation.roleId,
+    });
+    await refresh();
+  });
+  const cancel = useSubmit(async () => {
+    await api.revokeInvitation(invitation.id);
+    await refresh();
+  });
+  const busy = resend.pending || cancel.pending;
+
+  return (
+    <tr>
+      <td className="px-4 py-3">
+        {invitation.name}
+        <span className="block text-muted-foreground">{invitation.email}</span>
+      </td>
+      <td className="px-4 py-3">{invitation.roleName}</td>
+      <td className="px-4 py-3">
+        <span className="flex flex-wrap items-center gap-2">
+          <Badge variant="warning">
+            {t('invitationExpires', {
+              date: format.dateTime(new Date(invitation.expiresAt), { dateStyle: 'medium' }),
+            })}
+          </Badge>
+          <Button variant="outline" size="sm" disabled={busy} onClick={() => void resend.submit()}>
+            {t('resend')}
+          </Button>
+          <Button variant="outline" size="sm" disabled={busy} onClick={() => void cancel.submit()}>
+            {t('cancelInvitation')}
+          </Button>
+        </span>
+        <FormError error={resend.error ?? cancel.error} />
+      </td>
+    </tr>
   );
 }
 

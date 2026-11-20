@@ -1,6 +1,7 @@
 'use client';
 
 import {
+  decideRequestSchema,
   formatAmount,
   RECEIVED_FILTERS,
   type ApprovalDecision,
@@ -24,6 +25,7 @@ import { Button } from '@/components/ui/button';
 import { api, receivedFileUrl } from '@/lib/api';
 import { RECEIVED_PATH } from '@/lib/tenant-routes';
 import { useCalendarDate, useMoment } from '@/lib/use-moment';
+import { useSchemaSubmit } from '@/lib/use-schema-submit';
 import { useSubmit } from '@/lib/use-submit';
 
 const RECEIVED_QUERY_KEY = ['received'] as const;
@@ -281,18 +283,18 @@ function DecisionForm({ id }: { id: string }) {
   const queryClient = useQueryClient();
   const [decision, setDecision] = useState<ApprovalDecision>('approved');
   const [reason, setReason] = useState('');
-  const { submit, pending, error, fieldErrors } = useSubmit(async () => {
-    const answer = await api.decide(
-      id,
-      decision === 'approved' ? { decision } : { decision, reason },
-    );
-    queryClient.setQueryData([...RECEIVED_QUERY_KEY, id], answer);
-    await queryClient.invalidateQueries({ queryKey: [...RECEIVED_QUERY_KEY, 'list'] });
-  });
+  const { submit, pending, error, fieldErrors } = useSchemaSubmit(
+    decideRequestSchema,
+    async (request) => {
+      const answer = await api.decide(id, request);
+      queryClient.setQueryData([...RECEIVED_QUERY_KEY, id], answer);
+      await queryClient.invalidateQueries({ queryKey: [...RECEIVED_QUERY_KEY, 'list'] });
+    },
+  );
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    await submit();
+    await submit(decision === 'approved' ? { decision } : { decision, reason });
   }
 
   return (

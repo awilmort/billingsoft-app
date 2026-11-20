@@ -15,6 +15,11 @@ export const PLATFORM_AUDIT_ACTIONS = [
   'billing.charge_voided',
   'billing.payment_recorded',
   'billing.payment_reversed',
+  'billing.pay_link_sent',
+  'billing.price_change_scheduled',
+  'billing.term_granted',
+  'billing.collection_event_reviewed',
+  'billing.price_change_canceled',
 ] as const;
 
 export type PlatformAuditAction = (typeof PLATFORM_AUDIT_ACTIONS)[number];

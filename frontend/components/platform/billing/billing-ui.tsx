@@ -48,7 +48,7 @@ export function ChargeStatusBadge({ charge }: { charge: Pick<Charge, 'status' | 
   const variant =
     charge.status === 'paid'
       ? 'success'
-      : charge.status === 'void'
+      : charge.status === 'void' || charge.status === 'refunded'
         ? 'neutral'
         : charge.overdue
           ? 'destructive'
@@ -80,6 +80,15 @@ export function EcfCell({ payment }: { payment: Payment }) {
     <div className="flex flex-col gap-1">
       <code className="text-xs">{payment.ecf.encf}</code>
       <DocumentStatusBadge status={payment.ecf.status} />
+      {payment.ecf.messages?.map((message) => (
+        <span
+          key={`${message.code}${message.message}`}
+          className="max-w-xs text-xs text-destructive"
+        >
+          {message.code && `${message.code}: `}
+          {message.message}
+        </span>
+      ))}
     </div>
   );
 }

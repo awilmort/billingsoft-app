@@ -392,6 +392,40 @@ describe('one charge in full', () => {
     expect(requestsMade(fetchMock)).toContain(`POST ${BILLING_API}/charges/c1/notify`);
   });
 
+  it('sends a card payment link only where HandyPay is on, and says it was emailed', async () => {
+    const health = {
+      enabled: true,
+      mode: 'test',
+      account: { chargesEnabled: true, payoutsEnabled: true },
+      webhook: { registered: true, active: true, consecutiveFailures: 0 },
+      problems: [],
+    };
+    const { fetchMock, dialog } = await open(CHARGE, [], {
+      [`${BILLING_API}/collections/health`]: { status: 200, body: health },
+      [`POST ${BILLING_API}/charges/c1/pay-link`]: {
+        status: 200,
+        body: { url: 'https://pay.example/cs_1', emailed: true },
+      },
+    });
+
+    fireEvent.click(await within(dialog).findByRole('button', { name: 'Enviar enlace de pago' }));
+
+    expect(await within(dialog).findByText('Enlace de pago enviado por correo.')).toBeDefined();
+    expect(requestsMade(fetchMock)).toContain(`POST ${BILLING_API}/charges/c1/pay-link`);
+  });
+
+  it('offers no payment link where HandyPay is off', async () => {
+    const { dialog } = await open(CHARGE, [], {
+      [`${BILLING_API}/collections/health`]: {
+        status: 200,
+        body: { enabled: false, mode: null, account: null, webhook: null, problems: [] },
+      },
+    });
+
+    await within(dialog).findByText('Aún no hay pagos.');
+    expect(within(dialog).queryByRole('button', { name: 'Enviar enlace de pago' })).toBeNull();
+  });
+
   it('voids a charge nobody has paid, with the reason', async () => {
     const { fetchMock, dialog } = await open(CHARGE, [], {
       [`POST ${BILLING_API}/charges/c1/void`]: {

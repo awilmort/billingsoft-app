@@ -9,7 +9,7 @@ import type { Express } from 'express';
 import { Types } from 'mongoose';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { buildTestApp, type TestClock, type TestOutbox } from '../../../test/app';
-import { billingOrganization, billingTestApp } from '../../../test/billing';
+import { billingOrganization, billingTestApp, chargeItbis } from '../../../test/billing';
 import { useTestDatabase } from '../../../test/database';
 import { addMembership, createRole, createUser } from '../../../test/fixtures';
 import { operatorClient, type OperatorClient } from '../../../test/operator';
@@ -37,6 +37,7 @@ beforeEach(async () => {
   ({ app, outbox, clock } = buildTestApp({}, { DGII_DIRECTORY_RNC: ISSUER_RNC }));
   clock.advance(TODAY.getTime() - clock.now().getTime());
   operator = await operatorClient(app);
+  await chargeItbis();
 });
 
 /** Moves back the day an Organization began: the tests live in November 2026, whatever today is. */
@@ -56,6 +57,7 @@ async function organization(
   { createdAt, ...fields }: Record<string, unknown> = {},
   startedAt = '2026-09-01T12:00:00Z',
 ) {
+  // Billed by hand, in arrears: what the monthly engine is for (card customers pay in advance).
   const created = await Organization.create({
     razonSocial: `Hotel ${++rncs}`,
     rnc: String(131000100 + rncs),
@@ -63,6 +65,7 @@ async function organization(
     address: 'Calle 1',
     email: `hotel${rncs}@example.com`,
     ...fields,
+    billing: { manual: true, ...(fields.billing as object | undefined) },
   });
   const began = (createdAt as string | undefined) ?? startedAt;
   if (created.contract) await backdate(created._id, began, startedAt);

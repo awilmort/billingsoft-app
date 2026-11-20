@@ -59,6 +59,10 @@ export const platformOrganizationSchema = z.object({
   ambiente: dgiiEnvironmentSchema,
   onboardingStatus: onboardingStatusSchema,
   isActive: z.boolean(),
+  /** The email of its owner (whoever signed it up). */
+  ownerEmail: z.string().optional(),
+  /** Where BillingSoft writes to it: its billing email, its own, or its owner's. */
+  contactEmail: z.string().optional(),
   /**
    * The partner that provisioned it, and the partner's own identifier for it. An Organization is
    * itself a partner when its plan is `partner` (BILLINGSOFT_ARCHITECTURE.md §6.4).

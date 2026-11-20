@@ -4,9 +4,14 @@ import type { LegalDocument } from '@/content/legal/types';
  * Terms of service. A draft; it must be reviewed by a Dominican lawyer before launch, together with
  * the privacy policy. It must never claim a DGII certification or PSFE authorization that has not
  * been granted (implementation plan, Standing rules). Keep both languages in step.
+ *
+ * `updated` is the version Organizations accept (`TERMS_VERSION` in `@billingsoft/shared`): changing
+ * the text means changing both, and every Organization is asked to accept again. The sections on
+ * plans, recurring charges, the card fee, extra transactions and price changes are what the
+ * checkout and the sign-up say they accept: keep them in step with what the product does.
  */
 export const TERMS_OF_SERVICE: LegalDocument = {
-  updated: '2026-10-06',
+  updated: '2026-11-19',
   es: [
     {
       heading: 'Aceptación',
@@ -24,7 +29,7 @@ export const TERMS_OF_SERVICE: LegalDocument = {
     {
       heading: 'Cuentas y acceso',
       paragraphs: [
-        'Las organizaciones se incorporan mediante un proceso acordado con BillingSoft; no existe registro público. Cada organización decide qué usuarios tienen acceso y con qué permisos.',
+        'Una organización se registra por sí misma desde el sitio web, con una prueba gratuita, o es incorporada por un socio o por BillingSoft. Cada organización decide qué usuarios tienen acceso y con qué permisos.',
         'Cada usuario debe proteger sus credenciales y avisarnos de inmediato ante cualquier uso no autorizado. Podemos suspender un acceso para proteger el servicio o a la organización.',
       ],
     },
@@ -47,9 +52,52 @@ export const TERMS_OF_SERVICE: LegalDocument = {
       ],
     },
     {
-      heading: 'Precios y pago',
+      heading: 'Planes, prueba gratuita y precios',
       paragraphs: [
-        'Los precios y condiciones de pago son los de la propuesta aceptada por el cliente. El impago puede dar lugar a la suspensión del servicio, previo aviso.',
+        'BillingSoft ofrece planes con un precio mensual o anual, en pesos dominicanos, según se publica en la página de precios; cualquier impuesto que corresponda se muestra antes de pagar. La prueba gratuita dura 15 días, no requiere tarjeta e incluye hasta 20 documentos emitidos en producción (en el ambiente de pruebas de la DGII no hay límite). Al terminar, BillingSoft deja de emitir comprobantes para la organización hasta que contrate un plan y pague.',
+      ],
+    },
+    {
+      heading: 'Pago por adelantado y cobro recurrente',
+      paragraphs: [
+        'El plan se paga por adelantado con tarjeta. Se cobra el día en que la organización se suscribe y se renueva automáticamente el mismo día de cada mes (o de cada año, en el plan anual), por el mismo monto, hasta que la organización detenga la renovación. No se prorratean los periodos ni se devuelve lo que no se usó, salvo lo que la ley exija.',
+        'La organización puede detener la renovación automática en cualquier momento desde su panel y seguirá usando el servicio hasta el final del periodo que ya pagó.',
+      ],
+    },
+    {
+      heading: 'Cargo por procesamiento del pago',
+      paragraphs: [
+        'Los pagos con tarjeta los procesa un tercero, que cobra un cargo por cada pago (hoy, 4.9 % del monto más una cantidad fija). Ese cargo lo paga la organización: se muestra como una línea aparte antes de pagar, en cada cobro y en el comprobante fiscal. El monto exacto se informa antes de cada pago y puede variar si el procesador cambia sus tarifas.',
+      ],
+    },
+    {
+      heading: 'Transacciones y transacciones adicionales',
+      paragraphs: [
+        'Cada plan incluye una cantidad de transacciones por cada periodo mensual de cobro. Cuando se agotan, la organización puede comprar transacciones adicionales: se pagan por adelantado, se acreditan al confirmarse el pago, no vencen y se usan solo cuando las del plan se agotan. Sin transacciones disponibles no se emiten más comprobantes hasta que se compren más o empiece un nuevo periodo.',
+      ],
+    },
+    {
+      heading: 'Cambios de plan',
+      paragraphs: [
+        'Cambiar de plan se cobra completo desde el día del cambio, y el ciclo de pago empieza ese día. No hay prorrateo ni crédito por el plan anterior.',
+      ],
+    },
+    {
+      heading: 'Cambios de precio',
+      paragraphs: [
+        'BillingSoft puede actualizar los precios de sus planes. Avisará a la organización por correo con al menos 30 días de anticipación, y el nuevo precio se aplica cuando la organización lo confirma con una nueva suscripción. Si no lo confirma, su suscripción no se renovará después de la fecha del cambio.',
+      ],
+    },
+    {
+      heading: 'Falta de pago',
+      paragraphs: [
+        'Si un cobro no puede completarse, BillingSoft avisará a la organización y volverá a intentarlo. Si el periodo pagado termina y el pago no se recibe en los 3 días siguientes, BillingSoft deja de emitir comprobantes para la organización hasta que pague. Los comprobantes y datos ya emitidos siguen disponibles y se conservan conforme a la ley.',
+      ],
+    },
+    {
+      heading: 'Comprobante fiscal de los pagos',
+      paragraphs: [
+        'Por cada pago recibido, BillingSoft emite el comprobante fiscal electrónico (e-CF) correspondiente, por el monto exacto cobrado.',
       ],
     },
     {
@@ -106,7 +154,7 @@ export const TERMS_OF_SERVICE: LegalDocument = {
     {
       heading: 'Accounts and access',
       paragraphs: [
-        'Organizations are onboarded through a process agreed with BillingSoft; there is no public sign-up. Each organization decides which users have access and with which permissions.',
+        'An organization signs up on its own from the website, with a free trial, or is onboarded by a partner or by BillingSoft. Each organization decides which users have access and with which permissions.',
         'Each user must protect their credentials and tell us immediately about any unauthorized use. We may suspend access to protect the service or the organization.',
       ],
     },
@@ -129,9 +177,52 @@ export const TERMS_OF_SERVICE: LegalDocument = {
       ],
     },
     {
-      heading: 'Pricing and payment',
+      heading: 'Plans, free trial and prices',
       paragraphs: [
-        'Prices and payment terms are those of the proposal the customer accepted. Non-payment may lead to suspension of the service, after notice.',
+        'BillingSoft offers plans at a monthly or annual price, in Dominican pesos, as published on the pricing page; any tax that applies is shown before you pay. The free trial lasts 15 days, requires no card and includes up to 20 documents issued in production (there is no limit in DGII’s test environment). When it ends, BillingSoft stops issuing documents for the organization until it subscribes to a plan and pays.',
+      ],
+    },
+    {
+      heading: 'Payment in advance and recurring charges',
+      paragraphs: [
+        'The plan is paid in advance by card. It is charged on the day the organization subscribes and renews automatically on the same day of every month (or every year, on the annual plan), for the same amount, until the organization stops the renewal. Periods are not prorated and what was not used is not refunded, except as the law requires.',
+        'The organization can stop automatic renewal at any time from its dashboard and keeps using the service until the end of the period it already paid.',
+      ],
+    },
+    {
+      heading: 'Payment processing fee',
+      paragraphs: [
+        'Card payments are processed by a third party, which charges a fee on each payment (today, 4.9% of the amount plus a fixed amount). That fee is paid by the organization: it is shown as a separate line before paying, on each charge and on the tax document. The exact amount is shown before every payment and may change if the processor changes its rates.',
+      ],
+    },
+    {
+      heading: 'Transactions and extra transactions',
+      paragraphs: [
+        'Each plan includes a number of transactions for each monthly billing period. When they run out, the organization can buy extra transactions: they are paid in advance, credited when the payment is confirmed, never expire and are used only when the plan’s run out. With no transactions available, no more documents are issued until more are bought or a new period begins.',
+      ],
+    },
+    {
+      heading: 'Plan changes',
+      paragraphs: [
+        'Changing plan is charged in full from the day of the change, and the billing cycle starts that day. There is no proration and no credit for the previous plan.',
+      ],
+    },
+    {
+      heading: 'Price changes',
+      paragraphs: [
+        'BillingSoft may update the prices of its plans. It will tell the organization by email at least 30 days ahead, and the new price applies when the organization confirms it with a new subscription. If it does not confirm it, its subscription will not renew after the date of the change.',
+      ],
+    },
+    {
+      heading: 'Non-payment',
+      paragraphs: [
+        'If a charge cannot be completed, BillingSoft will tell the organization and try again. If the paid period ends and payment is not received within the following 3 days, BillingSoft stops issuing documents for the organization until it pays. Documents and data already issued remain available and are retained as the law requires.',
+      ],
+    },
+    {
+      heading: 'Tax document for payments',
+      paragraphs: [
+        'For each payment received, BillingSoft issues the corresponding electronic tax document (e-CF), for the exact amount charged.',
       ],
     },
     {

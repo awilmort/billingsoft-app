@@ -1,10 +1,11 @@
 'use client';
 
-import type {
-  BillingInterval,
-  CreateOrganizationResponse,
-  DgiiEnvironment,
-  PlanId,
+import {
+  createOrganizationRequestSchema,
+  type BillingInterval,
+  type CreateOrganizationResponse,
+  type DgiiEnvironment,
+  type PlanId,
 } from '@billingsoft/shared';
 import { useQueryClient } from '@tanstack/react-query';
 import { Loader2 } from 'lucide-react';
@@ -18,7 +19,7 @@ import { ORGANIZATIONS_QUERY_KEY } from '@/components/platform/organizations-lis
 import { ORGANIZATIONS_PATH } from '@/lib/platform-routes';
 import { Button } from '@/components/ui/button';
 import { platformApi } from '@/lib/api';
-import { useSubmit } from '@/lib/use-submit';
+import { useSchemaSubmit } from '@/lib/use-schema-submit';
 
 /**
  * Provisions an Organization in one call: the Organization, its default roles and its first admin
@@ -39,24 +40,25 @@ export function CreateOrganizationForm() {
   const [adminName, setAdminName] = useState('');
   const [adminEmail, setAdminEmail] = useState('');
   const [created, setCreated] = useState<CreateOrganizationResponse | null>(null);
-  const { submit, pending, error, fieldErrors } = useSubmit(async () => {
-    setCreated(
-      await platformApi.createOrganization({
-        razonSocial,
-        rnc,
-        plan,
-        billingInterval,
-        address,
-        ambiente,
-        admin: { name: adminName, email: adminEmail },
-      }),
-    );
-    await queryClient.invalidateQueries({ queryKey: ORGANIZATIONS_QUERY_KEY });
-  });
+  const { submit, pending, error, fieldErrors } = useSchemaSubmit(
+    createOrganizationRequestSchema,
+    async (request) => {
+      setCreated(await platformApi.createOrganization(request));
+      await queryClient.invalidateQueries({ queryKey: ORGANIZATIONS_QUERY_KEY });
+    },
+  );
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    await submit();
+    await submit({
+      razonSocial,
+      rnc,
+      plan,
+      billingInterval,
+      address,
+      ambiente,
+      admin: { name: adminName, email: adminEmail },
+    });
   }
 
   if (created) {

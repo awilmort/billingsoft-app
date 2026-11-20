@@ -61,3 +61,33 @@ export function accountSetupEmail(
     appOrigin,
   );
 }
+
+/**
+ * An invitation to join an Organization. Nothing has happened to the recipient's access yet: the
+ * button asks them, and only accepting it adds them. The Organization's name and the inviter's are
+ * typed by other people, so they are quoted as what they claim, not vouched for.
+ */
+export function invitationEmail(
+  to: string,
+  organizationName: string,
+  inviterName: string,
+  link: string,
+  expiresInDays: number,
+  appOrigin: string,
+): EmailMessage {
+  return brandedEmail(
+    to,
+    `${inviterName} le invita a ${organizationName} en BillingSoft`,
+    {
+      preheader: `Acepte la invitación para entrar a ${organizationName}.`,
+      heading: 'Le invitaron a una organización',
+      paragraphs: [
+        `${inviterName} le invitó a unirse a ${organizationName} en BillingSoft.`,
+        `Si acepta, tendrá acceso a esa organización. El enlace vence en ${expiresInDays} días.`,
+      ],
+      action: { label: 'Ver la invitación', url: link },
+      note: 'Si no esperaba esta invitación, ignore este correo: no se agregó nada a su cuenta y no pasa nada si no la acepta.',
+    },
+    appOrigin,
+  );
+}

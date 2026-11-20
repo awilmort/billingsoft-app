@@ -9,6 +9,9 @@ import { renderAsTenantPage, renderWithProviders } from '@/test/render';
 import { TenantSessionProvider } from '../tenant-session';
 import { SubscriptionView } from './subscription-view';
 
+// The page reads what HandyPay's pages sent the Organization back with (`?tarjeta=ok`).
+vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams() }));
+
 afterEach(() => {
   vi.unstubAllGlobals();
 });
@@ -18,10 +21,21 @@ const SUBSCRIPTION: Subscription = {
   billingInterval: 'monthly',
   status: 'active',
   billedBy: 'billingsoft',
+  prepaid: false,
+  term: null,
+  termsAccepted: true,
+  priceChange: null,
   charge: { price: 800, discountAmount: 0, total: 800 },
   period: { start: '2026-11-01T04:00:00.000Z', end: '2026-12-01T04:00:00.000Z' },
   users: { used: 2, limit: 3 },
-  transactions: { used: 100, included: 1000, extra: 0, overageUnitPrice: 2.4, overageAmount: 0 },
+  transactions: {
+    used: 100,
+    included: 1000,
+    extra: 0,
+    overageUnitPrice: 2.4,
+    overageAmount: 0,
+    packs: 0,
+  },
 };
 
 const card = (name: string) => screen.getByRole('heading', { name }).closest('li')!;
@@ -30,6 +44,12 @@ const show = (subscription = SUBSCRIPTION, extra: Parameters<typeof stubApi>[0] 
   const fetchMock = stubApi({
     '/api/subscription': { status: 200, body: { subscription } },
     '/api/public/plans': { status: 200, body: planCatalog() },
+    // Card payments are off unless a test turns them on.
+    '/api/subscription/payment-method': {
+      status: 200,
+      body: { enabled: false, ineligible: null, mandate: null },
+    },
+    '/api/subscription/charges': { status: 200, body: { enabled: false, charges: [] } },
     ...extra,
   });
   renderAsTenantPage(<SubscriptionView />);
@@ -37,7 +57,7 @@ const show = (subscription = SUBSCRIPTION, extra: Parameters<typeof stubApi>[0] 
 };
 
 describe('SubscriptionView', () => {
-  it('shows the plan and its usage, the plans to choose from, and where payments will be', async () => {
+  it('shows the plan and its usage, the plans to choose from, and its charges', async () => {
     show();
 
     expect(await screen.findByText('Plan Pro · pago mensual')).toBeDefined();
@@ -46,7 +66,9 @@ describe('SubscriptionView', () => {
     expect(within(card('Pro')).getByText('Plan actual')).toBeDefined();
     expect(within(card('Max')).getByText('RD$1,500')).toBeDefined();
     expect(within(card('Max')).getByText('Transacción adicional: RD$1.50')).toBeDefined();
-    expect(screen.getByText(/pagos que haya hecho/)).toBeDefined();
+    expect(await screen.findByText(/Todavía no tiene cobros/)).toBeDefined();
+    // With card payments off, nothing about cards is shown.
+    expect(screen.queryByText('Cobro automático con tarjeta')).toBeNull();
   });
 
   it('offers the prices published now: an operator’s edit shows on the cards, and the extra price follows', async () => {
@@ -166,6 +188,7 @@ describe('SubscriptionView', () => {
         charge: { price: 1500, discountAmount: 0, total: 1500 },
         transactions: { used: 0, included: 3000, extra: 0 },
         overageAmount: 0,
+        packs: 0,
       },
       customers: [],
       totals: { monthly: 1500, annual: 0 },
@@ -215,6 +238,7 @@ describe('SubscriptionView', () => {
         extra: 0,
         overageUnitPrice: null,
         overageAmount: null,
+        packs: 0,
       },
     });
 

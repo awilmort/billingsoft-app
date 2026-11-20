@@ -96,6 +96,51 @@ const organizationSchema = new Schema(
           email: { type: String, trim: true, lowercase: true, maxlength: 80 },
           /** An operator stopped charging it: the monthly run skips it. */
           paused: { type: Boolean },
+          /**
+           * An operator bills it by hand: monthly, in arrears, recording its payments (transfers,
+           * deposits) itself. It pays no card subscription and is never locked for not paying one:
+           * for the few customers that are not on card (shared `prepaid.ts`).
+           */
+          manual: { type: Boolean },
+        },
+        { _id: false },
+      ),
+    },
+    /**
+     * The term it has paid for, when BillingSoft charges it directly (shared `prepaid.ts`): paid in
+     * advance, by card, from `anchorAt` (the day it first paid, the day of the month it renews on)
+     * for `periods` terms of `periodMonths` months each, so it is paid through `paidThrough`. Set
+     * by a payment, never by hand but an operator's grant. Absent until it first pays.
+     */
+    term: {
+      type: new Schema(
+        {
+          anchorAt: { type: Date, required: true },
+          periodMonths: { type: Number, required: true, min: 1 },
+          periods: { type: Number, required: true, min: 1 },
+          paidThrough: { type: Date, required: true },
+          /** Set when the Organization cancels the renewal; cleared when it renews again. */
+          canceledAt: { type: Date },
+        },
+        { _id: false },
+      ),
+    },
+    /** Transactions it bought and has not used: they carry over, whatever the period. */
+    packBalance: { type: Number, required: true, default: 0, min: 0 },
+    /** The last warning of running out of transactions it was sent, so each is sent once a period. */
+    quotaNotice: {
+      type: new Schema(
+        { windowStart: { type: Date, required: true }, level: { type: Number, required: true } },
+        { _id: false },
+      ),
+    },
+    /** The latest version of the terms and conditions it accepted, and by whom. */
+    acceptedTerms: {
+      type: new Schema(
+        {
+          version: { type: String, required: true },
+          acceptedAt: { type: Date, required: true },
+          acceptedBy: { type: Schema.Types.ObjectId, ref: 'User' },
         },
         { _id: false },
       ),

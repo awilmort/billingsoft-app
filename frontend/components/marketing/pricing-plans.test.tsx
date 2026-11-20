@@ -15,7 +15,7 @@ describe('PricingPlans', () => {
     expect(essential.getByText('RD$475')).toBeDefined();
     expect(essential.getByText('1 usuario')).toBeDefined();
     expect(essential.getByText('300 transacciones al mes')).toBeDefined();
-    expect(essential.getByText('Se factura cada mes')).toBeDefined();
+    expect(essential.getByText('Se paga por adelantado cada mes')).toBeDefined();
     expect(within(card('Pro')).getByText('RD$800')).toBeDefined();
     expect(within(card('Pro')).getByText('3 usuarios')).toBeDefined();
     expect(within(card('Pro')).getByText('1000 transacciones al mes')).toBeDefined();
@@ -51,7 +51,7 @@ describe('PricingPlans', () => {
 
     const essential = within(card('Esencial'));
     expect(essential.getByText('RD$427.50')).toBeDefined();
-    expect(essential.getByText(/RD\$5,130 al año, en un solo pago/)).toBeDefined();
+    expect(essential.getByText(/RD\$5,130 al año, por adelantado/)).toBeDefined();
     expect(essential.getByText('Ahorra RD$570 al año')).toBeDefined();
     expect(within(card('Pro')).getByText('RD$720')).toBeDefined();
     expect(within(card('Pro')).getByText(/RD\$8,640 al año/)).toBeDefined();

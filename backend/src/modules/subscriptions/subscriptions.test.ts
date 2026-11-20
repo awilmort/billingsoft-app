@@ -9,6 +9,7 @@ import {
 import type { Express } from 'express';
 import { Types } from 'mongoose';
 import { beforeEach, describe, expect, it } from 'vitest';
+import { browserHeaders } from '../../../test/app';
 import { billingOrganization, billingTestApp, type BillingTestApp } from '../../../test/billing';
 import { dashboardUser, type DashboardUser } from '../../../test/dashboard';
 import { useTestDatabase } from '../../../test/database';
@@ -34,7 +35,16 @@ beforeEach(async () => {
   ({ organizationId, admin, customerId } = await billingOrganization(context, '131000001'));
 });
 
+/**
+ * Puts the Organization on `plan`, billed by hand in arrears (what most of this file is about: a
+ * calendar month, extras issued and charged afterwards). An Organization BillingSoft charges by
+ * card, in advance, is `prepaid` (its own describe, below).
+ */
 const setPlan = (plan: PlanId, extra: Record<string, unknown> = {}) =>
+  Organization.updateOne({ _id: organizationId }, { plan, 'billing.manual': true, ...extra });
+
+/** The Organization on `plan`, charged by card in advance. */
+const setPrepaid = (plan: PlanId, extra: Record<string, unknown> = {}) =>
   Organization.updateOne({ _id: organizationId }, { plan, ...extra });
 
 const subscription = async (as = admin) =>
@@ -249,7 +259,8 @@ describe('GET /api/subscription', () => {
 
   it.each([
     ['is a trial until its end', '2026-11-06T14:05:09.000Z', 'trial'],
-    ['has expired after its end', '2026-10-21T14:05:09.000Z', 'trial_expired'],
+    // Billed by hand, an Organization is never locked: its operator chases it.
+    ['has expired after its end', '2026-10-21T14:05:09.000Z', 'active'],
   ])('%s', async (_case, endsAt, status) => {
     await setPlan('pro', { trialEndsAt: new Date(endsAt) });
 
@@ -401,15 +412,49 @@ describe('the users a plan includes', () => {
     expect(await activeUsers()).toBe(1);
   });
 
-  it('invites up to the plan’s users, not one more', async () => {
+  /** Invites a new person and has them accept, as they would from the e-mail: the status of that. */
+  const joins = async () => {
+    const body = await invitation();
+    const sent = await admin.post('/users', body);
+    if (sent.status !== 201) return sent.status;
+    const accepted = await request(app)
+      .post('/api/auth/invitation/accept')
+      .set(browserHeaders)
+      .send({
+        token: context.outbox.latestTokenFor(body.email),
+        newPassword: 'a long enough password',
+      });
+    return accepted.status;
+  };
+
+  it('lets people in up to the plan’s users, not one more: a seat is taken on accepting', async () => {
     await setPlan('pro');
 
-    expect((await admin.post('/users', await invitation())).status).toBe(201);
-    expect((await admin.post('/users', await invitation())).status).toBe(201);
+    expect(await joins()).toBe(204);
+    expect(await joins()).toBe(204);
+    // With every seat taken, inviting another is refused at once, saying what the plan includes.
     const over = await admin.post('/users', await invitation());
 
     expect(over.status).toBe(409);
     expect(apiErrorBodySchema.parse(over.body).error.message).toContain('3 usuarios');
+    expect(await activeUsers()).toBe(3);
+  });
+
+  it('refuses an acceptance that finds the seats taken meanwhile, leaving the invitation waiting', async () => {
+    await setPlan('pro');
+    const body = await invitation();
+    expect((await admin.post('/users', body)).status).toBe(201);
+    const token = context.outbox.latestTokenFor(body.email);
+    await colleague();
+    await colleague();
+
+    const accepted = await request(app)
+      .post('/api/auth/invitation/accept')
+      .set(browserHeaders)
+      .send({ token, newPassword: 'a long enough password' });
+
+    expect(accepted.status).toBe(409);
+    expect(apiErrorBodySchema.parse(accepted.body).error.message).toContain('3 usuarios');
     expect(await activeUsers()).toBe(3);
   });
 
@@ -418,7 +463,7 @@ describe('the users a plan includes', () => {
     const first = await colleague();
     const second = await colleague();
     await admin.patch(`/users/${first}`, { isActive: false });
-    expect((await admin.post('/users', await invitation())).status).toBe(201);
+    expect(await joins()).toBe(204);
 
     expect((await admin.patch(`/users/${first}`, { isActive: true })).status).toBe(409);
     expect(await activeUsers()).toBe(3);
@@ -675,5 +720,110 @@ describe('PATCH /api/subscription', () => {
     expect((await change({ plan: 'pro' }, settingsOnly)).status).toBe(403);
     expect((await settingsOnly.get('/subscription')).status).toBe(403);
     expect((await Organization.findById(organizationId))!.plan).toBe('essential');
+  });
+});
+
+describe('GET /api/subscription of an Organization charged by card, in advance', () => {
+  const TERM = {
+    anchorAt: new Date('2026-10-10T04:00:00Z'),
+    periodMonths: 1,
+    periods: 1,
+    paidThrough: new Date('2026-11-10T04:00:00Z'),
+  };
+
+  it('is a trial until its end, then locked until it pays', async () => {
+    await setPrepaid('pro', { trialEndsAt: new Date('2026-11-06T14:05:09.000Z') });
+    expect(await subscription()).toMatchObject({ prepaid: true, status: 'trial', term: null });
+
+    await setPrepaid('pro', { trialEndsAt: new Date('2026-10-21T14:05:09.000Z') });
+    expect(await subscription()).toMatchObject({
+      status: 'locked',
+      lockedReason: 'trial_ended',
+    });
+  });
+
+  it('limits its trial to 20 documents in production, whatever the plan includes', async () => {
+    await setPrepaid('max', { trialEndsAt: new Date('2026-11-06T14:05:09.000Z') });
+
+    expect((await subscription()).transactions.included).toBe(20);
+
+    await setPrepaid('max', { term: TERM });
+    expect((await subscription()).transactions.included).toBe(3000);
+  });
+
+  it('reports the term it paid for, and counts its transactions from the day it paid', async () => {
+    await setPrepaid('essential', { term: TERM, packBalance: 40 });
+    const id = await issue();
+    await seedDocuments(id, 1, '2026-10-05'); // before the term's period: not counted
+    await seedDocuments(id, 1, '2026-10-12');
+
+    const current = await subscription();
+
+    expect(current).toMatchObject({
+      status: 'active',
+      term: {
+        start: '2026-10-10T04:00:00.000Z',
+        end: '2026-11-10T04:00:00.000Z',
+        periodMonths: 1,
+      },
+      // 10 October to 10 November, from the day it paid: not the calendar month.
+      period: { start: '2026-10-10T04:00:00.000Z', end: '2026-11-10T04:00:00.000Z' },
+      transactions: { used: 2, included: 300, extra: 0, overageAmount: 0, packs: 40 },
+    });
+    expect(current.transactions.overageUnitPrice).toBe(4.75);
+  });
+
+  it('is in grace for a few days after the term, then locked', async () => {
+    await setPrepaid('pro', { term: TERM });
+    context.clock.advance(20 * 24 * 60 * 60_000); // 11 November
+    const inGrace = await dashboardUser(app, organizationId, ['billing.access']);
+    expect(await subscription(inGrace)).toMatchObject({
+      status: 'grace',
+      graceEndsAt: '2026-11-13T04:00:00.000Z',
+    });
+
+    context.clock.advance(3 * 24 * 60 * 60_000);
+    const later = await dashboardUser(app, organizationId, ['billing.access']);
+    expect(await subscription(later)).toMatchObject({
+      status: 'locked',
+      lockedReason: 'payment_required',
+    });
+  });
+
+  it('asks for the terms until they are accepted, then not again', async () => {
+    await setPrepaid('pro', { trialEndsAt: new Date('2026-11-06T14:05:09.000Z') });
+    expect((await subscription()).termsAccepted).toBe(false);
+
+    const res = await admin.post('/subscription/terms', { acceptTerms: true });
+
+    expect(res.status).toBe(204);
+    expect((await subscription()).termsAccepted).toBe(true);
+    const refused = await admin.post('/subscription/terms', {});
+    expect(refused.status).toBe(400);
+  });
+
+  it('is not a prepaid Organization when it is a partner’s customer, a custom plan or billed by hand', async () => {
+    await setPrepaid('custom');
+    expect((await subscription()).prepaid).toBe(false);
+    await setPlan('pro');
+    expect((await subscription()).prepaid).toBe(false);
+  });
+
+  it('does not let it change plan once it has paid: it subscribes to the new one', async () => {
+    await setPrepaid('pro', { term: TERM });
+
+    const res = await admin.patch('/subscription', { plan: 'max' });
+
+    expect(res.status).toBe(409);
+    expect(apiErrorBodySchema.parse(res.body).error.message).toContain('suscríbase al plan');
+  });
+
+  it('lets it change plan freely before it has paid', async () => {
+    await setPrepaid('pro', { trialEndsAt: new Date('2026-11-06T14:05:09.000Z') });
+
+    const res = await admin.patch('/subscription', { plan: 'max' });
+
+    expect(res.status).toBe(200);
+    expect((await subscription()).plan).toBe('max');
   });
 });

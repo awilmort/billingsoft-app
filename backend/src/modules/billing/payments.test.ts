@@ -7,10 +7,16 @@ import {
 } from '@billingsoft/shared';
 import type { Express } from 'express';
 import { Types } from 'mongoose';
+import { DgiiSubmission } from '../transmission/dgiiSubmission.model';
 import { pino } from 'pino';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { TestClock, TestOutbox } from '../../../test/app';
-import { authorizeSequences, billingOrganization, billingTestApp } from '../../../test/billing';
+import {
+  authorizeSequences,
+  billingOrganization,
+  billingTestApp,
+  chargeItbis,
+} from '../../../test/billing';
 import { useTestDatabase } from '../../../test/database';
 import { operatorClient, type OperatorClient } from '../../../test/operator';
 import { runWithTenant } from '../../tenancy/tenantContext';
@@ -62,6 +68,7 @@ beforeEach(async () => {
   await Organization.updateOne({ _id: issuerId }, { ambiente: 'ecf', plan: 'partner' });
   await authorizeSequences(issuer.admin);
   operator = await operatorClient(app);
+  await chargeItbis();
 
   const customer = await Organization.create({
     razonSocial: 'Hotel Ejemplo, S.R.L.',
@@ -69,6 +76,8 @@ beforeEach(async () => {
     plan: 'pro',
     address: 'Calle El Conde 1',
     email: 'hotel@example.com',
+    // Billed by hand, in arrears: card customers pay in advance and have no monthly charge.
+    billing: { manual: true },
   });
   customerId = customer._id;
   await Organization.collection.updateOne(
@@ -169,7 +178,7 @@ describe('recording a payment', () => {
     ['a method that does not exist', { method: 'bitcoin' }, null],
     ['a date in the future', { paidAt: '2026-11-20T12:00:00.000Z' }, 'paidAt'],
     ['a date long ago', { paidAt: '2001-01-01T12:00:00.000Z' }, 'paidAt'],
-    ['a field it does not have', { source: 'portaldom' }, null],
+    ['a field it does not have', { source: 'handypay' }, null],
   ])('refuses %s, recording nothing', async (_case, change, field) => {
     const res = await pay(100, change);
 
@@ -191,6 +200,7 @@ describe('recording a payment', () => {
       rnc: '131000302',
       plan: 'pro',
       address: 'Calle 2',
+      billing: { manual: true },
     });
     await Organization.collection.updateOne(
       { _id: other._id },
@@ -242,7 +252,7 @@ describe('recording a payment', () => {
     });
   });
 
-  it('is what PortalDom’s collections will call: the same service, with its own source', async () => {
+  it('is what HandyPay’s card collections call: the same service, with its own source and reference', async () => {
     const own = createPayments({
       logger: pino({ level: 'silent' }),
       now: clock.now,
@@ -258,14 +268,14 @@ describe('recording a payment', () => {
     // It cannot issue here (no issuing is wired), so the payment is recorded and waits.
     const { payment, charge } = await own.record(
       new Types.ObjectId(chargeId),
-      { amount: 944, method: 'card', reference: 'PD-100' },
-      'portaldom',
-      'portaldom',
+      { amount: 944, method: 'card', reference: 'pi_100' },
+      'handypay',
+      'handypay',
     );
 
     expect(payment).toMatchObject({
-      source: 'portaldom',
-      recordedBy: 'portaldom',
+      source: 'handypay',
+      recordedBy: 'handypay',
       method: 'card',
       status: 'recorded',
     });
@@ -649,6 +659,36 @@ describe('listing payments', () => {
     });
     expect(missing.items.map((payment) => payment.id)).toEqual([second.payment.id]);
     expect(reversed.items.map((payment) => payment.id)).toEqual([first.payment.id]);
+  });
+
+  it('tells the operator why DGII rejected an e-CF, in the payment itself', async () => {
+    const rejected = await paid(200);
+    await setStatus(rejected.payment.ecf!.documentId, 'rejected');
+    // DGII's answer lives in the submission's record (raw: submissions are retained, never edited).
+    await DgiiSubmission.collection.insertOne({
+      documentId: new Types.ObjectId(rejected.payment.ecf!.documentId),
+      organizationId: issuerId,
+      environment: 'ecf',
+      encf: rejected.payment.ecf!.encf,
+      route: 'ecf',
+      status: 'rejected',
+      messages: [{ code: '1209', message: 'El RNC Emisor no tiene una postulación activa.' }],
+      createdAt: new Date(),
+    });
+
+    const listed = paymentListResponseSchema.parse((await operator.get('/billing/payments')).body);
+
+    expect(listed.items[0]!.ecf).toMatchObject({
+      status: 'rejected',
+      messages: [{ code: '1209', message: 'El RNC Emisor no tiene una postulación activa.' }],
+    });
+    // An accepted e-CF carries no reason.
+    const accepted = await paid(100);
+    await setStatus(accepted.payment.ecf!.documentId, 'accepted');
+    const again = paymentListResponseSchema.parse((await operator.get('/billing/payments')).body);
+    expect(again.items.find((p) => p.id === accepted.payment.id)!.ecf).not.toHaveProperty(
+      'messages',
+    );
   });
 
   it('shows the overview what needs attention: payments without an e-CF, and e-CF DGII rejected', async () => {

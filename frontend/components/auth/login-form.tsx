@@ -1,6 +1,6 @@
 'use client';
 
-import type { LoginRequest } from '@billingsoft/shared';
+import { loginRequestSchema } from '@billingsoft/shared';
 import { Loader2 } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -10,7 +10,7 @@ import { FormError, FormField } from '@/components/auth/form-parts';
 import { Button } from '@/components/ui/button';
 import { api, needsTotpCode, platformApi } from '@/lib/api';
 import { safeNextPath } from '@/lib/safe-next';
-import { useSubmit } from '@/lib/use-submit';
+import { useSchemaSubmit } from '@/lib/use-schema-submit';
 
 const LOGIN = { tenant: api.login, platform: platformApi.login } as const;
 
@@ -27,14 +27,17 @@ export function LoginForm({ surface, next }: { surface: keyof typeof LOGIN; next
   const [password, setPassword] = useState('');
   const [totpCode, setTotpCode] = useState('');
   const [askCode, setAskCode] = useState(false);
-  const { submit, pending, error, fieldErrors } = useSubmit(async (request: LoginRequest) => {
-    try {
-      await LOGIN[surface](request);
-    } catch (err) {
-      if (needsTotpCode(err)) setAskCode(true);
-      throw err;
-    }
-  });
+  const { submit, pending, error, fieldErrors } = useSchemaSubmit(
+    loginRequestSchema,
+    async (request) => {
+      try {
+        await LOGIN[surface](request);
+      } catch (err) {
+        if (needsTotpCode(err)) setAskCode(true);
+        throw err;
+      }
+    },
+  );
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();

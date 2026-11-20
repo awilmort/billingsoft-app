@@ -6,6 +6,8 @@ import { MarketingPage, PageIntro } from '@/components/marketing/marketing-page'
 import { CheckList, CONTAINER } from '@/components/marketing/section';
 import { SignupForm } from '@/components/marketing/signup-form';
 import { resolveLocale } from '@/lib/i18n';
+import { signupMessages } from '@/lib/signup-messages';
+import type es from '@/messages/es.json';
 import { fetchPlanCatalog } from '@/lib/plan-catalog';
 import { metadataFor } from '@/lib/marketing-metadata';
 import { marketingPath } from '@/lib/marketing-routes';
@@ -32,11 +34,7 @@ export default async function TrialPage({
         {/* Only the strings the form uses travel to the browser. */}
         <NextIntlClientProvider
           locale={locale}
-          messages={{
-            common: messages.common,
-            plans: messages.plans,
-            marketing: { trial: messages.marketing.trial, pricing: messages.marketing.pricing },
-          }}
+          messages={signupMessages(messages as unknown as typeof es)}
         >
           {/* The form reads `?plan=&interval=`, which a statically rendered page learns in the browser. */}
           <Suspense fallback={null}>

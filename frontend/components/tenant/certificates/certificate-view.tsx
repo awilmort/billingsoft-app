@@ -1,11 +1,12 @@
 'use client';
 
-import type {
-  ActiveCertificate,
-  CertificateState,
-  CertificateSummary,
-  SigningEventSummary,
-  SigningOutcome,
+import {
+  uploadCertificateRequestSchema,
+  type ActiveCertificate,
+  type CertificateState,
+  type CertificateSummary,
+  type SigningEventSummary,
+  type SigningOutcome,
 } from '@billingsoft/shared';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Loader2 } from 'lucide-react';
@@ -24,7 +25,7 @@ import { Button } from '@/components/ui/button';
 import { api } from '@/lib/api';
 import { fileToBase64 } from '@/lib/files';
 import { useMoment } from '@/lib/use-moment';
-import { useSubmit } from '@/lib/use-submit';
+import { useSchemaSubmit } from '@/lib/use-schema-submit';
 
 const SIGNING_EVENTS_QUERY_KEY = [...CERTIFICATES_QUERY_KEY, 'signing-events'] as const;
 
@@ -144,15 +145,18 @@ function UploadCertificateForm({ replacing }: { replacing: boolean }) {
   const [confirmed, setConfirmed] = useState(false);
   const [unreadable, setUnreadable] = useState(false);
   const [done, setDone] = useState(false);
-  const { submit, pending, error, fieldErrors } = useSubmit(async (p12: string) => {
-    await api.uploadCertificate({ p12, password });
-    setPassword('');
-    setFile(null);
-    setConfirmed(false);
-    if (fileInput.current) fileInput.current.value = '';
-    setDone(true);
-    await queryClient.invalidateQueries({ queryKey: CERTIFICATES_QUERY_KEY });
-  });
+  const { submit, pending, error, fieldErrors } = useSchemaSubmit(
+    uploadCertificateRequestSchema,
+    async ({ p12 }) => {
+      await api.uploadCertificate({ p12, password });
+      setPassword('');
+      setFile(null);
+      setConfirmed(false);
+      if (fileInput.current) fileInput.current.value = '';
+      setDone(true);
+      await queryClient.invalidateQueries({ queryKey: CERTIFICATES_QUERY_KEY });
+    },
+  );
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -167,8 +171,8 @@ function UploadCertificateForm({ replacing }: { replacing: boolean }) {
         return;
       }
     }
-    // Sent even without a file, so the API names every missing field at once.
-    await submit(p12);
+    // Checked even without a file, so every missing field is named at once.
+    await submit({ p12, password });
   }
 
   return (

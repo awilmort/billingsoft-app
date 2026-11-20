@@ -1,6 +1,6 @@
 'use client';
 
-import { ECF_TYPES, type EcfType } from '@billingsoft/shared';
+import { ECF_TYPES, recordSequenceRequestSchema, type EcfType } from '@billingsoft/shared';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Loader2 } from 'lucide-react';
 import { useFormatter, useTranslations } from 'next-intl';
@@ -11,7 +11,7 @@ import { QueryStatus } from '@/components/tenant/billing/loading';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { api } from '@/lib/api';
-import { useSubmit } from '@/lib/use-submit';
+import { useSchemaSubmit } from '@/lib/use-schema-submit';
 
 export const SEQUENCES_QUERY_KEY = ['sequences'] as const;
 
@@ -102,19 +102,23 @@ function RecordSequenceForm() {
   const [rangeEnd, setRangeEnd] = useState('');
   const [expiresOn, setExpiresOn] = useState('');
   const [recorded, setRecorded] = useState(false);
-  const { submit, pending, error, fieldErrors } = useSubmit(async () => {
-    await api.recordSequence({ documentType, rangeStart, rangeEnd, expiresOn });
-    await queryClient.invalidateQueries({ queryKey: SEQUENCES_QUERY_KEY });
-    setRangeStart('');
-    setRangeEnd('');
-    setExpiresOn('');
-    setRecorded(true);
-  });
+  // Checked here with the API's own schema first: empty or inverted ranges never reach the API.
+  const { submit, pending, error, fieldErrors } = useSchemaSubmit(
+    recordSequenceRequestSchema,
+    async (range) => {
+      await api.recordSequence(range);
+      await queryClient.invalidateQueries({ queryKey: SEQUENCES_QUERY_KEY });
+      setRangeStart('');
+      setRangeEnd('');
+      setExpiresOn('');
+      setRecorded(true);
+    },
+  );
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setRecorded(false);
-    await submit();
+    await submit({ documentType, rangeStart, rangeEnd, expiresOn });
   }
 
   return (

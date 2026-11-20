@@ -45,7 +45,7 @@ describe('BillingPage', () => {
     expect(screen.queryByRole('status')).toBeNull();
   });
 
-  it('opens on the charges, and offers the other four sections as tabs', async () => {
+  it('opens on the charges, and offers the other five sections as tabs', async () => {
     stubApi(routes());
     renderWithProviders(<BillingPage />);
 
@@ -56,6 +56,7 @@ describe('BillingPage', () => {
       'Organizaciones',
       'Planes y precios',
       'Configuración',
+      'Diagnóstico',
     ]);
     expect(screen.getByRole('tab', { name: 'Cobros' }).getAttribute('aria-selected')).toBe('true');
     expect(await screen.findByText('COB-000001')).toBeDefined();
@@ -125,6 +126,6 @@ describe('BillingPage', () => {
     renderWithProviders(<BillingPage />);
 
     expect(await screen.findByRole('alert')).toBeDefined();
-    expect(screen.getAllByRole('tab')).toHaveLength(5);
+    expect(screen.getAllByRole('tab')).toHaveLength(6);
   });
 });

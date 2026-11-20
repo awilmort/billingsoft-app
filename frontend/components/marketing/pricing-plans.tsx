@@ -132,6 +132,7 @@ export function PricingPlans({ locale, catalog }: { locale: Locale; catalog: Pla
           );
         })}
       </ul>
+      <p className="text-center text-sm text-muted-foreground">{t('paymentNote')}</p>
 
       <div className="flex flex-col gap-4 rounded-2xl border bg-card p-6 sm:flex-row sm:items-center sm:justify-between sm:p-8">
         <div className="flex flex-col gap-1">

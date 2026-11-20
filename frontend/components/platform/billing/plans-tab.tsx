@@ -13,6 +13,7 @@ import {
   Th,
   useRefreshBilling,
 } from '@/components/platform/billing/billing-ui';
+import { PriceChanges } from '@/components/platform/billing/price-changes';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent } from '@/components/ui/dialog';
 import { platformApi } from '@/lib/api';
@@ -100,6 +101,8 @@ export function PlansTab() {
           })}
         </tbody>
       </BillingTable>
+
+      {plans.data && <PriceChanges plans={plans.data.plans} />}
 
       <EditPriceDialog
         key={editing?.plan ?? 'none'}

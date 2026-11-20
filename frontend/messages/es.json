@@ -41,7 +41,8 @@
     "integrations": "Integraciones",
     "certification": "Certificación como emisor",
     "subscription": "Suscripción",
-    "billing": "Facturación"
+    "billing": "Facturación",
+    "acceptInvitation": "Aceptar invitación"
   },
   "notFound": {
     "title": "Página no encontrada",
@@ -191,13 +192,16 @@
       "chooseRole": "Elija un rol",
       "invite": "Invitar",
       "inviting": "Invitando…",
-      "invitedNew": "Invitación enviada a {email}: recibirá un enlace para elegir su contraseña.",
-      "invitedExisting": "{email} ya tiene cuenta y ahora tiene acceso a la organización.",
       "active": "Activo",
       "pending": "Pendiente de activar",
       "inactive": "Inactivo",
       "deactivate": "Desactivar",
-      "reactivate": "Reactivar"
+      "reactivate": "Reactivar",
+      "invited": "Si la dirección {email} es correcta, le enviamos la invitación. Se unirá a la organización cuando la acepte.",
+      "invitationsTitle": "Invitaciones pendientes",
+      "invitationExpires": "Pendiente · vence el {date}",
+      "resend": "Reenviar",
+      "cancelInvitation": "Cancelar"
     },
     "picker": {
       "title": "Elija una organización",
@@ -994,6 +998,19 @@
     "noApiAccess": {
       "title": "La API no está incluida en su plan",
       "description": "El acceso por API viene con los planes Pro y Max. Cambie de plan en Suscripción para usarlo, o escríbanos."
+    },
+    "subscriptionNotice": {
+      "trialEnded": "Su prueba gratuita terminó: BillingSoft no emitirá comprobantes hasta que se suscriba.",
+      "locked": "Su suscripción no está al día: BillingSoft no emitirá comprobantes hasta que pague.",
+      "grace": "No pudimos cobrar su renovación. Puede seguir emitiendo hasta el {date}.",
+      "exhausted": "Se agotaron sus transacciones: compre más para seguir emitiendo.",
+      "trialEnding": "Su prueba gratuita termina el {date}. Suscríbase para no dejar de emitir.",
+      "warn80": "Ha usado el 80 % de sus transacciones.",
+      "warn90": "Ha usado el 90 % de sus transacciones.",
+      "action": "Ir a la suscripción",
+      "buyAction": "Comprar transacciones",
+      "trialLimit": "Está llegando a los {limit} documentos de la prueba gratuita en producción. Suscríbase para seguir emitiendo.",
+      "trialExhausted": "Alcanzó los {limit} documentos de la prueba gratuita en producción: suscríbase para seguir emitiendo."
     }
   },
   "permissions": {
@@ -1055,6 +1072,10 @@
       "empty": "Todavía no hay organizaciones.",
       "razonSocial": "Razón social",
       "rnc": "RNC",
+      "email": "Correo",
+      "ownerEmail": "Correo del propietario",
+      "contactEmail": "Correo de contacto",
+      "contactEmailHelp": "A donde BillingSoft le escribe: su correo de cobro, el de la organización o el de su propietario.",
       "plan": "Plan",
       "ambiente": "Ambiente DGII",
       "onboarding": "Incorporación",
@@ -1177,7 +1198,8 @@
         "payments": "Pagos",
         "organizations": "Organizaciones",
         "plans": "Planes y precios",
-        "settings": "Configuración"
+        "settings": "Configuración",
+        "diagnostics": "Diagnóstico"
       },
       "common": {
         "all": "Todos",
@@ -1226,6 +1248,7 @@
           "open": "Abierto",
           "partial": "Parcial",
           "paid": "Pagado",
+          "refunded": "Reembolsado",
           "void": "Anulado"
         },
         "overdue": "Vencido",
@@ -1273,7 +1296,10 @@
         "voided": "Cobro anulado.",
         "voidedWhy": "Anulado: {reason}",
         "discount": "Descuento {amount}",
-        "customer": "Cliente: {name}"
+        "customer": "Cliente: {name}",
+        "payLink": "Enviar enlace de pago",
+        "payLinkSent": "Enlace de pago enviado por correo.",
+        "payLinkNoEmail": "El enlace de pago se creó, pero la organización no tiene un correo al que enviarlo."
       },
       "record": {
         "title": "Registrar pago",
@@ -1320,7 +1346,7 @@
         "noEcf": "Sin e-CF",
         "source": {
           "manual": "Manual",
-          "portaldom": "PortalDom"
+          "handypay": "HandyPay"
         },
         "actions": "Acciones del pago",
         "issueEcf": "Emitir e-CF",
@@ -1355,7 +1381,8 @@
           "trial": "En prueba",
           "custom": "Plan personalizado",
           "partner_customer": "Cliente de un socio",
-          "issuer": "BillingSoft"
+          "issuer": "BillingSoft",
+          "card": "Paga con tarjeta, por adelantado"
         },
         "paused": "En pausa",
         "active": "Cobra",
@@ -1367,7 +1394,23 @@
         "pause": "Pausar el cobro mensual",
         "pauseHelp": "El cobro mensual no la tomará en cuenta. Se puede seguir generando un cobro a mano.",
         "saved": "Cobro actualizado.",
-        "perMonth": "{amount}/mes"
+        "perMonth": "{amount}/mes",
+        "access": {
+          "trial": "En prueba",
+          "active": "Al día",
+          "grace": "En gracia",
+          "locked": "Bloqueada"
+        },
+        "paidThrough": "Pagado hasta el {date}",
+        "packs": "{count} transacciones compradas",
+        "manualBadge": "A mano",
+        "manual": "Cobrar a mano",
+        "manualHelp": "Un operador le cobra cada mes (transferencia, depósito) y registra sus pagos. No paga con tarjeta ni se bloquea por no pagar. Para los pocos clientes que no están en tarjeta.",
+        "grantTitle": "Dar tiempo",
+        "grantHelp": "Extiende lo que tiene pagado, sin cobro: una cortesía, un pago recibido por otra vía o un error corregido. Se guarda con el motivo.",
+        "grantDays": "Días",
+        "grantReason": "Motivo",
+        "grantAction": "Dar tiempo"
       },
       "plans": {
         "help": "Precios mensuales en pesos dominicanos, antes de ITBIS. Un cambio de precio solo alcanza a las organizaciones que se suscriban o cambien de plan desde ahora: cada una conserva el precio que contrató.",
@@ -1388,7 +1431,7 @@
       },
       "settings": {
         "tax": "Impuesto de los cobros",
-        "taxHelp": "Los precios son antes de impuesto. Los servicios están gravados salvo que la ley los exima: confirme con su contador el tratamiento de las suscripciones de software. Se aplica a los cobros que se creen desde ahora.",
+        "taxHelp": "Los precios son antes de impuesto. Los servicios de software están exentos de ITBIS: déjelo en «Exento». Se aplica a los cobros que se creen desde ahora.",
         "dueDays": "Días para pagar un cobro",
         "notifyEmail": "Correo para avisos de e-CF",
         "notifyHelp": "Aquí se avisa cuando no se puede emitir el e-CF de un pago o la DGII lo rechaza. Vacío: a nadie.",
@@ -1416,6 +1459,144 @@
             "no_certificate": "Suba el certificado digital de la organización, o renuévelo si venció."
           },
           "rnc": "RNC: {rnc}"
+        },
+        "handypay": {
+          "title": "Cobro con tarjeta (HandyPay)",
+          "off": "El cobro con tarjeta está apagado en este servidor (HANDYPAY_ENABLED).",
+          "mode": {
+            "test": "Modo de prueba",
+            "live": "Modo real"
+          },
+          "healthy": "Todo en orden: HandyPay cobra, paga a su banco y el webhook llega.",
+          "problems": "Para revisar",
+          "refresh": "Revisar ahora",
+          "eventsTitle": "Eventos que necesitan atención",
+          "eventsEmpty": "No hay eventos pendientes de revisar.",
+          "eventsHelp": "Pagos o avisos de HandyPay que no se pudieron aplicar solos. El dinero no se pierde: aquí quedan guardados.",
+          "review": "Marcar como revisado",
+          "attempts": "{count, plural, one {1 intento} other {# intentos}}",
+          "status": {
+            "received": "En espera",
+            "processed": "Aplicado",
+            "ignored": "Ignorado",
+            "unmatched": "Sin asignar",
+            "failed": "Falló"
+          }
+        },
+        "cardFeePercent": "Cargo del procesador (%)",
+        "cardFeeFixed": "Cargo fijo del procesador (RD$)",
+        "cardFeeHelp": "Lo que cobra el procesador de pagos por cada cobro con tarjeta (HandyPay: 4.9 % + US$0.40, que son unos RD$24 al cambio de hoy: revíselo). Lo paga el cliente: se suma como una línea al cobro y al e-CF, para que BillingSoft reciba el precio del plan completo."
+      },
+      "priceChanges": {
+        "title": "Cambios de precio para suscriptores actuales",
+        "help": "El monto de una suscripción con tarjeta es fijo, así que cada suscriptor recibe un aviso con al menos {days} días de anticipación y confirma el nuevo precio. Ese día la lista de precios toma los nuevos y la suscripción que no se confirmó deja de renovarse.",
+        "scheduledFor": "Programado para el {date}",
+        "progress": "{authorized} de {affected} confirmaron",
+        "whatHappens": "Se avisó a cada suscriptor afectado y se les recordará una semana antes. El día del cambio, quien no confirmó deja de renovarse: cuando venza lo que ya pagó, BillingSoft no emitirá hasta que se suscriba al nuevo precio.",
+        "effectiveOn": "Fecha en que rige",
+        "effectiveOnHelp": "Al menos {days} días a partir de hoy.",
+        "schedule": "Programar y avisar",
+        "history": "Cambios anteriores",
+        "status": {
+          "applied": "Aplicado",
+          "canceled": "Cancelado",
+          "scheduled": "Programado"
+        }
+      },
+      "diagnostics": {
+        "lead": "Para cuando algo no cuadra con HandyPay, o antes de confiar en una configuración nueva: verifica la configuración y cada suscripción, muestra todo lo que HandyPay ha enviado y qué hizo BillingSoft con ello, y compara una organización con lo que HandyPay dice de ella. El informe que se copia no lleva llaves, secretos ni datos personales: puede pegarlo donde le ayuden a investigar.",
+        "run": "Ejecutar verificaciones",
+        "copy": "Copiar informe para soporte",
+        "copied": "Informe copiado",
+        "checks": {
+          "title": "Verificaciones",
+          "ranAt": "Ejecutadas el {at}",
+          "summary": "{fail} con falla, {warn} con aviso, {ok} correctas"
+        },
+        "severity": {
+          "ok": "Correcto",
+          "info": "Informativo",
+          "warn": "Aviso",
+          "fail": "Falla"
+        },
+        "inspect": "Inspeccionar {name}",
+        "types": {
+          "title": "Lo que HandyPay ha enviado (30 días)",
+          "help": "Si un tipo que esperaba nunca aparece aquí, HandyPay no lo envía: es una pista de por qué algo no se refleja.",
+          "unused": "BillingSoft no lo usa",
+          "count": "{count, plural, one {1 evento} other {# eventos}}"
+        },
+        "subscriptions": {
+          "title": "Suscripciones con tarjeta",
+          "help": "Elija una para ver sus registros junto a lo que HandyPay dice ahora de ella y dónde no coinciden.",
+          "empty": "Ninguna organización ha iniciado una suscripción con tarjeta.",
+          "inspect": "Inspeccionar",
+          "periods": "{count, plural, one {1 término pagado} other {# términos pagados}}",
+          "paidThrough": "pagado hasta {date}",
+          "status": {
+            "pending": "Sin confirmar",
+            "active": "Activa",
+            "past_due": "Cobro rechazado",
+            "canceled": "Cancelada"
+          }
+        },
+        "inspection": {
+          "close": "Cerrar",
+          "plan": "Plan",
+          "environment": "Ambiente",
+          "access": "Acceso",
+          "mandate": "Suscripción",
+          "amount": "Monto",
+          "subscription": "Identificador",
+          "periodsPaid": "Términos pagados",
+          "paidThrough": "Pagado hasta",
+          "canceledAt": "Renovación detenida el",
+          "trialEnds": "Prueba hasta",
+          "packBalance": "Transacciones compradas",
+          "notAsked": "No se consultó: BillingSoft no conoce la suscripción en HandyPay.",
+          "status": "Estado",
+          "interval": "Periodicidad",
+          "renewsOn": "Renueva el",
+          "cancelAtEnd": "Se cancela al terminar el período",
+          "yes": "Sí",
+          "no": "No",
+          "severity": {
+            "ok": "Correcto",
+            "info": "Informativo",
+            "warn": "Aviso",
+            "fail": "Falla"
+          },
+          "charges": "Cobros de tarjeta",
+          "kind": {
+            "monthly": "Mensual",
+            "subscription": "Suscripción",
+            "pack": "Transacciones"
+          },
+          "payment": "Pago",
+          "noEcf": "sin e-CF",
+          "noPayment": "sin pago registrado",
+          "events": "Eventos de esta organización"
+        },
+        "events": {
+          "title": "Registro de eventos",
+          "help": "Cada aviso que HandyPay ha entregado, en orden: qué decía, qué hizo BillingSoft y los valores que importan. «Detalles» muestra esos valores y la forma completa del aviso, sin datos personales.",
+          "filterStatus": "Estado",
+          "filterType": "Tipo",
+          "all": "Todos",
+          "status": {
+            "received": "En espera",
+            "processed": "Aplicado",
+            "ignored": "Ignorado",
+            "unmatched": "Sin asignar",
+            "failed": "Falló"
+          },
+          "empty": "No hay eventos con ese filtro.",
+          "more": "Cargar más",
+          "attempts": "{count, plural, one {1 intento} other {# intentos}}",
+          "details": "Detalles",
+          "facts": "Valores",
+          "shape": "Forma del aviso (campo: tipo)",
+          "payment": "pago"
         }
       }
     }
@@ -1793,8 +1974,8 @@
         }
       },
       "perMonth": "/mes",
-      "billedMonthly": "Se factura cada mes",
-      "billedAnnually": "{amount} al año, en un solo pago",
+      "billedMonthly": "Se paga por adelantado cada mes",
+      "billedAnnually": "{amount} al año, por adelantado",
       "annualSavings": "Ahorra {amount} al año",
       "startTrial": "Probar {days} días gratis",
       "noCard": "Sin tarjeta de crédito",
@@ -1813,13 +1994,13 @@
         "cta": "Solicitar propuesta"
       },
       "extra": {
-        "title": "Si emite más de lo incluido, no se detiene",
-        "description": "BillingSoft nunca bloquea un comprobante por haber alcanzado el límite del plan.",
+        "title": "Si necesita más, le ofrecemos más",
+        "description": "BillingSoft le ofrece la facilidad de adquirir las transacciones que le faltan para completar el mes: las compra cuando las necesita, se acreditan al pagar y no vencen.",
         "plan": "Plan",
         "included": "Incluye",
         "price": "Transacción adicional",
         "definitionTitle": "¿Qué es una transacción?",
-        "definition": "Cada e-CF que emite en producción, de cualquier tipo, cuenta como una transacción en el mes calendario en que lo emite, sin importar lo que responda la DGII. Recibir comprobantes y aprobarlos no cuenta, ni tampoco los comprobantes que emite mientras prueba BillingSoft o completa su certificación ante la DGII: no tienen valor legal."
+        "definition": "Cada e-CF que emite en producción, de cualquier tipo, cuenta como una transacción en el período mensual de su plan (de un día de cobro al siguiente), sin importar lo que responda la DGII. Recibir comprobantes y aprobarlos no cuenta, ni tampoco los comprobantes que emite mientras prueba BillingSoft o completa su certificación ante la DGII: no tienen valor legal."
       },
       "includedTitle": "Incluido en todos los planes",
       "included": {
@@ -1849,7 +2030,8 @@
         },
         "note": "Usted fija el precio que sus clientes le pagan y se queda con la diferencia. Las transacciones adicionales cuestan el precio habitual del plan. Solo cuentan los comprobantes emitidos en producción: los de los ambientes de pruebas y de certificación no cuentan.",
         "cta": "Hacerme socio"
-      }
+      },
+      "paymentNote": "Los precios no incluyen ITBIS. Pasada la prueba gratuita, el plan se paga por adelantado con tarjeta y se renueva automáticamente el mismo día de cada mes (o de cada año). El procesador de pagos cobra un cargo por el pago con tarjeta, que se muestra antes de pagar. BillingSoft puede cambiar sus precios avisando con al menos 30 días de anticipación."
     },
     "about": {
       "eyebrow": "Nosotros",
@@ -1956,10 +2138,11 @@
       "sent": "Revise su correo: enviamos a {email} el enlace para elegir su contraseña y entrar a BillingSoft. Su prueba dura {days} días.",
       "stepsTitle": "Qué incluye la prueba",
       "steps": {
-        "plan": "Todas las funciones del plan que elija, con sus límites.",
+        "plan": "Todas las funciones del plan que elija, con hasta 20 documentos en producción durante la prueba.",
         "dgii": "Emisión en el ambiente de pruebas de la DGII, sin valor fiscal, hasta que complete la certificación.",
-        "end": "Al terminar, nos escribe para suscribirse: no le pedimos tarjeta ahora ni le cobramos sin su aprobación."
-      }
+        "end": "Al terminar, elige un plan y paga con tarjeta en la misma aplicación. No le pedimos tarjeta ahora ni le cobramos durante la prueba; si no se suscribe, BillingSoft deja de emitir hasta que lo haga, y sus datos siguen disponibles."
+      },
+      "acceptTerms": "Acepto los términos y condiciones. Entiendo que la prueba gratuita dura {days} días, sin tarjeta, y que después el plan se paga por adelantado con tarjeta y se renueva automáticamente, con un cargo por procesamiento del pago que veré antes de pagar; y que BillingSoft puede cambiar sus precios con aviso previo."
     }
   },
   "security": {
@@ -2148,9 +2331,8 @@
     "title": "Plan y uso",
     "planLine": "Plan {plan} · pago {interval}",
     "trialActive": "Prueba gratis hasta el {date}.",
-    "trialExpired": "Su prueba gratis terminó el {date}. Escríbanos para suscribirse.",
     "users": "Usuarios",
-    "transactions": "Transacciones este mes",
+    "transactions": "Transacciones de este período",
     "ofLimit": "{used} de {limit}",
     "unlimited": "{used} (sin límite)",
     "resets": "Se reinicia el {date}.",
@@ -2163,7 +2345,7 @@
     "discounted": "Con su descuento de {discount} (−{amount} sobre {price}), el plan se cobra a {total} {interval, select, annual {por año} other {por mes}}.",
     "page": {
       "title": "Suscripción",
-      "description": "Su plan, lo que ha usado este mes y cómo cambiarlo.",
+      "description": "Su plan, lo que ha usado y cómo pagarlo.",
       "currentTitle": "Su plan",
       "plansTitle": "Cambiar de plan",
       "plansLead": "El cambio se aplica de inmediato. Mientras no esté disponible el pago en línea, el cobro de su plan se coordina con BillingSoft.",
@@ -2180,10 +2362,161 @@
       "partnerManaged": "Su plan lo gestiona su proveedor. Para cambiarlo, hable con él.",
       "customManaged": "Su plan es personalizado. Para cambiarlo, escríbanos.",
       "partnerPlanManaged": "Su plan es el de socio. Para cambiarlo, escríbanos.",
-      "paymentsTitle": "Pagos",
-      "paymentsNote": "Aquí verá los pagos que haya hecho cuando el pago en línea esté disponible.",
-      "yourPlan": "Es su plan"
-    }
+      "yourPlan": "Es su plan",
+      "subscribeTitle": "Elija su plan",
+      "plansLeadPrepaid": "El plan se paga por adelantado con tarjeta y se renueva solo el mismo día de cada mes (o de cada año). Cambiar de plan se cobra completo desde hoy.",
+      "subscribe": "Suscribirme a {plan}",
+      "changeTo": "Cambiar a {plan}"
+    },
+    "card": {
+      "title": "Cobro automático con tarjeta",
+      "lead": "Su suscripción se paga sola con la tarjeta que ingrese al suscribirse. Elija un plan arriba para empezar.",
+      "confirming": "Confirmando su tarjeta con el procesador de pagos…",
+      "stillProcessing": "Estamos procesando su tarjeta. Si no aparece activa en unos minutos, le avisaremos por correo.",
+      "cancelledReturn": "No se registró ninguna tarjeta. Puede intentarlo de nuevo cuando quiera.",
+      "status": {
+        "pending": "Pendiente",
+        "active": "Activo",
+        "past_due": "Con problemas",
+        "canceled": "Cancelado"
+      },
+      "amount": "Cada cobro",
+      "every": "{interval, select, annual {por año} other {por mes}}",
+      "since": "Registrada el",
+      "how": "Cada cobro es el precio de su plan por adelantado, el mismo día del mes, con el cargo de procesamiento del pago. Nada se prorratea.",
+      "pastDue": "No pudimos cobrar {amount} a su tarjeta. Actualícela para que el cobro se reintente.",
+      "update": "Actualizar tarjeta",
+      "cancel": "Cancelar cobro automático",
+      "cancelTitle": "¿Cancelar el cobro automático?",
+      "cancelHelp": "Dejaremos de cobrar su tarjeta. Seguirá usando BillingSoft hasta el {date}, cuando termina lo que ya pagó, con las transacciones que le queden de su plan y las que haya comprado. Lo ya pagado no se reembolsa. Después no podrá emitir hasta que se suscriba de nuevo.",
+      "cancelConfirm": "Sí, cancelar",
+      "keep": "Mantenerlo",
+      "close": "Cerrar",
+      "pastDueSince": "Desde el {since}.",
+      "notRenewing": "La renovación automática está desactivada. Su plan está pagado hasta el {date}; después, BillingSoft dejará de emitir comprobantes hasta que se suscriba de nuevo.",
+      "resume": "Reactivar la renovación",
+      "nextCharge": "Próximo cobro",
+      "cancelHelpNoTerm": "Dejaremos de cobrar su tarjeta."
+    },
+    "charges": {
+      "title": "Cobros",
+      "empty": "Todavía no tiene cobros. El primero aparece cuando pague su suscripción.",
+      "paidReturn": "Gracias. Estamos confirmando su pago; el cobro se actualizará en unos segundos.",
+      "balance": "Saldo {amount}",
+      "refundedNote": "Se le devolvió este pago",
+      "settled": "Pagado",
+      "total": "total {amount}",
+      "due": "vence el {date}",
+      "overdue": "Vencido",
+      "status": {
+        "open": "Por pagar",
+        "partial": "Pago parcial",
+        "paid": "Pagado",
+        "refunded": "Reembolsado"
+      },
+      "pay": "Pagar con tarjeta",
+      "kind": {
+        "subscription": "Suscripción",
+        "pack": "Transacciones adicionales"
+      }
+    },
+    "graceShort": "No pudimos cobrar su renovación. Puede seguir emitiendo unos días mientras se reintenta.",
+    "lockedShort": "BillingSoft no emitirá comprobantes hasta que se suscriba o pague.",
+    "packsLeft": "{count, plural, one {Tiene # transacción adicional disponible.} other {Tiene # transacciones adicionales disponibles.}}",
+    "usageWarn80": "Ha usado el 80 % de sus transacciones. Puede comprar más cuando quiera.",
+    "usageWarn90": "Ha usado el 90 % de sus transacciones. Compre más para no dejar de emitir.",
+    "usageExhausted": "Se agotaron sus transacciones: BillingSoft no emitirá más comprobantes hasta que compre más.",
+    "status": {
+      "trial": {
+        "title": "Está en su prueba gratuita",
+        "body": "Puede usar BillingSoft sin costo hasta el {date}, con hasta {limit} documentos en producción (en el ambiente de pruebas de la DGII no hay límite). Después, BillingSoft deja de emitir comprobantes hasta que elija un plan y pague."
+      },
+      "active": {
+        "title": "Su suscripción está al día",
+        "body": "Su plan está pagado hasta el {date}."
+      },
+      "grace": {
+        "title": "No pudimos cobrar su renovación",
+        "body": "Puede seguir emitiendo hasta el {date}. Actualice su tarjeta o suscríbase de nuevo para evitar que BillingSoft deje de emitir."
+      },
+      "locked": {
+        "trial_ended": {
+          "title": "Su prueba gratuita terminó",
+          "body": "Para seguir emitiendo comprobantes, elija un plan y pague con tarjeta. Sus documentos y sus datos siguen disponibles."
+        },
+        "payment_required": {
+          "title": "BillingSoft está en pausa para su organización",
+          "body": "Su suscripción no está al día. Pague para seguir emitiendo comprobantes. Sus documentos y sus datos siguen disponibles."
+        },
+        "canceled": {
+          "title": "Canceló su suscripción",
+          "body": "Su suscripción se canceló y el período que pagó terminó. Para seguir emitiendo comprobantes, suscríbase de nuevo. Sus documentos, sus datos y las transacciones que compró siguen disponibles."
+        }
+      }
+    },
+    "priceChange": {
+      "title": "Cambia el precio de su plan",
+      "body": "A partir del {date}, cada cobro de su suscripción pasa de {from} a {to}, con el cargo de la tarjeta incluido.",
+      "consequence": "Confirme el nuevo precio para continuar sin interrupciones. No se le cobra nada hoy: la tarjeta se cobra el mismo día de siempre, cuando termine lo que ya pagó. Si no lo confirma, su suscripción no se renovará después del {date}.",
+      "confirm": "Revisar y confirmar",
+      "authorized": "Confirmó el nuevo precio de {amount}, que rige desde el {date}. No tiene nada más que hacer."
+    },
+    "subscribe": {
+      "title": "Suscribirse al plan {plan}",
+      "titlePriceChange": "Confirmar el nuevo precio",
+      "description": "Revise lo que va a pagar. Pago {interval}, con tarjeta.",
+      "chargedToday": "Se cobran {amount} hoy, al ingresar la tarjeta.",
+      "notToday": "No se le cobra nada hoy: lo que ya pagó sigue vigente. El primer cobro con esta suscripción es el {date}.",
+      "renews": "{interval, select, annual {Se renueva automáticamente cada año, el mismo día, por el mismo monto.} other {Se renueva automáticamente el día {day} de cada mes, por el mismo monto.}}",
+      "changeNote": "Cambiar de plan se cobra completo hoy y su ciclo de pago empieza hoy. No se prorratea: no se devuelve lo que no usó del plan anterior.",
+      "cancelAnytime": "Puede detener la renovación automática cuando quiera; seguirá usando lo que ya pagó.",
+      "cardPage": "La tarjeta se ingresa en la página segura de nuestro procesador de pagos. BillingSoft nunca la ve.",
+      "cancel": "Cancelar",
+      "confirm": "Confirmar el nuevo precio",
+      "pay": "Pagar {amount} con tarjeta",
+      "close": "Cerrar"
+    },
+    "quote": {
+      "itbis": "ITBIS",
+      "total": "Total a pagar"
+    },
+    "packs": {
+      "title": "Transacciones adicionales",
+      "lead": "¿Necesita más transacciones? Compre las que le faltan: se pagan primero, se acreditan cuando se confirma el pago, no vencen y se usan solo cuando las de su plan se agotan.",
+      "balance": "Disponibles",
+      "balanceValue": "{count, plural, one {# transacción} other {# transacciones}}",
+      "unit": "Precio por transacción (sin ITBIS)",
+      "buy": "Comprar transacciones",
+      "subscribeFirst": "Podrá comprar transacciones adicionales cuando se suscriba a un plan.",
+      "confirming": "Confirmando su pago con el procesador… sus transacciones se acreditan en unos segundos.",
+      "credited": "Listo: acreditamos {count, plural, one {# transacción} other {# transacciones}} a su cuenta.",
+      "stillProcessing": "Seguimos esperando la confirmación del pago. Si no ve sus transacciones en unos minutos, le avisaremos por correo.",
+      "cancelledReturn": "No se realizó la compra y no se le cobró nada.",
+      "dialogTitle": "Comprar transacciones",
+      "dialogHelp": "Elija cuántas necesita. Verá el total antes de pagar.",
+      "presets": "Cantidades sugeridas",
+      "quantity": "Cantidad de transacciones",
+      "range": "Entre {min} y {max} por compra.",
+      "noExpiry": "No vencen: se acumulan hasta que las use.",
+      "grantedOnPayment": "Se acreditan en cuanto el procesador confirma el pago.",
+      "nextBill": "No cambia lo que paga por su plan: su siguiente cobro es el de siempre.",
+      "cancel": "Cancelar",
+      "pay": "Pagar {amount}",
+      "payShort": "Pagar",
+      "close": "Cerrar"
+    },
+    "terms": {
+      "title": "Términos y condiciones",
+      "updated": "Última actualización: {date}",
+      "close": "Cerrar",
+      "label": "Acepto los términos y condiciones de BillingSoft, incluidos el cobro recurrente automático con tarjeta, el cargo por procesamiento del pago (se muestra antes de pagar) y que BillingSoft puede cambiar sus precios con aviso previo.",
+      "read": "Leer los términos y condiciones",
+      "promptTitle": "Acepte los términos y condiciones",
+      "promptBody": "Para seguir usando BillingSoft necesitamos que acepte la versión vigente de los términos y condiciones: el cobro recurrente, los precios y el cargo por procesamiento del pago.",
+      "accept": "Aceptar"
+    },
+    "usageTrialWarn": "Ha usado {used} de los {limit} documentos que incluye la prueba gratuita en producción. Suscríbase para seguir emitiendo.",
+    "usageTrialExhausted": "Alcanzó los {limit} documentos de la prueba gratuita en producción: suscríbase a un plan para seguir emitiendo."
   },
   "partnerStatement": {
     "title": "Estado de cuenta",
@@ -2204,5 +2537,25 @@
     "platformDetail": "La organización del propio socio",
     "noCustomers": "Aún no hay clientes: el estado de cuenta es solo la tarifa de plataforma.",
     "note": "El plan de cada cliente se cobra con {discount}% menos que el precio al público, y las transacciones adicionales cuestan su precio habitual. Un cliente desactivado deja de cobrarse. Aún no se factura nada: esta es la cifra que BillingSoft cobra."
+  },
+  "invitation": {
+    "title": "Invitación a una organización",
+    "description": "Revise a qué organización le invitaron antes de aceptar.",
+    "invalid": "La invitación no es válida o ya venció. Pida que le envíen otra.",
+    "invitedTo": "{email} fue invitado a unirse a {organization}.",
+    "signedInAs": "Entró como {email}.",
+    "needPassword": "Elija una contraseña para crear su cuenta y entrar a la organización.",
+    "needSignIn": "Ya tiene una cuenta con este correo. Inicie sesión con ella para aceptar la invitación.",
+    "accept": "Aceptar la invitación",
+    "accepting": "Aceptando…",
+    "signIn": "Iniciar sesión para aceptar",
+    "createAndAccept": "Crear mi cuenta y aceptar",
+    "doneNew": "Listo: su cuenta está creada y ya pertenece a la organización. Inicie sesión para entrar.",
+    "doneExisting": "Listo: ya pertenece a la organización. Puede elegirla en el selector de organizaciones.",
+    "goHome": "Ir a BillingSoft",
+    "ignore": "Si no esperaba esta invitación, ignore este correo: no pasa nada si no la acepta.",
+    "wrongAccount": "Entró con otra cuenta. Cierre sesión e inicie con {email} para aceptar.",
+    "password": "Contraseña",
+    "signInToAccept": "Iniciar sesión para aceptar"
   }
 }

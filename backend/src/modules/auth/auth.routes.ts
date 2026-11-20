@@ -1,9 +1,12 @@
 import {
+  acceptInvitationRequestSchema,
+  emailedTokenSchema,
   emailVerificationConfirmSchema,
   loginRequestSchema,
   passwordResetRequestSchema,
   selectOrganizationRequestSchema,
   setPasswordFromLinkSchema,
+  type AcceptInvitationRequest,
   type EmailVerificationConfirm,
   type LoginRequest,
   type PasswordResetRequest,
@@ -11,13 +14,17 @@ import {
   type SetPasswordFromLink,
 } from '@billingsoft/shared';
 import { Router } from 'express';
+import type { Turnstile } from '../../lib/turnstile';
 import {
   loginRateLimit,
+  passwordResetAddressRateLimit,
   passwordResetRateLimit,
   perUserHourlyRateLimit,
 } from '../../middleware/rateLimit';
 import { requireAuth } from '../../middleware/session';
+import { requireHuman } from '../../middleware/turnstile';
 import { validateBody } from '../../middleware/validate';
+import type { Invitations } from '../invitations/invitations.service';
 import { clearSessionCookie, deleteSession, setSessionCookie } from '../sessions/session.service';
 import type { AuthService } from './auth.service';
 
@@ -25,7 +32,12 @@ import type { AuthService } from './auth.service';
  * `/api/auth/*` (implementation plan 1.2). There is deliberately no registration endpoint: new
  * Organizations and their users are provisioned by the platform (Locked-in Decision #8).
  */
-export function authRouter(auth: AuthService, now: () => Date): Router {
+export function authRouter(
+  auth: AuthService,
+  invitations: Invitations,
+  turnstile: Turnstile,
+  now: () => Date,
+): Router {
   const router = Router();
 
   router.post('/login', validateBody(loginRequestSchema), loginRateLimit(), async (req, res) => {
@@ -48,6 +60,8 @@ export function authRouter(auth: AuthService, now: () => Date): Router {
     '/password-reset',
     validateBody(passwordResetRequestSchema),
     passwordResetRateLimit(),
+    passwordResetAddressRateLimit(),
+    requireHuman(turnstile, 'password-reset'),
     async (req, res) => {
       await auth.requestPasswordReset((req.body as PasswordResetRequest).email, now());
       res.status(204).end();
@@ -71,6 +85,32 @@ export function authRouter(auth: AuthService, now: () => Date): Router {
     async (req, res) => {
       const { token, newPassword } = req.body as SetPasswordFromLink;
       await auth.confirmAccountSetup(token, newPassword, now());
+      res.status(204).end();
+    },
+  );
+
+  /**
+   * An invitation e-mailed to someone: what it is for (`GET`), and accepting it (`POST`). Open to
+   * whoever holds the link, which proves they read the mailbox; a session, when there is one, is
+   * what lets an existing account accept (invitations.service.ts).
+   */
+  router.get('/invitation', async (req, res) => {
+    const token = emailedTokenSchema.safeParse(req.query.token);
+    if (!token.success) {
+      res.status(400).json({
+        error: { code: 'VALIDATION_ERROR', message: 'La invitación no es válida o ya venció.' },
+      });
+      return;
+    }
+    res.set('Cache-Control', 'no-store').json(await invitations.preview(token.data));
+  });
+
+  router.post(
+    '/invitation/accept',
+    validateBody(acceptInvitationRequestSchema),
+    async (req, res) => {
+      const { token, newPassword } = req.body as AcceptInvitationRequest;
+      await invitations.accept(token, { newPassword, signedInUserId: req.user?.userId });
       res.status(204).end();
     },
   );

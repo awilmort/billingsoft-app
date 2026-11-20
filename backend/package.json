@@ -10,14 +10,20 @@
     "typecheck": "tsc --noEmit",
     "dev:user": "tsx --env-file-if-exists=.env scripts/create-dev-user.ts",
     "plans:migrate-legacy": "tsx --env-file-if-exists=.env scripts/migrate-legacy-plans.ts",
+    "billing:mark-existing-manual": "tsx --env-file-if-exists=.env scripts/mark-existing-manual.ts",
+    "billing:migrate-indexes": "tsx --env-file-if-exists=.env scripts/migrate-billing-indexes.ts",
     "plans:migrate-partners": "tsx --env-file-if-exists=.env scripts/migrate-partner-plan.ts",
     "plans:snapshot-contracts": "tsx --env-file-if-exists=.env scripts/snapshot-contracts.ts",
+    "users:backfill-email-canonical": "tsx --env-file-if-exists=.env scripts/backfill-email-canonical.ts",
     "platform:bootstrap": "tsx --env-file-if-exists=.env scripts/bootstrap-platform.ts",
     "dgii:check-signature": "tsx --env-file-if-exists=.env scripts/dgii-check-signature.ts",
     "schemas:generate": "tsx scripts/generate-dgii-schema-trees.ts",
     "ecf:check-signing": "tsx --env-file-if-exists=.env scripts/ecf-check-signing.ts",
     "dgii:portal-probe": "tsx scripts/dgii-portal-probe.ts",
-    "dgii:testecf": "tsx --env-file-if-exists=.env scripts/dgii-testecf.ts"
+    "dgii:testecf": "tsx --env-file-if-exists=.env scripts/dgii-testecf.ts",
+    "handypay:probe": "tsx --env-file-if-exists=.env scripts/handypay-probe.ts",
+    "handypay:register-webhook": "tsx --env-file-if-exists=.env scripts/handypay-register-webhook.ts",
+    "handypay:events": "tsx --env-file-if-exists=.env scripts/handypay-events.ts"
   },
   "dependencies": {
     "@aws-sdk/client-kms": "^3.1147.0",

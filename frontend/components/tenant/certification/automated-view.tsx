@@ -3,6 +3,7 @@
 import {
   CERTIFICATION_STAGES,
   PORTAL_STEP_STAGES,
+  portalPasswordRequestSchema,
   type CertificationState,
 } from '@billingsoft/shared';
 import { AlertTriangle, CheckCircle2, KeyRound, Loader2, PauseCircle } from 'lucide-react';
@@ -29,6 +30,7 @@ import { Dialog, DialogContent, DialogTrigger } from '@/components/ui/dialog';
 import { api } from '@/lib/api';
 import { CERTIFICATE_PATH } from '@/lib/tenant-routes';
 import { useMoment } from '@/lib/use-moment';
+import { useSchemaSubmit } from '@/lib/use-schema-submit';
 import { useSubmit } from '@/lib/use-submit';
 
 /** The portal step whose tests are the simulation, not one of the two test sets. */
@@ -300,17 +302,20 @@ function PortalPasswordForm({ onSaved }: { onSaved?: () => void }) {
   const t = useTranslations('tenant.certification.automated.password');
   const setCertification = useSetCertification();
   const [password, setPassword] = useState('');
-  const { submit, pending, error, fieldErrors } = useSubmit(async () => {
-    setCertification(await api.saveCertificationPortalPassword(password));
-    setPassword('');
-    onSaved?.();
-  });
+  const { submit, pending, error, fieldErrors } = useSchemaSubmit(
+    portalPasswordRequestSchema,
+    async (request) => {
+      setCertification(await api.saveCertificationPortalPassword(request.password));
+      setPassword('');
+      onSaved?.();
+    },
+  );
 
   return (
     <form
       onSubmit={(event: FormEvent) => {
         event.preventDefault();
-        void submit();
+        void submit({ password });
       }}
       className="flex flex-col gap-3"
       noValidate

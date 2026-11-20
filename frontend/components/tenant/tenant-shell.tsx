@@ -24,6 +24,7 @@ import { AppShell, type NavItem } from '@/components/shell/app-shell';
 import { LanguageSwitcher } from '@/components/shell/language-switcher';
 import { FullPageError, FullPageSpinner } from '@/components/shell/status-screens';
 import { UserMenu } from '@/components/shell/user-menu';
+import { SubscriptionNotice } from '@/components/tenant/subscription/subscription-notice';
 import { CertificateNotice } from '@/components/tenant/certificates/certificate-notice';
 import { NoAccess } from '@/components/tenant/no-access';
 import { OrgSwitcher } from '@/components/tenant/org-switcher';
@@ -172,6 +173,7 @@ export function TenantShell({ children }: { children: ReactNode }) {
       >
         <FormError error={signOut.error} />
         <CertificateNotice />
+        <SubscriptionNotice />
         {children}
       </AppShell>
     </TenantSessionProvider>

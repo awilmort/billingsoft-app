@@ -1,3 +1,4 @@
+import type { Types } from 'mongoose';
 import type { Env } from '../config/env';
 import type { EmailSender } from '../lib/email';
 import type { Logger } from '../lib/logger';
@@ -22,6 +23,9 @@ import { createEcfSigning } from '../modules/ecf/ecfSigning';
 import { createCharges } from '../modules/billing/charges.service';
 import { createIssuerResolver } from '../modules/billing/issuer';
 import { createPayments } from '../modules/billing/payments.service';
+import { createPriceChanges } from '../modules/billing/priceChanges.service';
+import { createCollections } from '../modules/collections/collections.service';
+import type { CollectionProvider } from '../modules/collections/provider';
 import { createSequences } from '../modules/sequences/sequences.service';
 import {
   createDirectory,
@@ -51,6 +55,14 @@ export const CONTINGENCY_RETRY_INTERVAL_MS = 60_000;
 export const MONTHLY_BILLING_INTERVAL_MS = 60 * 60_000;
 /** How often the job looks for e-CF of payments to email, and for ones DGII rejected. */
 export const BILLING_RECEIPTS_INTERVAL_MS = 60_000;
+/** How often HandyPay's waiting and failed events are applied again. */
+export const COLLECTIONS_SWEEP_INTERVAL_MS = 60_000;
+/** How often cards past due are looked at for a reminder. */
+export const COLLECTIONS_DUNNING_INTERVAL_MS = 60 * 60_000;
+/** How often HandyPay's account and webhook are checked. */
+export const COLLECTIONS_HEALTH_INTERVAL_MS = 24 * 60 * 60_000;
+/** How often a scheduled price change is looked at for its reminder and its day. */
+export const PRICE_CHANGES_INTERVAL_MS = 60 * 60_000;
 /** How often the job looks for certificates due an expiry warning e-mail. */
 export const EXPIRY_WARNING_INTERVAL_MS = 6 * 60 * 60_000;
 
@@ -70,6 +82,8 @@ export interface BackgroundJobsDependencies {
   monitoring?: Pick<Monitoring, 'runProbes' | 'runFleetChecks'>;
   /** Present when monthly billing runs by itself here (`billingAutorun`): where the app lives. */
   billing?: { appOrigin: string };
+  /** Present when card collection through HandyPay is on (`HANDYPAY_ENABLED`). */
+  handypay?: { provider: CollectionProvider; apiKeyMode: 'test' | 'live'; appOrigin: string };
   emailSender: EmailSender;
   dataKeys: DataKeyProvider;
   /** Tells the dashboards open on an Organization of the verdicts the polling job receives. */
@@ -111,6 +125,7 @@ export function startBackgroundJobs(
   {
     monitoring,
     billing,
+    handypay,
     emailSender,
     dataKeys,
     documentEvents,
@@ -207,16 +222,14 @@ export function startBackgroundJobs(
     logger.warn('DGII_DIRECTORY_RNC is not set: the DGII directory cache is not refreshed');
   }
 
-  if (billing) {
+  const billingOrigin = billing?.appOrigin ?? handypay?.appOrigin;
+  const issuer = createIssuerResolver({ rnc: directoryRnc, logger, now });
+  const payments = billingOrigin
+    ? createPayments({ logger, now, emailSender, appOrigin: billingOrigin, issuer, invoicing })
+    : undefined;
+
+  if (billing && payments) {
     const charges = createCharges({ logger, now, emailSender, appOrigin: billing.appOrigin });
-    const payments = createPayments({
-      logger,
-      now,
-      emailSender,
-      appOrigin: billing.appOrigin,
-      issuer: createIssuerResolver({ rnc: directoryRnc, logger, now }),
-      invoicing,
-    });
     jobs.push(
       runPeriodically(
         { name: 'monthly-billing', intervalMs: MONTHLY_BILLING_INTERVAL_MS, logger },
@@ -233,6 +246,51 @@ export function startBackgroundJobs(
   } else {
     logger.info(
       'Monthly billing does not run by itself here (production, or BILLING_AUTORUN=true)',
+    );
+  }
+
+  let stopRenewal: ((organizationId: Types.ObjectId, by: string) => Promise<void>) | undefined;
+  if (handypay && payments) {
+    const collections = createCollections({
+      logger,
+      now,
+      emailSender,
+      appOrigin: handypay.appOrigin,
+      provider: handypay.provider,
+      apiKeyMode: handypay.apiKeyMode,
+      payments,
+      issuer,
+    });
+    stopRenewal = (organizationId, by) => collections.cancel(organizationId, by);
+    jobs.push(
+      runPeriodically(
+        { name: 'collections-sweep', intervalMs: COLLECTIONS_SWEEP_INTERVAL_MS, logger },
+        () => collections.sweep(),
+      ),
+      runPeriodically(
+        { name: 'collections-dunning', intervalMs: COLLECTIONS_DUNNING_INTERVAL_MS, logger },
+        () => collections.dunning(),
+      ),
+      runPeriodically(
+        { name: 'collections-health', intervalMs: COLLECTIONS_HEALTH_INTERVAL_MS, logger },
+        () => collections.healthCheck(),
+      ),
+    );
+  }
+
+  if (billingOrigin) {
+    const priceChanges = createPriceChanges({
+      logger,
+      now,
+      emailSender,
+      appOrigin: billingOrigin,
+      ...(stopRenewal && { stopRenewal }),
+    });
+    jobs.push(
+      runPeriodically(
+        { name: 'price-changes', intervalMs: PRICE_CHANGES_INTERVAL_MS, logger },
+        () => priceChanges.run(),
+      ),
     );
   }
 

@@ -231,11 +231,15 @@ up again.
 
 The console's _Facturación_ page shows what every Organization is charged and has paid, edits the
 plans' prices (they reach new subscriptions only) and sets how BillingSoft invoices; payments are
-recorded by hand until PortalDom is connected, and each one issues an e-CF from the Organization
-whose RNC is `DGII_DIRECTORY_RNC`. Monthly charges and receipts run in the API process when
-`BILLING_AUTORUN` is on (default: production only). Design: `BILLINGSOFT_ARCHITECTURE.md` §4.6. Before
-the first deploy run `npm run plans:migrate-partners` and `npm run plans:snapshot-contracts -- --apply`
-in `backend/`.
+recorded by hand or, once `HANDYPAY_ENABLED` is on, collected by card through HandyPay: an Organization
+BillingSoft charges directly pays **in advance**, on the day it subscribed, every month or year (no proration),
+and buys extra transactions in packs paid first; with `SUBSCRIPTION_ENFORCEMENT=true` it cannot issue without a trial or
+a paid term, nor beyond the transactions it has. Each payment issues an e-CF from the Organization whose RNC is
+`DGII_DIRECTORY_RNC`. Plan and decisions: `docs/HANDYPAY_INTEGRATION_PLAN.md` §0. Monthly arrears charges (partners, custom plans, Organizations billed by hand) and receipts run in the API process when
+`BILLING_AUTORUN` is on (default: production only). Design: `BILLINGSOFT_ARCHITECTURE.md` §4.6. Going
+live, step by step (migrations, `npm run billing:mark-existing-manual` for the customers already billed monthly, HandyPay,
+Render): `docs/HANDYPAY_GO_LIVE.md`. The console's _Facturación → Diagnóstico_ tab checks that HandyPay and BillingSoft
+agree and exports a report with no secrets or personal data.
 
 ### Operations: monitoring and incidents
 

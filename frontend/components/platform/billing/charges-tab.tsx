@@ -113,7 +113,7 @@ export function ChargesTab({ issuerReady }: { issuerReady: boolean }) {
             onChange={(event) => reset(setStatus)(event.target.value)}
             options={[
               { value: '', label: tCommon('all') },
-              ...(['open', 'partial', 'paid', 'void'] as const).map((value) => ({
+              ...(['open', 'partial', 'paid', 'void', 'refunded'] as const).map((value) => ({
                 value,
                 label: t(`status.${value}`),
               })),

@@ -1,12 +1,12 @@
 'use client';
 
-import type { Subscription } from '@billingsoft/shared';
+import { usageShare, warningLevelOf, type Subscription } from '@billingsoft/shared';
 import { useTranslations } from 'next-intl';
 import { Badge } from '@/components/ui/badge';
 import { formatPesos } from '@/lib/money';
 import { useMoment } from '@/lib/use-moment';
 
-/** Past this share of the included transactions, the Organization is told it is close. */
+/** Past this share of the included transactions, an Organization billed in arrears is told it is close. */
 const NEAR_LIMIT_PERCENT = 80;
 
 function UsageBar({ used, limit }: { used: number; limit: number }) {
@@ -26,10 +26,11 @@ function UsageBar({ used, limit }: { used: number; limit: number }) {
 }
 
 /**
- * An Organization's plan, its trial and what it has used this month: the dashboard's home shows it
- * to the Organization, the platform console to the operator who bills it. Usage never stops
- * issuing, so going over the included transactions is a notice with its cost, not an error.
- * `showAmounts` is off for an Organization whose plan is charged by its partner, not BillingSoft.
+ * An Organization's plan, its trial and what it has used this period: the dashboard's home shows it
+ * to the Organization, the platform console to the operator who bills it. One BillingSoft charges
+ * by card in advance (`prepaid`) issues what its plan includes plus what it bought, and is warned at
+ * 80, 90 and 100% of it; any other goes over the included transactions as a notice with its cost,
+ * not an error. `showAmounts` is off for an Organization whose plan is charged by its partner.
  */
 export function SubscriptionSummary({
   subscription,
@@ -47,6 +48,10 @@ export function SubscriptionSummary({
     transactions.included === null
       ? null
       : Math.round((transactions.used / transactions.included) * 100);
+  const warning =
+    subscription.prepaid && transactions.included !== null
+      ? warningLevelOf(usageShare(transactions.used, transactions.included, transactions.packs))
+      : 0;
 
   const row = (label: string, used: number, limit: number | null) => (
     <div className="flex flex-col gap-1.5">
@@ -83,9 +88,12 @@ export function SubscriptionSummary({
           })}
         </p>
       )}
-      {status === 'trial_expired' && (
-        <p className="rounded-lg border border-warning/40 bg-warning/5 p-3">
-          {t('trialExpired', { date: moment(trialEndsAt!) })}
+      {status === 'grace' && (
+        <p className="rounded-lg border border-warning/40 bg-warning/5 p-3">{t('graceShort')}</p>
+      )}
+      {status === 'locked' && (
+        <p className="rounded-lg border border-destructive/40 bg-destructive/5 p-3">
+          {t('lockedShort')}
         </p>
       )}
 
@@ -97,7 +105,34 @@ export function SubscriptionSummary({
       {users.limit !== null && users.used >= users.limit && (
         <p className="text-muted-foreground">{t('usersFull')}</p>
       )}
-      {transactions.extra > 0 ? (
+      {subscription.prepaid ? (
+        <>
+          {transactions.packs > 0 && (
+            <p className="text-muted-foreground">{t('packsLeft', { count: transactions.packs })}</p>
+          )}
+          {warning >= 80 && (
+            <p
+              role={warning >= 100 ? 'alert' : 'status'}
+              className="rounded-lg border border-warning/40 bg-warning/5 p-3"
+            >
+              {status === 'trial'
+                ? warning >= 100
+                  ? t('usageTrialExhausted', { limit: transactions.included ?? 0 })
+                  : t('usageTrialWarn', {
+                      used: transactions.used,
+                      limit: transactions.included ?? 0,
+                    })
+                : t(
+                    warning >= 100
+                      ? 'usageExhausted'
+                      : warning >= 90
+                        ? 'usageWarn90'
+                        : 'usageWarn80',
+                  )}
+            </p>
+          )}
+        </>
+      ) : transactions.extra > 0 ? (
         <p className="rounded-lg border border-warning/40 bg-warning/5 p-3">
           {t('overLimit')}{' '}
           {showAmounts &&

@@ -3,10 +3,14 @@ import { BILLING_SETTINGS_KEY, BillingSettingsModel } from './billingSettings.mo
 
 /** What billing settings are until an operator sets them. */
 export const DEFAULT_BILLING_SETTINGS: BillingSettings = {
-  tax: 'itbis18',
+  // Software services in the Dominican Republic are exempt from ITBIS: an operator can change it.
+  tax: 'exempt',
   dueDays: 10,
   notifyEmail: '',
   paymentInstructions: '',
+  // What HandyPay charges (4.9% + US$0.40, the latter at about RD$60 to the dollar): the customer's.
+  cardFeePercent: 4.9,
+  cardFeeFixed: 24,
 };
 
 export async function getBillingSettings(): Promise<BillingSettings> {
@@ -16,6 +20,8 @@ export async function getBillingSettings(): Promise<BillingSettings> {
     dueDays: row?.dueDays ?? DEFAULT_BILLING_SETTINGS.dueDays,
     notifyEmail: row?.notifyEmail ?? DEFAULT_BILLING_SETTINGS.notifyEmail,
     paymentInstructions: row?.paymentInstructions ?? DEFAULT_BILLING_SETTINGS.paymentInstructions,
+    cardFeePercent: row?.cardFeePercent ?? DEFAULT_BILLING_SETTINGS.cardFeePercent,
+    cardFeeFixed: row?.cardFeeFixed ?? DEFAULT_BILLING_SETTINGS.cardFeeFixed,
   };
 }
 

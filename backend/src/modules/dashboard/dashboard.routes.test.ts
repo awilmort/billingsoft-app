@@ -4,7 +4,7 @@ import {
   organizationSettingsResponseSchema,
 } from '@billingsoft/shared';
 import type { Express } from 'express';
-import type { Types } from 'mongoose';
+import { Types } from 'mongoose';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { billingOrganization, billingTestApp, type BillingTestApp } from '../../../test/billing';
 import { dashboardUser, type DashboardUser } from '../../../test/dashboard';
@@ -141,6 +141,28 @@ describe('GET /api/dashboard', () => {
     expect(body.sequences!.find((s) => s.documentType === '32')).toMatchObject({ health: 'ok' });
     expect(body.certificate).toMatchObject({ state: 'valid' });
     expect(body.approvals).toEqual({ awaiting: 0 });
+  });
+
+  it('shows a production Organization only its real documents, not the certification’s', async () => {
+    const certifying = await issue();
+    await setStatus(certifying.id, 'rejected');
+    const real = await issue('32');
+    // (Raw, as retention forbids changing a document's environment.)
+    await EcfDocument.collection.updateOne(
+      { _id: new Types.ObjectId(real.id) },
+      { $set: { environment: 'ecf', status: 'in_process' } },
+    );
+
+    // Certifying: everything counts.
+    let body = dashboardSchema.parse((await admin.get('/dashboard')).body);
+    expect(body.documents).toMatchObject({ rejected: 1, awaitingDgii: 1 });
+    expect(body.documents!.recent).toHaveLength(2);
+
+    // In production: a new environment.
+    await Organization.updateOne({ _id: organizationId }, { ambiente: 'ecf' });
+    body = dashboardSchema.parse((await admin.get('/dashboard')).body);
+    expect(body.documents).toMatchObject({ rejected: 0, awaitingDgii: 1 });
+    expect(body.documents!.recent.map((d) => d.id)).toEqual([real.id]);
   });
 
   it('shows a section only to a role that may see what it summarizes', async () => {

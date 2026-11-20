@@ -2,8 +2,12 @@
 import { planCatalog } from '@billingsoft/shared';
 import { fireEvent, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { sentBody, stubApi } from '@/test/api-stub';
+import { requestsMade, sentBody, stubApi } from '@/test/api-stub';
+import { signupMessages } from '@/lib/signup-messages';
+import es from '@/messages/es.json';
 import { renderWithProviders } from '@/test/render';
+import { NextIntlClientProvider } from 'next-intl';
+import { render as renderBare } from '@testing-library/react';
 import { SignupForm } from './signup-form';
 
 let query = '';
@@ -35,6 +39,26 @@ const render = (catalog = planCatalog()) =>
   renderWithProviders(
     <SignupForm termsHref="/terminos" privacyHref="/privacidad" catalog={catalog} />,
   );
+
+describe('SignupForm in the marketing site', () => {
+  it('has every string it reads when only the page’s messages reach the browser, terms dialog included', () => {
+    const missing: string[] = [];
+    renderBare(
+      <NextIntlClientProvider
+        locale="es"
+        messages={signupMessages(es)}
+        onError={(error) => missing.push(error.message)}
+      >
+        <SignupForm termsHref="/terminos" privacyHref="/privacidad" catalog={planCatalog()} />
+      </NextIntlClientProvider>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Leer los términos y condiciones' }));
+
+    expect(screen.getByRole('dialog', { name: 'Términos y condiciones' })).toBeTruthy();
+    expect(missing).toEqual([]);
+  });
+});
 
 describe('SignupForm', () => {
   it('names each plan and period with the price it costs now: an operator’s edit', () => {
@@ -97,6 +121,7 @@ describe('SignupForm', () => {
     render();
 
     fillBusiness();
+    fireEvent.click(screen.getByRole('checkbox'));
     fireEvent.click(screen.getByRole('button', { name: 'Comenzar mi prueba gratis' }));
 
     expect((await screen.findByRole('status')).textContent).toBe(
@@ -108,8 +133,29 @@ describe('SignupForm', () => {
       address: 'Calle El Conde 1, Santo Domingo',
       plan: 'pro',
       billingInterval: 'annual',
+      acceptTerms: true,
       admin: { name: 'Ana Pérez', email: 'ana@hotel.example' },
     });
+  });
+
+  it('cannot start the trial without accepting the terms and conditions, which it never ticks for the person', async () => {
+    const fetchMock = stubApi({
+      'POST /api/signup': { status: 201, body: { email: 'ana@hotel.example' } },
+    });
+    render();
+    fillBusiness();
+
+    const box = screen.getByRole('checkbox') as HTMLInputElement;
+    const submit = screen.getByRole('button', {
+      name: 'Comenzar mi prueba gratis',
+    }) as HTMLButtonElement;
+    expect(box.checked).toBe(false);
+    expect(submit.disabled).toBe(true);
+    expect(screen.getByText(/se renueva automáticamente/)).toBeDefined();
+
+    fireEvent.click(box);
+    expect(submit.disabled).toBe(false);
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it('shows the API’s errors next to their fields, the administrator’s included', async () => {
@@ -131,6 +177,7 @@ describe('SignupForm', () => {
     render();
 
     fillBusiness();
+    fireEvent.click(screen.getByRole('checkbox'));
     fireEvent.click(screen.getByRole('button', { name: 'Comenzar mi prueba gratis' }));
 
     expect(await screen.findByRole('alert')).toBeDefined();
@@ -148,5 +195,23 @@ describe('SignupForm', () => {
     expect(screen.getByRole('link', { name: 'Política de privacidad' }).getAttribute('href')).toBe(
       '/privacidad',
     );
+  });
+
+  it('sends nothing while the form has mistakes, and names each one on its field', async () => {
+    const fetchMock = stubApi({});
+    render();
+
+    fireEvent.click(screen.getByRole('checkbox'));
+    fireEvent.click(screen.getByRole('button', { name: 'Comenzar mi prueba gratis' }));
+
+    expect(await screen.findByText(/El RNC debe tener 9 dígitos/)).toBeTruthy();
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    // A mailbox that is only a throwaway inbox is refused before anything is sent as well.
+    fillBusiness();
+    fireEvent.change(screen.getByLabelText('Su correo'), { target: { value: 'x@mailinator.com' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Comenzar mi prueba gratis' }));
+    expect(await screen.findByText(/correos temporales no están permitidos/)).toBeTruthy();
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });

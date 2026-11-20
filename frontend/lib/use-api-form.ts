@@ -12,6 +12,7 @@ import {
 } from 'react-hook-form';
 import type { z } from 'zod';
 import { ApiError } from '@/lib/api';
+import '@/lib/zod-messages';
 
 /**
  * A form validated in the browser with the same `shared` schema the API validates with

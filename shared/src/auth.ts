@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { LINE_TAXES } from './ecf';
 import { objectIdSchema } from './ids';
 import { permissionSchema } from './permissions';
+import { turnstileTokenSchema } from './turnstile';
 
 /**
  * Password policy: long rather than complex (NIST SP 800-63B). Capped so a huge input cannot make
@@ -23,10 +24,13 @@ export const newPasswordSchema = z
   .max(PASSWORD_MAX_LENGTH, `La contraseña no puede pasar de ${PASSWORD_MAX_LENGTH} caracteres.`);
 
 /** An existing password is only length-capped: policies change, old passwords must still work. */
-export const currentPasswordSchema = z.string().min(1).max(PASSWORD_MAX_LENGTH);
+export const currentPasswordSchema = z
+  .string()
+  .min(1, 'Ingrese su contraseña.')
+  .max(PASSWORD_MAX_LENGTH);
 
 /** A single-use token from an emailed link (password reset, email verification). */
-const emailedTokenSchema = z.string().min(1).max(200);
+export const emailedTokenSchema = z.string().min(1).max(200);
 
 /** A 6-digit code from an authenticator app (TOTP, RFC 6238). */
 export const totpCodeSchema = z
@@ -54,7 +58,10 @@ export const changePasswordRequestSchema = z.object({
 export type ChangePasswordRequest = z.infer<typeof changePasswordRequestSchema>;
 
 /** `POST /api/auth/password-reset` — always 204, whether or not the address has an account. */
-export const passwordResetRequestSchema = z.object({ email: emailSchema });
+export const passwordResetRequestSchema = z.object({
+  email: emailSchema,
+  turnstileToken: turnstileTokenSchema,
+});
 export type PasswordResetRequest = z.infer<typeof passwordResetRequestSchema>;
 
 /**

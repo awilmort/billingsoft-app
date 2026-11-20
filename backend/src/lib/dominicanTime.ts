@@ -55,3 +55,25 @@ export function addDays(date: string, days: number): string {
   result.setUTCDate(result.getUTCDate() + days);
   return result.toISOString().slice(0, 10);
 }
+
+/**
+ * `date` (`YYYY-MM-DD`) plus `months`, on the same day of the month, or the last day of a shorter
+ * one: 31 January plus one month is 28 (or 29) February, and plus two is 31 March. Counting from
+ * the original date each time, never from the previous result, keeps an anniversary on its day.
+ */
+export function addMonths(date: string, months: number): string {
+  const [year, month, day] = date.split('-').map(Number) as [number, number, number];
+  const index = year * 12 + (month - 1) + months;
+  const targetYear = Math.floor(index / 12);
+  const targetMonth = (index % 12) + 1;
+  const lastDay = new Date(Date.UTC(targetYear, targetMonth, 0)).getUTCDate();
+  return `${String(targetYear).padStart(4, '0')}-${String(targetMonth).padStart(2, '0')}-${String(Math.min(day, lastDay)).padStart(2, '0')}`;
+}
+
+/** The first instant of the Dominican day `date` (`YYYY-MM-DD`). */
+export const dominicanMidnight = (date: string): Date =>
+  new Date(`${date}T00:00:00${DOMINICAN_OFFSET}`);
+
+/** Whole days from `from` to `to` (`YYYY-MM-DD`): negative when `to` is earlier. */
+export const daysBetween = (from: string, to: string): number =>
+  Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);

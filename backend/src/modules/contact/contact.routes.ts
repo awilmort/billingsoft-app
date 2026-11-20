@@ -2,13 +2,16 @@ import { contactRequestSchema, type ParsedContactRequest } from '@billingsoft/sh
 import { Router } from 'express';
 import type { EmailMessage, EmailSender } from '../../lib/email';
 import type { Logger } from '../../lib/logger';
+import type { Turnstile } from '../../lib/turnstile';
 import { contactRateLimit } from '../../middleware/rateLimit';
+import { requireHuman } from '../../middleware/turnstile';
 import { validateBody } from '../../middleware/validate';
 import { ContactRequest } from './contactRequest.model';
 
 export interface ContactRouterDependencies {
   emailSender: EmailSender;
   logger: Logger;
+  turnstile: Turnstile;
   /** BillingSoft's sales inbox. */
   notificationEmail: string;
 }
@@ -39,23 +42,32 @@ export function contactNotificationEmail(to: string, request: ParsedContactReque
 export function contactRouter({
   emailSender,
   logger,
+  turnstile,
   notificationEmail,
 }: ContactRouterDependencies): Router {
   const router = Router();
 
-  router.post('/', contactRateLimit(), validateBody(contactRequestSchema), async (req, res) => {
-    const request = req.body as ParsedContactRequest;
-    const stored = await ContactRequest.create(request);
-    logger.info({ contactRequestId: String(stored._id) }, 'Contact request received');
+  router.post(
+    '/',
+    contactRateLimit(),
+    validateBody(contactRequestSchema),
+    requireHuman(turnstile, 'contact'),
+    async (req, res) => {
+      const request = req.body as ParsedContactRequest;
+      const stored = await ContactRequest.create(request);
+      logger.info({ contactRequestId: String(stored._id) }, 'Contact request received');
 
-    emailSender.send(contactNotificationEmail(notificationEmail, request)).catch((err: unknown) => {
-      logger.error(
-        { err, contactRequestId: String(stored._id) },
-        'Contact notification delivery failed',
-      );
-    });
-    res.status(204).end();
-  });
+      emailSender
+        .send(contactNotificationEmail(notificationEmail, request))
+        .catch((err: unknown) => {
+          logger.error(
+            { err, contactRequestId: String(stored._id) },
+            'Contact notification delivery failed',
+          );
+        });
+      res.status(204).end();
+    },
+  );
 
   return router;
 }

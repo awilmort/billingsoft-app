@@ -10,10 +10,21 @@ const SUBSCRIPTION: Subscription = {
   billingInterval: 'annual',
   status: 'active',
   billedBy: 'billingsoft',
+  prepaid: false,
+  term: null,
+  termsAccepted: true,
+  priceChange: null,
   charge: { price: 8640, discountAmount: 0, total: 8640 },
   period: { start: '2026-11-01T04:00:00.000Z', end: '2026-12-01T04:00:00.000Z' },
   users: { used: 2, limit: 3 },
-  transactions: { used: 100, included: 1000, extra: 0, overageUnitPrice: 2.4, overageAmount: 0 },
+  transactions: {
+    used: 100,
+    included: 1000,
+    extra: 0,
+    overageUnitPrice: 2.4,
+    overageAmount: 0,
+    packs: 0,
+  },
 };
 
 const show = (change: Partial<Subscription> = {}, showAmounts = true) =>
@@ -48,6 +59,7 @@ describe('SubscriptionSummary', () => {
         extra: 250,
         overageUnitPrice: 2.4,
         overageAmount: 600,
+        packs: 0,
       },
     });
 
@@ -113,6 +125,7 @@ describe('SubscriptionSummary', () => {
           extra: 1,
           overageUnitPrice: 2.4,
           overageAmount: 2.4,
+          packs: 0,
         },
       },
       false,
@@ -124,14 +137,51 @@ describe('SubscriptionSummary', () => {
     expect(screen.getByText(/BillingSoft no le factura/)).toBeDefined();
   });
 
-  it('shows the end of a trial, and says when it has passed', () => {
+  it('shows the end of a trial, and says what happens when nothing is paid after it', () => {
     const { unmount } = show({ status: 'trial', trialEndsAt: '2026-11-24T04:00:00.000Z' });
     expect(screen.getByText(/Prueba gratis hasta el/)).toBeDefined();
     unmount();
 
-    show({ status: 'trial_expired', trialEndsAt: '2026-11-01T04:00:00.000Z' });
-    expect(screen.getByText(/Su prueba gratis terminó el/)).toBeDefined();
-    expect(screen.getByText(/Escríbanos para suscribirse/)).toBeDefined();
+    show({ status: 'locked', prepaid: true, lockedReason: 'trial_ended' });
+    expect(
+      screen.getByText(/BillingSoft no emitirá comprobantes hasta que se suscriba/),
+    ).toBeDefined();
+  });
+
+  describe('of an Organization that pays by card, in advance', () => {
+    const prepaid = (used: number, packs = 0) =>
+      show({
+        prepaid: true,
+        transactions: { ...SUBSCRIPTION.transactions, used, packs },
+      });
+
+    it.each([
+      [800, /Ha usado el 80 % de sus transacciones/],
+      [900, /Ha usado el 90 % de sus transacciones/],
+      [1000, /Se agotaron sus transacciones/],
+    ])('warns at %i of 1000 used', (used, warning) => {
+      prepaid(used);
+
+      expect(screen.getByText(warning)).toBeDefined();
+    });
+
+    it('says nothing below 80%, and counts what it bought as available', () => {
+      prepaid(700);
+      expect(screen.queryByText(/Ha usado el/)).toBeNull();
+    });
+
+    it('does not warn while what it bought is still plenty, and says how much is left', () => {
+      prepaid(1000, 1000);
+
+      expect(screen.queryByText(/Se agotaron sus transacciones/)).toBeNull();
+      expect(screen.getByText(/Tiene 1000 transacciones adicionales disponibles/)).toBeDefined();
+    });
+
+    it('says a renewal could not be charged while it can still issue', () => {
+      show({ prepaid: true, status: 'grace' });
+
+      expect(screen.getByText(/No pudimos cobrar su renovación/)).toBeDefined();
+    });
   });
 
   it('says when every user the plan includes is taken', () => {
@@ -150,6 +200,7 @@ describe('SubscriptionSummary', () => {
         extra: 0,
         overageUnitPrice: null,
         overageAmount: null,
+        packs: 0,
       },
     });
 

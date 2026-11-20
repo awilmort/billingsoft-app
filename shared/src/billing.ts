@@ -2,7 +2,13 @@ import { z } from 'zod';
 import { emailSchema } from './auth';
 import { documentStatusSchema } from './documents';
 import { LINE_TAXES } from './ecf';
-import { PRICED_PLAN_IDS, planDiscountSchema, planIdSchema, billingIntervalSchema } from './plans';
+import {
+  PRICED_PLAN_IDS,
+  planDiscountSchema,
+  planIdSchema,
+  billingIntervalSchema,
+  subscriptionStatusSchema,
+} from './plans';
 
 /**
  * Contracts of the platform console's Billing section (BILLINGSOFT_ARCHITECTURE.md §4.6): the price
@@ -71,6 +77,12 @@ export const billingSettingsSchema = z.object({
   notifyEmail: z.string(),
   /** Bank, account, the reference to quote…: in every charge email. */
   paymentInstructions: z.string().max(2000),
+  /**
+   * What the card processor keeps of each card payment, which the customer pays: a share of it
+   * (percent) and a fixed amount in pesos. Added, as a line, to every card payment.
+   */
+  cardFeePercent: z.number().min(0).max(20),
+  cardFeeFixed: z.number().min(0).max(1000),
 });
 export type BillingSettings = z.infer<typeof billingSettingsSchema>;
 
@@ -80,6 +92,12 @@ export const updateBillingSettingsRequestSchema = z
     dueDays: z.number().int('Use un número entero.').min(0).max(90, 'Máximo 90 días.'),
     notifyEmail: z.union([z.literal(''), emailSchema]),
     paymentInstructions: z.string().trim().max(2000, 'Máximo 2000 caracteres.'),
+    cardFeePercent: z.number().min(0, 'No puede ser negativo.').max(20, 'Máximo 20%.').optional(),
+    cardFeeFixed: z
+      .number()
+      .min(0, 'No puede ser negativo.')
+      .max(1000, 'Máximo 1,000 pesos.')
+      .optional(),
   })
   .strict();
 export type UpdateBillingSettingsRequest = z.infer<typeof updateBillingSettingsRequestSchema>;
@@ -114,11 +132,21 @@ export type BillingSettingsResponse = z.infer<typeof billingSettingsResponseSche
 // ─── Charges ─────────────────────────────────────────────────────────────────
 
 /** What an Organization owes for a month (`YYYY-MM`, Dominican time): an amount to collect. */
-export const CHARGE_STATUSES = ['open', 'partial', 'paid', 'void'] as const;
+/** `refunded`: a card charge whose payment was given back. It stays on record, owing nothing. */
+export const CHARGE_STATUSES = ['open', 'partial', 'paid', 'void', 'refunded'] as const;
 export const chargeStatusSchema = z.enum(CHARGE_STATUSES);
 export type ChargeStatus = z.infer<typeof chargeStatusSchema>;
 
-export const CHARGE_LINE_KINDS = ['plan', 'overage'] as const;
+/** A card fee is the customer's: the processor's cost of the payment, as a line of its own. */
+export const CHARGE_LINE_KINDS = ['plan', 'overage', 'pack', 'fee'] as const;
+
+/**
+ * What a charge is for: `monthly`, a month's charge in arrears (partners, custom plans);
+ * `subscription`, a term paid in advance by card; `pack`, transactions bought by card.
+ */
+export const CHARGE_KINDS = ['monthly', 'subscription', 'pack'] as const;
+export const chargeKindSchema = z.enum(CHARGE_KINDS);
+export type ChargeKind = z.infer<typeof chargeKindSchema>;
 
 export const periodSchema = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Elija un mes (AAAA-MM).');
 
@@ -148,6 +176,7 @@ export const chargeSchema = z.object({
   id: z.string(),
   /** `COB-000001`. */
   number: z.string(),
+  kind: chargeKindSchema,
   organization: billedOrganizationSchema,
   period: periodSchema,
   lines: z.array(chargeLineSchema),
@@ -179,8 +208,8 @@ export type PaymentMethod = z.infer<typeof paymentMethodSchema>;
 /** Methods that leave a trace to quote: a payment by one of them needs its reference. */
 export const METHODS_NEEDING_REFERENCE: readonly PaymentMethod[] = ['transfer', 'deposit', 'check'];
 
-/** How a payment reached BillingSoft: a person recorded it, or PortalDom's collection did. */
-export const PAYMENT_SOURCES = ['manual', 'portaldom'] as const;
+/** How a payment reached BillingSoft: a person recorded it, or HandyPay's card collection did. */
+export const PAYMENT_SOURCES = ['manual', 'handypay'] as const;
 
 export const PAYMENT_STATUSES = ['recorded', 'reversed'] as const;
 
@@ -189,6 +218,8 @@ export const paymentEcfSchema = z.object({
   documentId: z.string(),
   encf: z.string(),
   status: documentStatusSchema,
+  /** What DGII said when it rejected it or never confirmed it, so the reason is not a mystery. */
+  messages: z.array(z.object({ code: z.string().optional(), message: z.string() })).optional(),
 });
 
 export const paymentSchema = z.object({
@@ -331,10 +362,20 @@ export const billingOrganizationSchema = z.object({
   contractedPrice: z.number().optional(),
   discount: planDiscountSchema.optional(),
   billingEmail: z.string().optional(),
+  /** Where its charges and receipts go: the billing email, its own, or its owner's. */
+  contactEmail: z.string().optional(),
   paused: z.boolean(),
+  /** An operator bills it by hand, in arrears: it pays no card subscription and is never locked. */
+  manual: z.boolean(),
   isActive: z.boolean(),
-  /** Why the monthly run does not charge it, when it does not. */
-  notCharged: z.enum(['trial', 'custom', 'partner_customer', 'issuer']).optional(),
+  /** Why the monthly run does not charge it, when it does not (`card`: it pays by card, in advance). */
+  notCharged: z.enum(['trial', 'custom', 'partner_customer', 'issuer', 'card']).optional(),
+  /** Where it stands when BillingSoft charges it by card, in advance; absent otherwise. */
+  access: subscriptionStatusSchema.optional(),
+  /** When what it paid for ends. */
+  paidThrough: z.iso.datetime().optional(),
+  /** Transactions it bought and has left. */
+  packs: z.number().int(),
   balance: z.number(),
 });
 export type BillingOrganization = z.infer<typeof billingOrganizationSchema>;
@@ -344,10 +385,76 @@ export type BillingOrganizationListResponse = z.infer<typeof billingOrganization
 
 /** `PATCH …/organizations/:id`: where its charges go, and whether the monthly run charges it. */
 export const updateBillingOrganizationRequestSchema = z
-  .object({ billingEmail: z.union([z.literal(''), emailSchema]), paused: z.boolean() })
+  .object({
+    billingEmail: z.union([z.literal(''), emailSchema]),
+    paused: z.boolean(),
+    manual: z.boolean(),
+  })
   .partial()
   .strict()
   .refine((update) => Object.keys(update).length > 0, 'Indique al menos un cambio.');
 export type UpdateBillingOrganizationRequest = z.infer<
   typeof updateBillingOrganizationRequestSchema
 >;
+
+// ─── Price changes ───────────────────────────────────────────────────────────
+
+/**
+ * A change of the price list announced to the Organizations already subscribed: they are told at
+ * least `PRICE_CHANGE_MIN_NOTICE_DAYS` ahead and confirm the new price with a new subscription; on
+ * `effectiveOn` the list takes it, and a subscription not confirmed stops renewing.
+ */
+export const PRICE_CHANGE_STATUSES = ['scheduled', 'applied', 'canceled'] as const;
+
+const pricesSchema = z.object({
+  essential: z.number().min(0),
+  pro: z.number().min(0),
+  max: z.number().min(0),
+  partner: z.number().min(0),
+});
+
+export const priceChangeSchema = z.object({
+  id: z.string(),
+  /** `YYYY-MM-DD`. */
+  effectiveOn: z.string(),
+  /** Monthly price per plan, pesos before ITBIS. */
+  prices: pricesSchema,
+  status: z.enum(PRICE_CHANGE_STATUSES),
+  announcedAt: z.iso.datetime().optional(),
+  appliedAt: z.iso.datetime().optional(),
+  createdBy: z.string(),
+  createdAt: z.iso.datetime(),
+  /** Organizations whose subscription it changes, and how many already confirmed the new price. */
+  affected: z.number().int(),
+  authorized: z.number().int(),
+});
+export type PriceChange = z.infer<typeof priceChangeSchema>;
+
+export const createPriceChangeRequestSchema = z
+  .object({
+    effectiveOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Elija una fecha.'),
+    prices: pricesSchema,
+  })
+  .strict();
+export type CreatePriceChangeRequest = z.infer<typeof createPriceChangeRequestSchema>;
+
+/** `GET /api/platform/billing/price-changes`: the pending one first, then the history. */
+export const priceChangesResponseSchema = z.object({ changes: z.array(priceChangeSchema) });
+export type PriceChangesResponse = z.infer<typeof priceChangesResponseSchema>;
+
+/**
+ * `POST …/organizations/:id/grant` — an operator gives an Organization time it did not pay for (a
+ * courtesy, a payment received some other way, a mistake made right): its paid term is extended by
+ * `days`, from today or from the day it ends, whichever is later. Recorded with the reason.
+ */
+export const grantTermRequestSchema = z
+  .object({
+    days: z
+      .number()
+      .int('Use un número entero.')
+      .min(1, 'Al menos 1 día.')
+      .max(366, 'Máximo 366 días.'),
+    reason: z.string().trim().min(3, 'Indique el motivo.').max(200),
+  })
+  .strict();
+export type GrantTermRequest = z.infer<typeof grantTermRequestSchema>;

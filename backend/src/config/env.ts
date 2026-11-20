@@ -84,6 +84,41 @@ const envSchema = z
      * `false` switches it off in production too (an operator can always run it from the console).
      */
     BILLING_AUTORUN: z.enum(['true', 'false']).optional(),
+    /**
+     * Whether card collection through HandyPay is on (docs/HANDYPAY_INTEGRATION_PLAN.md): checkout,
+     * pay links and the webhook. Off by default, and the kill switch: recorded payments and their
+     * e-CF are untouched when it is switched off. Needs the two secrets below.
+     */
+    /**
+     * `true`: an Organization BillingSoft charges directly cannot issue without a trial or a paid
+     * term, nor more transactions than it has (docs/HANDYPAY_INTEGRATION_PLAN.md). Off by default,
+     * so a development database full of unpaid Organizations keeps working.
+     */
+    SUBSCRIPTION_ENFORCEMENT: z.enum(['true', 'false']).optional(),
+    /**
+     * Development only. `true`: BillingSoft's own Organization may issue the e-CF of a payment from
+     * whatever DGII environment it is in (testecf or certecf), not only production, so issuing can
+     * be tried on a development machine. Refused in production: a billing e-CF must be real.
+     */
+    BILLING_ISSUER_ANY_ENVIRONMENT: z.enum(['true', 'false']).optional(),
+    HANDYPAY_ENABLED: z.enum(['true', 'false']).optional(),
+    /** The Merchant Portal's API key: `hp_test_…` (sandbox) or `hp_live_…`. Server-side only. */
+    HANDYPAY_API_KEY: z.preprocess((value) => value || undefined, z.string().min(10).optional()),
+    /** The signing secret of the webhook endpoint (shown once when it is registered). */
+    HANDYPAY_WEBHOOK_SECRET: z.preprocess(
+      (value) => value || undefined,
+      z.string().min(10).optional(),
+    ),
+    /**
+     * Cloudflare Turnstile's secret key: the sign-up, contact and password-reset forms are accepted
+     * only with a token it vouches for (lib/turnstile.ts). Optional everywhere: without it the check
+     * is simply off and the app runs as usual (index.ts warns in production). Server-side only: the widget's public site key lives in the
+     * frontend's environment.
+     */
+    TURNSTILE_SECRET_KEY: z.preprocess(
+      (value) => value || undefined,
+      z.string().min(10).optional(),
+    ),
     /** `log` writes emails to the log instead of sending them (development only); `resend` sends. */
     EMAIL_TRANSPORT: z.enum(['log', 'resend']).default('log'),
     /** Sender, e.g. `BillingSoft <no-reply@billingsoft.net>`. Required with `resend`. */
@@ -98,12 +133,49 @@ const envSchema = z
         message: 'must be resend in production: users would never receive their emails',
       });
     }
+    if (env.NODE_ENV === 'production' && env.BILLING_ISSUER_ANY_ENVIRONMENT === 'true') {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['BILLING_ISSUER_ANY_ENVIRONMENT'],
+        message: 'cannot be true in production: BillingSoft’s own e-CF must be issued for real',
+      });
+    }
     if (env.NODE_ENV === 'production' && !env.OPERATIONS_ALERT_EMAIL) {
       ctx.addIssue({
         code: 'custom',
         path: ['OPERATIONS_ALERT_EMAIL'],
         message: 'is required in production: alerts would reach nobody',
       });
+    }
+    if (env.HANDYPAY_ENABLED === 'true') {
+      for (const key of ['HANDYPAY_API_KEY', 'HANDYPAY_WEBHOOK_SECRET'] as const) {
+        if (!env[key]) {
+          ctx.addIssue({ code: 'custom', path: [key], message: 'is required with HandyPay on' });
+        }
+      }
+    }
+    // A sandbox key must never take real orders, nor a live key reach a development database.
+    if (env.HANDYPAY_API_KEY) {
+      const live = env.HANDYPAY_API_KEY.startsWith('hp_live_');
+      if (!live && !env.HANDYPAY_API_KEY.startsWith('hp_test_')) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['HANDYPAY_API_KEY'],
+          message: 'must start with hp_test_ or hp_live_',
+        });
+      } else if (env.NODE_ENV === 'production' && !live) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['HANDYPAY_API_KEY'],
+          message: 'a sandbox (hp_test_) key cannot be used in production',
+        });
+      } else if (env.NODE_ENV !== 'production' && live) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['HANDYPAY_API_KEY'],
+          message: 'a live (hp_live_) key can only be used in production',
+        });
+      }
     }
     if (env.EMAIL_TRANSPORT === 'resend') {
       for (const key of ['EMAIL_FROM', 'RESEND_API_KEY'] as const) {

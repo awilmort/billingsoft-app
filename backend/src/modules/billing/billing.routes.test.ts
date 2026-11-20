@@ -1,5 +1,6 @@
 import {
   billingOrganizationListResponseSchema,
+  billingOrganizationSchema,
   billingOverviewSchema,
   billingSettingsResponseSchema,
   type PlanId,
@@ -7,11 +8,14 @@ import {
 import type { Express } from 'express';
 import { Types } from 'mongoose';
 import { pino } from 'pino';
+import { createIssuerResolver } from './issuer';
+import { z } from 'zod';
 import request from 'supertest';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { adminHeaders, buildTestApp, type TestClock } from '../../../test/app';
 import { useTestDatabase } from '../../../test/database';
 import { FakeDgii } from '../../../test/fakeDgii';
+import { chargeItbis } from '../../../test/billing';
 import { createIssuer } from '../../../test/fixtures';
 import { operatorClient, type OperatorClient } from '../../../test/operator';
 import { Certificate } from '../certificates/certificate.model';
@@ -36,6 +40,7 @@ beforeEach(async () => {
   ({ app, clock, dataKeys } = buildTestApp({}, { DGII_DIRECTORY_RNC: ISSUER_RNC }));
   clock.advance(TODAY.getTime() - clock.now().getTime());
   operator = await operatorClient(app);
+  await chargeItbis();
 });
 
 describe('GET/PUT /api/platform/billing/settings', () => {
@@ -44,17 +49,23 @@ describe('GET/PUT /api/platform/billing/settings', () => {
     dueDays: 15,
     notifyEmail: 'contabilidad@billingsoft.net',
     paymentInstructions: 'Banco Popular, cuenta 123',
+    cardFeePercent: 4.9,
+    cardFeeFixed: 24,
   };
 
-  it('starts from ITBIS 18%, ten days to pay, and nothing else', async () => {
+  it('starts exempt from ITBIS, ten days to pay, and nothing else', async () => {
+    await BillingSettingsModel.deleteMany({}); // nothing set yet
     const res = await operator.get('/billing/settings');
 
     expect(res.status).toBe(200);
     expect(billingSettingsResponseSchema.parse(res.body).settings).toEqual({
-      tax: 'itbis18',
+      tax: 'exempt',
       dueDays: 10,
       notifyEmail: '',
       paymentInstructions: '',
+      // What HandyPay charges (4.9% + US$0.40 at about RD$60), which the customer pays.
+      cardFeePercent: 4.9,
+      cardFeeFixed: 24,
     });
     expect(res.headers['cache-control']).toBe('no-store');
   });
@@ -147,6 +158,26 @@ describe('the issuing Organization', () => {
     });
     await Organization.updateOne({ _id: own._id }, { ambiente: 'ecf', isActive: false });
     expect((await stateOf()).state).toBe('inactive');
+  });
+
+  it('can issue from a test environment when development says so, and is otherwise held back', async () => {
+    await Organization.create({
+      razonSocial: 'BillingSoft',
+      rnc: ISSUER_RNC,
+      plan: 'partner',
+      address: 'Calle 1',
+    });
+    const resolve = (anyEnvironment: boolean) =>
+      createIssuerResolver({
+        rnc: ISSUER_RNC,
+        anyEnvironment,
+        logger: pino({ level: 'silent' }),
+        now: clock.now,
+      }).resolve();
+
+    expect((await resolve(false)).issuer.state).toBe('not_production');
+    // The environment no longer holds it back; what is left is the certificate.
+    expect((await resolve(true)).issuer.state).toBe('no_certificate');
   });
 
   it('needs a certificate that signs, and is ready with one', async () => {
@@ -250,6 +281,9 @@ describe('GET /api/platform/billing/overview', () => {
   });
 });
 
+const organizationOf = (res: { body: unknown }) =>
+  z.object({ organization: billingOrganizationSchema }).parse(res.body).organization;
+
 describe('the Organizations tab', () => {
   let rncs = 0;
   const organization = (plan: PlanId, fields: Record<string, unknown> = {}) =>
@@ -303,13 +337,18 @@ describe('the Organizations tab', () => {
       contractedPrice: 800,
       discount: { kind: 'percent', value: 10 },
       billingEmail: 'cobros@example.com',
+      contactEmail: 'cobros@example.com',
       paused: false,
+      manual: false,
       isActive: true,
+      notCharged: 'card',
+      access: 'locked',
+      packs: 0,
       balance: 118,
     });
   });
 
-  it('says why one is not charged: a trial, a custom plan, a partner’s customer, or BillingSoft itself', async () => {
+  it('says why the monthly run does not charge one: it pays by card, a custom plan, a partner’s customer, or BillingSoft itself', async () => {
     const partner = await organization('partner');
     await organization('pro', { trialEndsAt: new Date('2026-12-01') });
     await organization('custom');
@@ -328,6 +367,7 @@ describe('the Organizations tab', () => {
       address: 'Calle 3',
     });
     await organization('pro');
+    await organization('pro', { billing: { manual: true } });
 
     const { items } = await list();
 
@@ -335,12 +375,58 @@ describe('the Organizations tab', () => {
       Object.fromEntries(items.map((item) => [item.razonSocial, item.notCharged ?? null])),
     ).toEqual({
       'Hotel 1': null,
-      'Hotel 2': 'trial',
+      // A trial pays by card, in advance, when it subscribes: no monthly charge either way.
+      'Hotel 2': 'card',
       'Hotel 3': 'custom',
       Cliente: 'partner_customer',
       BillingSoft: 'issuer',
-      'Hotel 4': null,
+      'Hotel 4': 'card',
+      'Hotel 5': null,
     });
+  });
+
+  it('lets an operator bill one by hand, and gives one time it did not pay for, with the reason', async () => {
+    const pro = await organization('pro');
+    const id = String(pro._id);
+
+    const manual = await operator.patch(`/billing/organizations/${id}`, { manual: true });
+    const manualOrganization = organizationOf(manual);
+    expect(manualOrganization).toMatchObject({ manual: true });
+    expect(manualOrganization.notCharged).toBeUndefined();
+    expect(manualOrganization.access).toBeUndefined();
+    expect((await operator.patch(`/billing/organizations/${id}`, { manual: false })).status).toBe(
+      200,
+    );
+
+    const refused = await operator.post(`/billing/organizations/${id}/grant`, {
+      days: 10,
+      reason: 'x',
+    });
+    expect(refused.status).toBe(400);
+
+    const granted = await operator.post(`/billing/organizations/${id}/grant`, {
+      days: 10,
+      reason: 'Cortesía por el fallo del 12',
+    });
+    expect(granted.status).toBe(200);
+    expect(organizationOf(granted)).toMatchObject({
+      access: 'active',
+      paidThrough: '2026-11-23T04:00:00.000Z',
+    });
+    // Again: from the day it ends, not from today.
+    const again = await operator.post(`/billing/organizations/${id}/grant`, {
+      days: 5,
+      reason: 'Cortesía adicional',
+    });
+    expect(organizationOf(again).paidThrough).toBe('2026-11-28T04:00:00.000Z');
+    expect(await PlatformAuditEvent.countDocuments({ action: 'billing.term_granted' })).toBe(2);
+
+    // BillingSoft bills this one by hand: there is no paid term to extend.
+    await operator.patch(`/billing/organizations/${id}`, { manual: true });
+    expect(
+      (await operator.post(`/billing/organizations/${id}/grant`, { days: 5, reason: 'Cortesía' }))
+        .status,
+    ).toBe(409);
   });
 
   it('searches by name or RNC, and pages by 25', async () => {

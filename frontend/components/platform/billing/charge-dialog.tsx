@@ -65,6 +65,15 @@ export function ChargeDialog({
     setProblem(null);
     await refresh();
   });
+  const collection = useQuery({
+    queryKey: [...BILLING_QUERY_KEY, 'collections', 'health'],
+    queryFn: platformApi.collectionHealth,
+  });
+  const payLink = useSubmit(async () => {
+    const link = await platformApi.payLink(chargeId!);
+    setMessage(link.emailed ? t('payLinkSent') : t('payLinkNoEmail'));
+    setProblem(null);
+  });
   const voidCharge = useSubmit(async () => {
     await platformApi.voidCharge(chargeId!, { reason: reason.trim() });
     setVoiding(false);
@@ -233,6 +242,16 @@ export function ChargeDialog({
                     {email.pending && <Loader2 className="animate-spin" aria-hidden />}
                     {t('email')}
                   </Button>
+                  {canPay && collection.data?.enabled && (
+                    <Button
+                      variant="outline"
+                      onClick={() => void payLink.submit()}
+                      disabled={payLink.pending}
+                    >
+                      {payLink.pending && <Loader2 className="animate-spin" aria-hidden />}
+                      {t('payLink')}
+                    </Button>
+                  )}
                   {canVoid && (
                     <Button variant="outline" onClick={() => setVoiding(true)}>
                       {t('void')}
@@ -243,7 +262,7 @@ export function ChargeDialog({
                   )}
                 </div>
               )}
-              <FormError error={email.error} />
+              <FormError error={email.error ?? payLink.error} />
             </div>
           )}
         </DialogContent>

@@ -4,6 +4,7 @@ import {
   BILLING_INTERVALS,
   billingIntervalSchema,
   offeredPlanIdSchema,
+  signupRequestSchema,
   TRIAL_DAYS,
   type BillingInterval,
   type OfferedPlanId,
@@ -15,16 +16,21 @@ import { useSearchParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { useState, type FormEvent } from 'react';
 import { FormError, FormField, FormStatus, SelectField } from '@/components/auth/form-parts';
+import { TermsCheckbox } from '@/components/legal/terms-checkbox';
 import { Button } from '@/components/ui/button';
 import { marketingApi } from '@/lib/api';
 import { formatPesos } from '@/lib/money';
-import { useSubmit } from '@/lib/use-submit';
+import { useSchemaSubmit } from '@/lib/use-schema-submit';
+import { useTurnstile } from '@/lib/use-turnstile';
 
 /**
  * The free-trial sign-up (`POST /api/signup`): the business, the plan it will start on and its
  * administrator, who is emailed the link to choose a password. No card is asked. The pricing page
  * links here with `?plan=&interval=`; anything else starts on Esencial, monthly. The prices it
  * shows are the published ones (`catalog`).
+ *
+ * Checked in the browser with the API's own schema before anything is sent, and behind a Cloudflare
+ * Turnstile widget (bots cannot open trials).
  */
 export function SignupForm({
   termsHref,
@@ -52,23 +58,31 @@ export function SignupForm({
   const [address, setAddress] = useState('');
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
+  const [accepted, setAccepted] = useState(false);
   const [signedUp, setSignedUp] = useState<SignupResponse | null>(null);
-  const { submit, pending, error, fieldErrors } = useSubmit(async () => {
-    setSignedUp(
-      await marketingApi.signup({
-        razonSocial,
-        rnc,
-        address,
-        plan,
-        billingInterval,
-        admin: { name, email },
-      }),
-    );
-  });
+  // Destructured: `mount` is a ref, and the rest is plain state.
+  const { mount, token, reset, enabled, ready } = useTurnstile('signup');
+  const { submit, pending, error, fieldErrors } = useSchemaSubmit(
+    signupRequestSchema,
+    async (request) => {
+      setSignedUp(await marketingApi.signup(request));
+    },
+  );
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    await submit();
+    if (!accepted) return;
+    await submit({
+      razonSocial,
+      rnc,
+      address,
+      plan,
+      billingInterval,
+      acceptTerms: accepted,
+      admin: { name, email },
+      turnstileToken: token,
+    });
+    reset(); // a proof works once
   }
 
   if (signedUp) {
@@ -158,8 +172,13 @@ export function SignupForm({
           />
         </div>
       </fieldset>
+      <TermsCheckbox
+        checked={accepted}
+        onChange={setAccepted}
+        disabled={pending}
+        label={t('acceptTerms', { days: TRIAL_DAYS })}
+      />
       <p className="text-sm text-muted-foreground">
-        {t('terms')}{' '}
         <a href={termsHref} className="text-primary-deep underline underline-offset-4">
           {t('termsLink')}
         </a>
@@ -168,7 +187,13 @@ export function SignupForm({
           {t('privacyLink')}
         </a>
       </p>
-      <Button type="submit" size="lg" className="h-11 self-start" disabled={pending}>
+      {enabled && <div ref={mount} />}
+      <Button
+        type="submit"
+        size="lg"
+        className="h-11 self-start"
+        disabled={pending || !accepted || !ready}
+      >
         {pending && <Loader2 className="animate-spin" aria-hidden />}
         {pending ? t('submitting') : t('submit')}
       </Button>

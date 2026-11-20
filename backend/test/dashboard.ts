@@ -27,6 +27,7 @@ export async function dashboardUser(
     post: (path: string, body?: object) => as(request(app).post(`/api${path}`)).send(body),
     put: (path: string, body: object) => as(request(app).put(`/api${path}`)).send(body),
     patch: (path: string, body: object) => as(request(app).patch(`/api${path}`)).send(body),
+    delete: (path: string) => as(request(app).delete(`/api${path}`)),
   };
 }
 

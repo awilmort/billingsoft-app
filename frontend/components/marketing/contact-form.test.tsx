@@ -32,8 +32,8 @@ describe('ContactForm', () => {
     expect(sentBody(fetchMock)).toEqual({
       name: 'Ana',
       email: 'ana@hotel.example',
+      // Blank optional fields are left out: the form sends what the API's schema made of it.
       company: 'Hotel SRL',
-      phone: '',
       message: 'We would like a demo for three properties.',
       locale: 'en',
     });

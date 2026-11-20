@@ -1,7 +1,13 @@
 import {
+  createPriceChangeRequestSchema,
+  grantTermRequestSchema,
+  type GrantTermRequest,
+  type CreatePriceChangeRequest,
+  type PriceChangesResponse,
   billingPlansResponseSchema,
   CHARGE_STATUSES,
   generateChargeRequestSchema,
+  payLinkRequestSchema,
   periodSchema,
   pricedPlanIdSchema,
   recordPaymentRequestSchema,
@@ -18,6 +24,9 @@ import {
   type ChargeListResponse,
   type GenerateChargeRequest,
   type GenerateChargeResponse,
+  type PayLinkRequest,
+  type PayLinkResponse,
+  type ProviderEventsResponse,
   type PaymentListResponse,
   type PaymentResponse,
   type RecordPaymentRequest,
@@ -31,11 +40,13 @@ import {
 import { Router, type Request } from 'express';
 import { isValidObjectId, Types } from 'mongoose';
 import { z } from 'zod';
+import { addDays, dominicanDate, dominicanMidnight } from '../../lib/dominicanTime';
 import { AppError } from '../../lib/errors';
 import type { Logger } from '../../lib/logger';
 import { pageSchema } from '../../lib/pagination';
 import { parseQuery, validateBody } from '../../middleware/validate';
 import { Organization } from '../organizations/organization.model';
+import { isPrepaid } from '../subscriptions/entitlement';
 import { recordPlatformAudit } from '../platform/platformAudit';
 import { PlatformUser } from '../platform/platformUser.model';
 import type { BillingReads } from './billing.reads';
@@ -45,8 +56,11 @@ import type { PaymentDocument } from './payments.service';
 import { sendDocumentPdf, sendDocumentXml } from '../documents/documents.routes';
 import type { ChargeDocument, Charges } from './charges.service';
 import type { Payments } from './payments.service';
+import type { Collections } from '../collections/collections.service';
+import type { CollectionDiagnostics } from '../collections/diagnostics';
 import type { IssuerResolver } from './issuer';
 import { listPlans, setPlanPrice } from './planPrices';
+import type { PriceChanges } from './priceChanges.service';
 import { getBillingSettings, saveBillingSettings } from './settings';
 
 export interface BillingRouterDependencies {
@@ -54,6 +68,12 @@ export interface BillingRouterDependencies {
   now: () => Date;
   charges: Charges;
   payments: Payments;
+  /** Card collection through HandyPay: pay links, the event inbox and its health. */
+  collections: Collections;
+  /** What the console reads to tell whether HandyPay and BillingSoft agree. */
+  diagnostics: CollectionDiagnostics;
+  /** Price changes for Organizations already subscribed. */
+  priceChanges: PriceChanges;
   reads: BillingReads;
   issuer: IssuerResolver;
 }
@@ -102,6 +122,9 @@ export function billingRouter({
   now,
   charges,
   payments,
+  collections,
+  diagnostics,
+  priceChanges,
   reads,
   issuer,
 }: BillingRouterDependencies): Router {
@@ -146,6 +169,42 @@ export function billingRouter({
     }
     const body: BillingPlansResponse = { plans: await listPlans() };
     res.json(body);
+  });
+
+  // ─── Price changes ───────────────────────────────────────────────────────────
+
+  router.get('/price-changes', async (_req, res) => {
+    const body: PriceChangesResponse = { changes: await priceChanges.list() };
+    res.set(noStore).json(body);
+  });
+
+  router.post('/price-changes', validateBody(createPriceChangeRequestSchema), async (req, res) => {
+    const request = req.body as CreatePriceChangeRequest;
+    const operator = await operatorOf(req);
+    const change = await priceChanges.schedule(request, operator.email);
+    await recordPlatformAudit(
+      {
+        actorId: operator._id,
+        action: 'billing.price_change_scheduled',
+        details: { effectiveOn: request.effectiveOn, prices: request.prices },
+      },
+      logger,
+    );
+    res.status(201).json({ change });
+  });
+
+  router.delete('/price-changes/:id', async (req, res) => {
+    const operator = await operatorOf(req);
+    const change = await priceChanges.cancel(objectId(req.params.id));
+    await recordPlatformAudit(
+      {
+        actorId: operator._id,
+        action: 'billing.price_change_canceled',
+        details: { effectiveOn: change.effectiveOn },
+      },
+      logger,
+    );
+    res.json({ change });
   });
 
   // ─── Settings ────────────────────────────────────────────────────────────────
@@ -257,8 +316,8 @@ export function billingRouter({
   router.post('/charges/:id/notify', async (req, res) => {
     const charge = await BillingCharge.findById(objectId(req.params.id));
     if (!charge) throw new AppError(404, 'NOT_FOUND', 'Cobro no encontrado.');
-    if (charge.status === 'void') {
-      throw new AppError(409, 'CONFLICT', 'Este cobro está anulado.');
+    if (charge.status === 'void' || charge.status === 'refunded') {
+      throw new AppError(409, 'CONFLICT', 'Este cobro está anulado o fue reembolsado.');
     }
     if (!(await charges.notify(charge))) {
       throw new AppError(
@@ -269,6 +328,88 @@ export function billingRouter({
     }
     const notified = (await BillingCharge.findById(charge._id))!;
     res.json({ charge: (await reads.chargesOf([notified.toObject()]))[0] });
+  });
+
+  // ─── Card collection (HandyPay) ──────────────────────────────────────────────
+
+  /** A link to pay one charge by card, emailed to the Organization unless the operator says not. */
+  router.post('/charges/:id/pay-link', validateBody(payLinkRequestSchema), async (req, res) => {
+    const operator = await operatorOf(req);
+    const link = await collections.payLink(objectId(req.params.id));
+    const emailed = (req.body as PayLinkRequest).email
+      ? await collections.emailPayLink(link)
+      : false;
+    await recordPlatformAudit(
+      {
+        actorId: operator._id,
+        action: 'billing.pay_link_sent',
+        organizationId: link.organization._id,
+        details: { number: link.charge.number, emailed },
+      },
+      logger,
+    );
+    const body: PayLinkResponse = { url: link.url, emailed };
+    res.json(body);
+  });
+
+  router.get('/collections/events', async (_req, res) => {
+    const events = await collections.problemEvents();
+    const body: ProviderEventsResponse = {
+      items: events.map((event) => ({
+        id: String(event._id),
+        eventId: event.eventId,
+        type: event.type,
+        status: event.status,
+        ...(event.problem && { problem: event.problem }),
+        attempts: event.attempts,
+        receivedAt: event.receivedAt.toISOString(),
+      })),
+    };
+    res.set(noStore).json(body);
+  });
+
+  router.post('/collections/events/:id/review', async (req, res) => {
+    const operator = await operatorOf(req);
+    const reviewed = await collections.reviewEvent(String(req.params.id), operator.email);
+    if (!reviewed) throw new AppError(404, 'NOT_FOUND', 'El evento no existe o ya fue revisado.');
+    await recordPlatformAudit(
+      {
+        actorId: operator._id,
+        action: 'billing.collection_event_reviewed',
+        details: { event: String(req.params.id) },
+      },
+      logger,
+    );
+    res.status(204).end();
+  });
+
+  router.get('/collections/diagnostics', async (_req, res) => {
+    res.set(noStore).json(await diagnostics.run(() => collections.health()));
+  });
+
+  router.get('/collections/events/log', async (req, res) => {
+    const text = (value: unknown) => (typeof value === 'string' && value ? value : undefined);
+    const before = text(req.query.before);
+    res.set(noStore).json(
+      await diagnostics.events({
+        status: text(req.query.status),
+        type: text(req.query.type),
+        organizationId: text(req.query.organization),
+        ...(before && !Number.isNaN(Date.parse(before)) && { before: new Date(before) }),
+      }),
+    );
+  });
+
+  router.get('/collections/subscriptions', async (_req, res) => {
+    res.set(noStore).json(await diagnostics.subscriptions());
+  });
+
+  router.get('/collections/organizations/:id', async (req, res) => {
+    res.set(noStore).json(await diagnostics.organization(String(req.params.id)));
+  });
+
+  router.get('/collections/health', async (_req, res) => {
+    res.set(noStore).json(await collections.health());
   });
 
   // ─── Payments ────────────────────────────────────────────────────────────────
@@ -410,6 +551,11 @@ export function billingRouter({
         if (from !== changes.paused) diff.paused = { from, to: changes.paused };
         organization.set('billing.paused', changes.paused || undefined);
       }
+      if (changes.manual !== undefined) {
+        const from = !!organization.billing?.manual;
+        if (from !== changes.manual) diff.manual = { from, to: changes.manual };
+        organization.set('billing.manual', changes.manual || undefined);
+      }
       if (Object.keys(diff).length > 0) {
         await organization.save();
         await recordPlatformAudit(
@@ -422,6 +568,52 @@ export function billingRouter({
           logger,
         );
       }
+      res.json({ organization: (await reads.billingOrganizationsOf([organization]))[0] });
+    },
+  );
+
+  /**
+   * Gives an Organization time it did not pay for: its paid term is extended by `days`, from today
+   * or from the day it ends, whichever is later. For a courtesy, a payment that came some other way,
+   * or a mistake made right; kept with the reason.
+   */
+  router.post(
+    '/organizations/:id/grant',
+    validateBody(grantTermRequestSchema),
+    async (req, res) => {
+      const operator = await operatorOf(req);
+      const { days, reason } = req.body as GrantTermRequest;
+      const organization = await Organization.findById(objectId(req.params.id));
+      if (!organization) throw new AppError(404, 'NOT_FOUND', 'Organización no encontrada.');
+      if (!isPrepaid(organization, await issuer.organizationId())) {
+        throw new AppError(
+          409,
+          'CONFLICT',
+          'Esta organización no se cobra por adelantado: no tiene un periodo pagado que extender.',
+        );
+      }
+      const today = dominicanMidnight(dominicanDate(now()));
+      const from =
+        organization.term && organization.term.paidThrough > today
+          ? organization.term.paidThrough
+          : today;
+      const paidThrough = dominicanMidnight(addDays(dominicanDate(from), days));
+      organization.set('term', {
+        anchorAt: organization.term?.anchorAt ?? today,
+        periodMonths: organization.term?.periodMonths ?? 1,
+        periods: organization.term?.periods ?? 1,
+        paidThrough,
+      });
+      await organization.save();
+      await recordPlatformAudit(
+        {
+          actorId: operator._id,
+          action: 'billing.term_granted',
+          organizationId: organization._id,
+          details: { days, reason, paidThrough: paidThrough.toISOString() },
+        },
+        logger,
+      );
       res.json({ organization: (await reads.billingOrganizationsOf([organization]))[0] });
     },
   );

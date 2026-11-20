@@ -1,12 +1,14 @@
 'use client';
 
+import { contactRequestSchema } from '@billingsoft/shared';
 import { Loader2 } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
 import { useState, type FormEvent } from 'react';
 import { FormError, FormField, FormStatus, TextAreaField } from '@/components/auth/form-parts';
 import { Button } from '@/components/ui/button';
 import { marketingApi } from '@/lib/api';
-import { useSubmit } from '@/lib/use-submit';
+import { useSchemaSubmit } from '@/lib/use-schema-submit';
+import { useTurnstile } from '@/lib/use-turnstile';
 
 /**
  * The demo/information request (`POST /api/contact`): BillingSoft is notified and follows up. It
@@ -21,11 +23,26 @@ export function ContactForm({ privacyHref }: { privacyHref: string }) {
   const [phone, setPhone] = useState('');
   const [message, setMessage] = useState('');
   const [sent, setSent] = useState(false);
-  const { submit, pending, error, fieldErrors } = useSubmit(marketingApi.contact);
+  // Destructured: `mount` is a ref, and the rest is plain state.
+  const { mount, token, reset, enabled, ready } = useTurnstile('contact');
+  const { submit, pending, error, fieldErrors } = useSchemaSubmit(
+    contactRequestSchema,
+    marketingApi.contact,
+  );
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (await submit({ name, email, company, phone, message, locale })) setSent(true);
+    const sentOk = await submit({
+      name,
+      email,
+      company,
+      phone,
+      message,
+      locale,
+      turnstileToken: token,
+    });
+    reset(); // a proof works once
+    if (sentOk) setSent(true);
   }
 
   if (sent) {
@@ -88,7 +105,8 @@ export function ContactForm({ privacyHref }: { privacyHref: string }) {
           {t('privacyNote')}
         </a>
       </p>
-      <Button type="submit" size="lg" className="h-11 self-start" disabled={pending}>
+      {enabled && <div ref={mount} />}
+      <Button type="submit" size="lg" className="h-11 self-start" disabled={pending || !ready}>
         {pending && <Loader2 className="animate-spin" aria-hidden />}
         {pending ? t('sending') : t('submit')}
       </Button>

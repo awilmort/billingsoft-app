@@ -140,8 +140,21 @@ describe('UsersView', () => {
 
   it('invites someone with a role', async () => {
     const fetchMock = stubApi({
-      '/api/users': { status: 200, body: { members: [owner], roles } },
-      'POST /api/users': { status: 201, body: { member: member({ pending: true }) } },
+      '/api/users': { status: 200, body: { members: [owner], roles, invitations: [] } },
+      'POST /api/users': {
+        status: 201,
+        body: {
+          invitation: {
+            id: 'i1',
+            name: 'Luis Gómez',
+            email: 'luis@example.com',
+            roleId: roles[1]!.id,
+            roleName: 'staff',
+            invitedAt: '2026-11-19T12:00:00.000Z',
+            expiresAt: '2026-11-26T12:00:00.000Z',
+          },
+        },
+      },
     });
     renderAsTenantPage(<UsersView />);
 
@@ -156,7 +169,8 @@ describe('UsersView', () => {
     fireEvent.change(form.getByLabelText('Rol'), { target: { value: roles[1]!.id } });
     fireEvent.click(form.getByRole('button', { name: 'Invitar' }));
 
-    expect((await screen.findByRole('status')).textContent).toMatch(/Invitación enviada a luis@/);
+    // The same words whether or not the address has an account: the API never says.
+    expect((await screen.findByRole('status')).textContent).toMatch(/enviamos la invitación/);
     const index = requestsMade(fetchMock).indexOf('POST /api/users');
     expect(sentBody(fetchMock, index)).toEqual({
       name: 'Luis Gómez',
@@ -165,9 +179,64 @@ describe('UsersView', () => {
     });
   });
 
+  describe('invitations waiting', () => {
+    const invitation = {
+      id: 'i1',
+      name: 'Luis Gómez',
+      email: 'luis@example.com',
+      roleId: roles[1]!.id,
+      roleName: 'staff',
+      invitedAt: '2026-11-19T12:00:00.000Z',
+      expiresAt: '2026-11-26T12:00:00.000Z',
+    };
+    const waiting = () =>
+      stubApi({
+        '/api/users': { status: 200, body: { members: [owner], roles, invitations: [invitation] } },
+        'POST /api/users': { status: 201, body: { invitation } },
+        'DELETE /api/users/invitations/i1': { status: 204 },
+      });
+    const rowOfInvitation = async () =>
+      (await screen.findByText('luis@example.com')).closest('tr')!;
+
+    it('are listed with when they expire', async () => {
+      waiting();
+      renderAsTenantPage(<UsersView />);
+
+      expect(within(await rowOfInvitation()).getByText(/Pendiente · vence el/)).toBeDefined();
+    });
+
+    it('can be sent again: the same person and role, a new link', async () => {
+      const fetchMock = waiting();
+      renderAsTenantPage(<UsersView />);
+
+      fireEvent.click(within(await rowOfInvitation()).getByRole('button', { name: 'Reenviar' }));
+
+      await vi.waitFor(() => expect(requestsMade(fetchMock)).toContain('POST /api/users'));
+      expect(sentBody(fetchMock, requestsMade(fetchMock).indexOf('POST /api/users'))).toEqual({
+        name: 'Luis Gómez',
+        email: 'luis@example.com',
+        roleId: roles[1]!.id,
+      });
+    });
+
+    it('can be cancelled', async () => {
+      const fetchMock = waiting();
+      renderAsTenantPage(<UsersView />);
+
+      fireEvent.click(within(await rowOfInvitation()).getByRole('button', { name: 'Cancelar' }));
+
+      await vi.waitFor(() =>
+        expect(requestsMade(fetchMock)).toContain('DELETE /api/users/invitations/i1'),
+      );
+    });
+  });
+
   it('changes a role and deactivates a member, but offers nothing on the owner', async () => {
     const fetchMock = stubApi({
-      '/api/users': { status: 200, body: { members: [owner, member({})], roles } },
+      '/api/users': {
+        status: 200,
+        body: { members: [owner, member({})], roles, invitations: [] },
+      },
       'PATCH /api/users/u2': { status: 200, body: { member: member({}) } },
     });
     renderAsTenantPage(<UsersView />);

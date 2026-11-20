@@ -10,14 +10,26 @@ const ecfRefSchema = new Schema(
   { _id: false },
 );
 
+/** The processor's reference to a payment: what makes a delivery of it twice a no-op. */
+const providerRefSchema = new Schema(
+  {
+    name: { type: String, required: true, enum: ['handypay'] },
+    /** The payment (or, failing that, the invoice or session) at the processor. */
+    paymentRef: { type: String, required: true },
+    invoiceRef: { type: String },
+  },
+  { _id: false },
+);
+
 /**
  * Money BillingSoft received from an Organization against a `BillingCharge` (§4.6). Recording one
  * is what issues the e-CF, an E31 to the Organization for the amount received, so each payment
  * links to it. Never lost: when the e-CF cannot be issued the payment stays, with the reason, and
  * the e-CF is issued again.
  *
- * `source` is how it reached BillingSoft: `manual`, a person recorded it in the console; PortalDom's
- * collections will be recorded the same way, through the same service, with `portaldom`. Global.
+ * `source` is how it reached BillingSoft: `manual`, a person recorded it in the console; HandyPay's
+ * card collections are recorded the same way, through the same service, with `handypay` and the
+ * processor's reference (`provider`), which is unique: one payment is never recorded twice. Global.
  */
 const billingPaymentSchema = new Schema(
   {
@@ -30,6 +42,7 @@ const billingPaymentSchema = new Schema(
     reference: { type: String, trim: true, maxlength: 100 },
     notes: { type: String, trim: true, maxlength: 500 },
     source: { type: String, enum: PAYMENT_SOURCES, required: true, default: 'manual' },
+    provider: { type: providerRefSchema },
     /** The operator's email, or the integration that recorded it. */
     recordedBy: { type: String, trim: true },
     status: { type: String, enum: PAYMENT_STATUSES, required: true, default: 'recorded' },
@@ -61,6 +74,10 @@ const billingPaymentSchema = new Schema(
 billingPaymentSchema.index({ chargeId: 1, createdAt: 1 });
 billingPaymentSchema.index({ organizationId: 1, paidAt: -1 });
 billingPaymentSchema.index({ paidAt: -1 });
+billingPaymentSchema.index(
+  { 'provider.paymentRef': 1 },
+  { unique: true, partialFilterExpression: { 'provider.paymentRef': { $type: 'string' } } },
+);
 
 export type BillingPaymentAttributes = InferSchemaType<typeof billingPaymentSchema>;
 
