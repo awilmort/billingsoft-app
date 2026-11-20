@@ -10,6 +10,7 @@ import type { IssuerResolver } from '../billing/issuer';
 import { Organization } from '../organizations/organization.model';
 import { COUNTED_ENVIRONMENTS, transactionsFilter } from './billing';
 import { accessOf, isPrepaid, quotaWindow, usageShare, warningLevelOf } from './entitlement';
+import { createPartnerTrial } from './partnerTrial';
 
 export interface EntitlementsDependencies {
   logger: Logger;
@@ -61,6 +62,8 @@ export function createEntitlements({
   issuer,
   enforced = false,
 }: EntitlementsDependencies) {
+  const partnerTrial = createPartnerTrial({ logger, now });
+
   async function warn(organizationId: string, level: number, windowStart: Date): Promise<void> {
     const claimed = await Organization.findOneAndUpdate(
       {
@@ -116,7 +119,12 @@ export function createEntitlements({
       if (!enforced) return NOTHING;
       const id = currentOrganizationId('Issuing a document');
       const organization = await Organization.findById(id);
-      if (!organization || !isPrepaid(organization, await issuer.organizationId())) return NOTHING;
+      if (!organization) return NOTHING;
+      if (!isPrepaid(organization, await issuer.organizationId())) {
+        // A partner and its customers are not charged by card, but a partner's trial limits them.
+        await partnerTrial.check(organization, environment);
+        return NOTHING;
+      }
 
       const instant = now();
       const access = accessOf(organization, instant);

@@ -119,7 +119,7 @@ function Body({ data, subscription }: { data: PaymentMethodResponse; subscriptio
 
   const portal = useSubmit(async () => goTo((await api.cardPortal()).url));
   const cancel = useSubmit(async () => {
-    await api.cancelCard();
+    await api.stopAutoCharge();
     setCancelling(false);
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: PAYMENT_METHOD_QUERY_KEY }),
@@ -129,8 +129,14 @@ function Body({ data, subscription }: { data: PaymentMethodResponse; subscriptio
 
   const live = mandate && (mandate.status === 'active' || mandate.status === 'past_due');
   if (!live) {
-    // Nothing renews it. A term it already paid for keeps working until it ends.
-    if (subscription.term && subscription.plan !== 'partner' && subscription.plan !== 'custom') {
+    // Nothing charges it by itself. What it paid for keeps working until the term ends, and its
+    // renewal is asked for with a payment link; it can put a card on again, which charges it then.
+    if (
+      subscription.term &&
+      !subscription.term.canceledAt &&
+      subscription.plan !== 'partner' &&
+      subscription.plan !== 'custom'
+    ) {
       return (
         <>
           <p className="text-sm text-muted-foreground">

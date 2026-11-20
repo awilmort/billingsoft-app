@@ -146,6 +146,9 @@ export function OrganizationsTab() {
                     <Badge variant="success">{t('active')}</Badge>
                   )}
                   {organization.manual && <Badge>{t('manualBadge')}</Badge>}
+                  {organization.cancellationRequestedAt && (
+                    <Badge variant="warning">{t('cancellationRequested')}</Badge>
+                  )}
                 </span>
                 {organization.paidThrough && (
                   <span className="mt-1 block text-xs text-muted-foreground">

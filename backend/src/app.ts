@@ -29,6 +29,7 @@ import { createInvitations } from './modules/invitations/invitations.service';
 import { subscriptionRouter } from './modules/subscriptions/subscriptions.routes';
 import { createPriceChanges } from './modules/billing/priceChanges.service';
 import { createEntitlements } from './modules/subscriptions/entitlements.service';
+import { createCancellationRequests } from './modules/subscriptions/cancellationRequest';
 import { createSubscriptions } from './modules/subscriptions/subscriptions.service';
 import { customersRouter } from './modules/customers/customers.routes';
 import { createDgiiClients } from './modules/dgii/clients';
@@ -499,6 +500,13 @@ export function createApp(
         subscriptionRouter(
           subscriptions,
           collectionsRouter({ collections, subscriptions, logger, now }),
+          createCancellationRequests({
+            logger,
+            now,
+            emailSender,
+            appOrigin: config.APP_ORIGIN,
+            issuer: billingIssuer,
+          }),
         ),
       );
       router.use('/partner', requireAuth, tenantFromSession, partnerRouter(partnerStatements));

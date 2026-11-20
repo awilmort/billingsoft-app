@@ -25,6 +25,7 @@ import {
 } from '../certificates/certificateCustody';
 import { SigningEvent } from '../certificates/signingEvent.model';
 import { DirectoryEntry } from '../directory/directoryEntry.model';
+import { Organization } from '../organizations/organization.model';
 import { ApprovalDelivery } from './approvalDelivery.model';
 import { RECEIVED_PAGE_SIZE } from './received.routes';
 import { ReceivedDocument } from './receivedDocument.model';
@@ -83,6 +84,46 @@ const list = async (user: DashboardUser, query = '') => {
 
 const idOf = async (user: DashboardUser, encf = 'E310000000042') =>
   (await list(user, `?q=${encf}`)).documents[0]!.id;
+
+describe('a fresh start in production', () => {
+  const setEnvironment = (ambiente: string) =>
+    Organization.updateOne({ _id: organizationId }, { ambiente });
+
+  it('keeps the documents received while being certified out of sight once in production', async () => {
+    await setEnvironment('certecf');
+    await receive('E310000000001');
+    const user = await dashboardUser(app, organizationId, DECIDE);
+    const testId = await idOf(user, 'E310000000001');
+    expect((await list(user)).total).toBe(1);
+
+    await setEnvironment('ecf');
+    await receive('E310000000002');
+
+    // Only the one received in production is listed, counted and reachable.
+    expect((await list(user)).documents.map((document) => document.encf)).toEqual([
+      'E310000000002',
+    ]);
+    expect((await user.get(`/received/${testId}`)).status).toBe(404);
+    expect((await user.get(`/received/${testId}/xml`)).status).toBe(404);
+    expect((await user.post(`/received/${testId}/decision`, { decision: 'approved' })).status).toBe(
+      404,
+    );
+    // Nothing is deleted: the certification keeps its records.
+    expect(await runWithTenant(organizationId, () => ReceivedDocument.countDocuments())).toBe(2);
+    const dashboard = await user.get('/dashboard');
+    expect((dashboard.body as { approvals: { awaiting: number } }).approvals.awaiting).toBe(1);
+  });
+
+  it('shows everything while it is being certified', async () => {
+    await setEnvironment('testecf');
+    await receive('E310000000001');
+    await setEnvironment('certecf');
+    await receive('E310000000002');
+    const user = await dashboardUser(app, organizationId, VIEW);
+
+    expect((await list(user)).total).toBe(2);
+  });
+});
 
 describe('GET /api/received', () => {
   it('lists the documents received, newest first', async () => {

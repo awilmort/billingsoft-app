@@ -16,6 +16,7 @@ import { currentOrganizationId, runAsPlatform, runWithTenant } from '../../tenan
 import { recordAudit } from '../audit/audit';
 import type { AuthService } from '../auth/auth.service';
 import { Organization } from '../organizations/organization.model';
+import { createPartnerTrial } from '../subscriptions/partnerTrial';
 import {
   duplicateOrganizationError,
   inviteAdmin,
@@ -57,6 +58,13 @@ export interface PartnersDependencies {
  */
 export function createPartners({ logger, auth, now }: PartnersDependencies) {
   const partnerId = () => currentOrganizationId('Managing customer Organizations');
+  const partnerTrial = createPartnerTrial({ logger, now });
+
+  /** A partner on trial has a few customers at most: adding or bringing one back counts. */
+  async function assertRoomForCustomer(): Promise<void> {
+    const partner = await Organization.findById(partnerId());
+    if (partner) await partnerTrial.assertCanAddCustomer(partner);
+  }
 
   /** The partner's customer `id`; 404 for a malformed id exactly as for an unknown one. */
   async function findCustomer(id: string): Promise<OrganizationDocument> {
@@ -97,6 +105,7 @@ export function createPartners({ logger, auth, now }: PartnersDependencies) {
       apiClientId: Types.ObjectId,
     ): Promise<CreatePartnerOrganizationResponse> {
       const partner = partnerId();
+      await assertRoomForCustomer();
       const actor = apiClientActor(apiClientId);
       let created;
       try {
@@ -144,6 +153,7 @@ export function createPartners({ logger, auth, now }: PartnersDependencies) {
     ): Promise<PartnerOrganization> {
       const partner = partnerId();
       const customer = await findCustomer(id);
+      if (changes.isActive === true && !customer.isActive) await assertRoomForCustomer();
       const diff: Record<string, { from: unknown; to: unknown }> = {};
       for (const field of EDITABLE_FIELDS) {
         const to = changes[field];

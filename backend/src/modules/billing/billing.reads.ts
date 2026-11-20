@@ -260,6 +260,9 @@ export function createBillingReads({ issuer, logger, now }: BillingReadsDependen
         ...(prepaid && { access: accessOf(organization, now()).status }),
         ...(prepaid &&
           organization.term && { paidThrough: organization.term.paidThrough.toISOString() }),
+        ...(organization.cancellationRequest && {
+          cancellationRequestedAt: organization.cancellationRequest.requestedAt.toISOString(),
+        }),
         packs: organization.packBalance ?? 0,
         balance: Math.round((balances.get(String(organization._id)) ?? 0) * 100) / 100,
       };

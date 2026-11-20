@@ -98,6 +98,11 @@ const PRO_CENTS = Math.round(PRO.total * 100);
 
 const DAY = 24 * 60 * 60_000;
 
+/** Sessions do not outlast a month of the test clock: a fresh one after it moves. */
+const relogin = async () => {
+  customer = await dashboardUser(app, customerId, ['billing.subscription.manage']);
+};
+
 /** The Organization subscribes: ticks the box, is sent to HandyPay, and HandyPay knows the subscription. */
 const subscribe = async (body: Record<string, unknown> = {}) => {
   const res = await customer.post('/subscription/payment-method/checkout', {
@@ -1014,10 +1019,29 @@ describe('a renewal that cannot be charged', () => {
   });
 });
 
-describe('stopping automatic renewal', () => {
-  it('cancels at HandyPay and in BillingSoft, and the paid term keeps running', async () => {
+describe('stopping the automatic charge', () => {
+  const mail = () => outbox.messages.filter((m) => m.to === 'hotel@example.com');
+
+  /** Subscribed and paid on 13 Nov: the term runs through 12 Dec. */
+  const paid = async () => {
     await subscribe();
     await deliver('invoice.paid', invoicePaid(PRO_CENTS));
+    outbox.messages.length = 0;
+  };
+
+  const status = async () => {
+    // Sessions do not outlast a month of the test clock: a fresh one each time.
+    customer = await dashboardUser(app, customerId, ['billing.subscription.manage']);
+    const res = await customer.get('/subscription');
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    return subscriptionResponseSchema.parse(res.body).subscription;
+  };
+
+  const renewalCharges = () =>
+    BillingCharge.find({ organizationId: customerId, kind: 'subscription', status: 'open' });
+
+  it('takes the card off at HandyPay and keeps the subscription: the term runs, nothing is cancelled', async () => {
+    await paid();
 
     const res = await customer.delete('/subscription/payment-method');
 
@@ -1026,20 +1050,161 @@ describe('stopping automatic renewal', () => {
     expect(await CollectionMandate.findOne({ hpSubscriptionId: 'sub_1' })).toMatchObject({
       status: 'canceled',
     });
-    expect((await organization()).term!.paidThrough.toISOString()).toBe('2026-12-13T04:00:00.000Z');
+    const term = (await organization()).term!;
+    expect(term.paidThrough.toISOString()).toBe('2026-12-13T04:00:00.000Z');
+    expect(term.canceledAt).toBeUndefined();
+    // Told what happens next, with the date.
+    expect(JSON.stringify(mail())).toContain('12/12/2026');
+  });
+
+  it('asks for the renewal with a payment link ahead of the end, once, and extends the term when it is paid', async () => {
+    await paid();
+    await customer.delete('/subscription/payment-method');
+    const job = collectionsJob();
+
+    // Too early: the term ends in a month.
+    expect(await job.renewals()).toEqual({ sent: 0 });
+
+    clock.advance(24 * DAY);
+    outbox.messages.length = 0;
+    expect(await job.renewals()).toEqual({ sent: 1 });
+    expect(await job.renewals()).toEqual({ sent: 0 });
+    expect(mail()).toHaveLength(1);
+    expect(JSON.stringify(mail())).toContain('https://pay.test/');
+
+    const [renewal] = await renewalCharges();
+    expect(renewal).toMatchObject({
+      kind: 'subscription',
+      status: 'open',
+      total: PRO.total,
+      term: { plan: 'pro', billingInterval: 'monthly' },
+      dueDate: '2026-12-13',
+    });
+    expect(provider.paymentCheckouts.at(-1)).toMatchObject({
+      amountCents: PRO_CENTS,
+      metadata: { chargeId: String(renewal!._id), organizationId: String(customerId) },
+    });
+
+    const arrives = (event: string) =>
+      deliver(
+        'checkout.session.completed',
+        {
+          id: `cs_${event}`,
+          mode: 'payment',
+          payment_status: 'paid',
+          amount_total: PRO_CENTS,
+          payment_intent: 'pi_renewal',
+          metadata: { chargeId: String(renewal!._id), organizationId: String(customerId) },
+        },
+        event,
+      );
+    await arrives('evt_renewal');
+    await arrives('evt_renewal_again');
+
+    // Paid once: the term is one more month, and the charge is paid and fulfilled.
+    expect(await payments()).toHaveLength(2);
+    expect((await organization()).term).toMatchObject({
+      periods: 2,
+      paidThrough: new Date('2027-01-13T04:00:00.000Z'),
+    });
+    expect(await BillingCharge.findById(renewal!._id)).toMatchObject({ status: 'paid' });
+    expect(await renewalCharges()).toHaveLength(0);
+    expect(await status()).toMatchObject({ status: 'active' });
+  });
+
+  it('reminds again at the end and during the grace, and stops when the grace is over', async () => {
+    await paid();
+    await customer.delete('/subscription/payment-method');
+    const job = collectionsJob();
+
+    clock.advance(24 * DAY);
+    expect(await job.renewals()).toEqual({ sent: 1 });
+    clock.advance(4 * DAY);
+    expect(await job.renewals()).toEqual({ sent: 1 }); // the last two days
+    clock.advance(2 * DAY);
+    expect(await status()).toMatchObject({ status: 'grace' });
+    expect(await job.renewals()).toEqual({ sent: 1 }); // the term ended, the grace runs
+    expect(await job.renewals()).toEqual({ sent: 0 });
+    clock.advance(5 * DAY);
+    expect(await status()).toMatchObject({ status: 'locked', lockedReason: 'payment_required' });
+    expect(await job.renewals()).toEqual({ sent: 0 });
+    // One charge for the term, however many reminders.
+    expect(await renewalCharges()).toHaveLength(1);
+  });
+
+  it('does not ask for a renewal while a card charges it, or after it cancelled', async () => {
+    await paid();
+    const job = collectionsJob();
+    clock.advance(25 * DAY);
+    expect(await job.renewals()).toEqual({ sent: 0 });
+
+    await customer.post('/subscription/cancel');
+    expect(await job.renewals()).toEqual({ sent: 0 });
+  });
+
+  it('is replaced by the card when the Organization puts one on again', async () => {
+    await paid();
+    await customer.delete('/subscription/payment-method');
+    clock.advance(25 * DAY);
+    await collectionsJob().renewals();
+    expect(await renewalCharges()).toHaveLength(1);
+
+    await relogin();
+    const { subscriptionId } = await subscribe();
+    // Sessions are numbered as they are made: the first checkout, the renewal's link, this one.
+    await deliver('checkout.session.completed', {
+      id: 'cs_3',
+      mode: 'subscription',
+      subscription: subscriptionId,
+      customer: 'cus_1',
+      payment_status: 'paid',
+    });
+
+    expect(await renewalCharges()).toHaveLength(0);
+    expect(await BillingCharge.countDocuments({ status: 'void', kind: 'subscription' })).toBe(1);
+  });
+});
+
+describe('cancelling the subscription', () => {
+  const mail = () => outbox.messages.filter((m) => m.to === 'hotel@example.com');
+
+  const paid = async () => {
+    await subscribe();
+    await deliver('invoice.paid', invoicePaid(PRO_CENTS));
+    outbox.messages.length = 0;
+  };
+
+  const status = async () => {
+    customer = await dashboardUser(app, customerId, ['billing.subscription.manage']);
+    const res = await customer.get('/subscription');
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    return subscriptionResponseSchema.parse(res.body).subscription;
+  };
+
+  it('cancels at HandyPay and in BillingSoft, tells it until when, and the paid term keeps running', async () => {
+    await paid();
+
+    const res = await customer.post('/subscription/cancel');
+
+    expect(res.status).toBe(204);
+    expect(provider.canceled).toContain('sub_1');
+    expect(await CollectionMandate.findOne({ hpSubscriptionId: 'sub_1' })).toMatchObject({
+      status: 'canceled',
+    });
+    const term = (await organization()).term!;
+    expect(term.paidThrough.toISOString()).toBe('2026-12-13T04:00:00.000Z');
+    expect(term.canceledAt).toBeInstanceOf(Date);
+    expect(mail()).toHaveLength(1);
+    expect(JSON.stringify(mail())).toContain('12/12/2026');
+    const shown = await status();
+    expect(shown.status).toBe('active');
+    expect(shown.term?.canceledAt).toBeDefined();
+    expect(provider.canceled).toHaveLength(1);
   });
 
   it('keeps what was paid to the last day, refunds nothing, then stops with no grace', async () => {
-    await subscribe();
-    await deliver('invoice.paid', invoicePaid(PRO_CENTS));
-    await customer.delete('/subscription/payment-method');
-    const status = async () => {
-      // Sessions do not outlast a month of the test clock: a fresh one each time.
-      customer = await dashboardUser(app, customerId, ['billing.subscription.manage']);
-      const res = await customer.get('/subscription');
-      expect(res.status, JSON.stringify(res.body)).toBe(200);
-      return subscriptionResponseSchema.parse(res.body).subscription;
-    };
+    await paid();
+    await customer.post('/subscription/cancel');
 
     // Today and the day before the term ends: working, with its transactions.
     expect(await status()).toMatchObject({ status: 'active' });
@@ -1053,10 +1218,51 @@ describe('stopping automatic renewal', () => {
     expect(await status()).toMatchObject({ status: 'locked', lockedReason: 'canceled' });
   });
 
-  it('is renewing again once it subscribes again: the cancellation no longer stands', async () => {
-    await subscribe();
-    await deliver('invoice.paid', invoicePaid(PRO_CENTS));
+  it('works without a card too, and retires the renewal it was asked for', async () => {
+    await paid();
     await customer.delete('/subscription/payment-method');
+    clock.advance(25 * DAY);
+    await collectionsJob().renewals();
+    expect(await BillingCharge.countDocuments({ kind: 'subscription', status: 'open' })).toBe(1);
+
+    await relogin();
+    expect((await customer.post('/subscription/cancel')).status).toBe(204);
+
+    expect((await organization()).term!.canceledAt).toBeDefined();
+    expect(await BillingCharge.countDocuments({ kind: 'subscription', status: 'open' })).toBe(0);
+    expect(await BillingCharge.countDocuments({ kind: 'subscription', status: 'void' })).toBe(1);
+    // Cancelling twice is refused, and says why.
+    expect((await customer.post('/subscription/cancel')).status).toBe(409);
+  });
+
+  it('has nothing to cancel before it has paid', async () => {
+    expect((await customer.post('/subscription/cancel')).status).toBe(409);
+  });
+
+  it('can be taken back while the paid term runs, and not after', async () => {
+    await paid();
+    await customer.post('/subscription/cancel');
+
+    expect((await customer.post('/subscription/resume')).status).toBe(204);
+    expect((await organization()).term!.canceledAt).toBeUndefined();
+    expect(await status()).toMatchObject({ status: 'active' });
+    // Not cancelled any more: nothing to resume.
+    expect((await customer.post('/subscription/resume')).status).toBe(409);
+
+    // Resumed without a card: its renewal is asked for with a link.
+    clock.advance(25 * DAY);
+    expect(await collectionsJob().renewals()).toEqual({ sent: 1 });
+
+    await relogin();
+    await customer.post('/subscription/cancel');
+    clock.advance(10 * DAY);
+    await relogin();
+    expect((await customer.post('/subscription/resume')).status).toBe(409);
+  });
+
+  it('is renewing again once it subscribes again: the cancellation no longer stands', async () => {
+    await paid();
+    await customer.post('/subscription/cancel');
     expect((await organization()).term!.canceledAt).toBeDefined();
 
     const { subscriptionId } = await subscribe();

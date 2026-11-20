@@ -1086,7 +1086,21 @@
         "pending": "Pendiente",
         "complete": "Completa"
       },
-      "address": "Dirección"
+      "address": "Dirección",
+      "filters": {
+        "title": "Filtros",
+        "search": "Buscar por nombre, RNC o correo",
+        "all": "Todos",
+        "count": "{shown} de {total} organizaciones",
+        "hiddenInactive": "{count, plural, one {Hay 1 inactiva oculta: mostrarla} other {Hay # inactivas ocultas: mostrarlas}}",
+        "clear": "Quitar filtros",
+        "noMatch": "Ninguna organización coincide con esos filtros.",
+        "activity": {
+          "active": "Activas",
+          "inactive": "Inactivas",
+          "all": "Todas"
+        }
+      }
     },
     "form": {
       "createTitle": "Nueva organización",
@@ -1404,6 +1418,7 @@
         "paidThrough": "Pagado hasta el {date}",
         "packs": "{count} transacciones compradas",
         "manualBadge": "A mano",
+        "cancellationRequested": "Pidió cancelar",
         "manual": "Cobrar a mano",
         "manualHelp": "Un operador le cobra cada mes (transferencia, depósito) y registra sus pagos. No paga con tarjeta ni se bloquea por no pagar. Para los pocos clientes que no están en tarjeta.",
         "grantTitle": "Dar tiempo",
@@ -1511,7 +1526,10 @@
         "checks": {
           "title": "Verificaciones",
           "ranAt": "Ejecutadas el {at}",
-          "summary": "{fail} con falla, {warn} con aviso, {ok} correctas"
+          "summary": "{fail} con falla, {warn} con aviso, {ok} correctas",
+          "allFine": "Todo en orden: ninguna verificación falla ni avisa.",
+          "showRest": "{count, plural, one {Mostrar 1 verificación correcta o informativa} other {Mostrar # verificaciones correctas o informativas}}",
+          "hideRest": "Ocultar las correctas e informativas"
         },
         "severity": {
           "ok": "Correcto",
@@ -1538,7 +1556,11 @@
             "active": "Activa",
             "past_due": "Cobro rechazado",
             "canceled": "Cancelada"
-          }
+          },
+          "search": "Buscar",
+          "filterStatus": "Estado",
+          "all": "Todos",
+          "noMatch": "Ninguna suscripción coincide."
         },
         "inspection": {
           "close": "Cerrar",
@@ -1575,7 +1597,8 @@
           "payment": "Pago",
           "noEcf": "sin e-CF",
           "noPayment": "sin pago registrado",
-          "events": "Eventos de esta organización"
+          "events": "Eventos de esta organización",
+          "title": "Inspección"
         },
         "events": {
           "title": "Registro de eventos",
@@ -1596,8 +1619,16 @@
           "details": "Detalles",
           "facts": "Valores",
           "shape": "Forma del aviso (campo: tipo)",
-          "payment": "pago"
-        }
+          "payment": "pago",
+          "search": "Buscar"
+        },
+        "views": {
+          "label": "Vistas de diagnóstico",
+          "checks": "Verificaciones",
+          "subscriptions": "Suscripciones",
+          "events": "Eventos"
+        },
+        "moreOrganizations": "{count, plural, one {1 más} other {# más}}"
       }
     }
   },
@@ -2386,17 +2417,17 @@
       "how": "Cada cobro es el precio de su plan por adelantado, el mismo día del mes, con el cargo de procesamiento del pago. Nada se prorratea.",
       "pastDue": "No pudimos cobrar {amount} a su tarjeta. Actualícela para que el cobro se reintente.",
       "update": "Actualizar tarjeta",
-      "cancel": "Cancelar cobro automático",
-      "cancelTitle": "¿Cancelar el cobro automático?",
-      "cancelHelp": "Dejaremos de cobrar su tarjeta. Seguirá usando BillingSoft hasta el {date}, cuando termina lo que ya pagó, con las transacciones que le queden de su plan y las que haya comprado. Lo ya pagado no se reembolsa. Después no podrá emitir hasta que se suscriba de nuevo.",
-      "cancelConfirm": "Sí, cancelar",
+      "cancel": "Quitar cobro automático",
+      "cancelTitle": "¿Quitar el cobro automático?",
+      "cancelHelp": "Dejaremos de cobrar su tarjeta, pero su suscripción sigue: usted pagará cada renovación con un enlace que le enviaremos antes. Su plan está pagado hasta el {date}. Si la renovación no se paga, BillingSoft deja de emitir comprobantes 3 días después. Si lo que quiere es dejar BillingSoft, use «Cancelar suscripción».",
+      "cancelConfirm": "Sí, quitarlo",
       "keep": "Mantenerlo",
       "close": "Cerrar",
       "pastDueSince": "Desde el {since}.",
-      "notRenewing": "La renovación automática está desactivada. Su plan está pagado hasta el {date}; después, BillingSoft dejará de emitir comprobantes hasta que se suscriba de nuevo.",
-      "resume": "Reactivar la renovación",
+      "notRenewing": "No tiene cobro automático. Su plan está pagado hasta el {date}; antes de esa fecha le enviamos un enlace por correo para pagar la renovación. Si no se paga, BillingSoft deja de emitir comprobantes 3 días después.",
+      "resume": "Activar el cobro automático",
       "nextCharge": "Próximo cobro",
-      "cancelHelpNoTerm": "Dejaremos de cobrar su tarjeta."
+      "cancelHelpNoTerm": "Quitaremos la tarjeta. Aún no pagó ningún período, así que no hay nada que cobrar."
     },
     "charges": {
       "title": "Cobros",
@@ -2516,7 +2547,53 @@
       "accept": "Aceptar"
     },
     "usageTrialWarn": "Ha usado {used} de los {limit} documentos que incluye la prueba gratuita en producción. Suscríbase para seguir emitiendo.",
-    "usageTrialExhausted": "Alcanzó los {limit} documentos de la prueba gratuita en producción: suscríbase a un plan para seguir emitiendo."
+    "usageTrialExhausted": "Alcanzó los {limit} documentos de la prueba gratuita en producción: suscríbase a un plan para seguir emitiendo.",
+    "cancel": {
+      "title": "Cancelar suscripción",
+      "lead": "Puede cancelar cuando quiera. Seguirá usando BillingSoft hasta el final del período que ya pagó, y no se le cobrará más.",
+      "button": "Cancelar suscripción",
+      "dialogTitle": "¿Cancelar su suscripción?",
+      "dialogHelp": "Podrá seguir emitiendo comprobantes hasta el {date}, el último día de lo que ya pagó. Después, BillingSoft deja de emitir para su organización.",
+      "points": {
+        "noMoreCharges": "No se le cobrará más: cancelamos también el cobro automático de su tarjeta.",
+        "noRefund": "Lo ya pagado no se reembolsa.",
+        "keepsData": "Sus documentos, sus datos y las transacciones que compró siguen disponibles.",
+        "canResume": "Puede reanudar su suscripción desde esta página hasta esa fecha."
+      },
+      "confirm": "Sí, cancelar mi suscripción",
+      "keep": "Mantener mi suscripción",
+      "close": "Cerrar",
+      "canceledTitle": "Su suscripción está cancelada",
+      "canceledBody": "Puede seguir emitiendo hasta el {date}. No se le cobrará más y, después de esa fecha, BillingSoft deja de emitir para su organización.",
+      "resume": "Reanudar suscripción",
+      "resumed": "Su suscripción sigue activa.",
+      "trial": "Su prueba gratuita no se cobra: termina el {date} y no se renueva sola. No hay nada que cancelar.",
+      "request": {
+        "lead": "Su plan no se paga con tarjeta: lo gestiona BillingSoft. Pida la cancelación y una persona de BillingSoft la termina y le confirma la fecha.",
+        "button": "Solicitar cancelación",
+        "dialogTitle": "¿Solicitar la cancelación de su plan?",
+        "dialogHelp": "Recibiremos su solicitud y la revisará una persona de BillingSoft, que le confirmará la fecha en que termina. Su plan sigue funcionando mientras tanto y puede retirar la solicitud.",
+        "confirm": "Enviar solicitud",
+        "requested": "Pidió cancelar su plan el {date}. Una persona de BillingSoft le confirmará la fecha en que termina.",
+        "withdraw": "Retirar solicitud"
+      }
+    },
+    "partnerTrial": {
+      "partner": {
+        "title": "Su organización está en prueba gratuita",
+        "body": "Puede probar BillingSoft sin costo hasta el {date}: hasta {tenants} clientes y {documents} documentos a producción para su propio uso, y cada cliente puede emitir hasta {perTenant}. Ha usado {usedTenants, plural, one {# cliente} other {# clientes}} y {usedDocuments, plural, one {# documento} other {# documentos}}. Sus clientes están en prueba mientras la suya dure. En el ambiente de pruebas de la DGII no hay límite."
+      },
+      "lockedPartner": {
+        "title": "La prueba gratuita de su organización terminó",
+        "body": "Empiece a pagar para seguir emitiendo comprobantes y para que sus clientes puedan emitir también. Sus documentos y sus datos siguen disponibles."
+      },
+      "startPaying": "Empezar a pagar ahora",
+      "startPayingHelp": "Termina la prueba al instante y quita los límites. Su plan y el de sus clientes se cobran desde hoy, en el cobro de cada mes.",
+      "startTitle": "¿Empezar a pagar ahora?",
+      "startConfirm": "Sí, empezar a pagar",
+      "cancel": "Ahora no",
+      "close": "Cerrar"
+    }
   },
   "partnerStatement": {
     "title": "Estado de cuenta",

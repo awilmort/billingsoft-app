@@ -428,7 +428,17 @@ export const api = {
   /** HandyPay's page to update the card, see invoices or cancel. */
   cardPortal: () =>
     sendForJson('/subscription/payment-method/portal', providerLinkResponseSchema, 'POST'),
-  cancelCard: () => sendForNothing('/subscription/payment-method', 'DELETE'),
+  /** Takes the card off: the subscription stays, and its renewals are paid with a link. */
+  stopAutoCharge: () => sendForNothing('/subscription/payment-method', 'DELETE'),
+  /** Cancels the subscription: it works to the end of the paid term and is never charged again. */
+  cancelSubscription: () => sendForNothing('/subscription/cancel', 'POST'),
+  /** Takes the cancellation back while the paid term still runs. */
+  resumeSubscription: () => sendForNothing('/subscription/resume', 'POST'),
+  /** Asks to cancel, for a plan BillingSoft bills by hand; withdrawn with `withdrawCancellation`. */
+  requestCancellation: () => sendForNothing('/subscription/cancellation-request', 'POST'),
+  withdrawCancellation: () => sendForNothing('/subscription/cancellation-request', 'DELETE'),
+  /** A partner ends its trial by starting to pay. */
+  startPaying: () => sendForJson('/subscription/start-paying', subscriptionResponseSchema, 'POST'),
   /** The Organization's own charges, newest first. */
   ownCharges: () => sendForJson('/subscription/charges', ownChargesResponseSchema),
   /** Where to send the Organization to pay a charge by card. */

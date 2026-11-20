@@ -1,4 +1,6 @@
 import {
+  PARTNER_TRIAL_MAX_DOCUMENTS,
+  PARTNER_TRIAL_MAX_DOCUMENTS_PER_TENANT,
   TERMS_VERSION,
   TRIAL_MAX_DOCUMENTS,
   termsOf,
@@ -25,6 +27,7 @@ import type { IssuerResolver } from '../billing/issuer';
 import { currentPrices } from '../billing/planPrices';
 import { billingOf, transactionsFilter } from './billing';
 import { accessOf, isPrepaid, quotaWindow } from './entitlement';
+import { createPartnerTrial, startCustomerContracts } from './partnerTrial';
 import { priceChangeNoticeOf } from './priceChangeNotice';
 import { TermsAcceptance, type TERMS_CONTEXTS } from './termsAcceptance.model';
 
@@ -48,6 +51,8 @@ const plural = (count: number, one: string, many: string) => `${count} ${count =
 export function createSubscriptions({ logger, now, issuer }: SubscriptionsDependencies) {
   const organizationId = () => currentOrganizationId('Reading the subscription');
 
+  const partnerTrial = createPartnerTrial({ logger, now });
+
   const activeUsers = () =>
     OrganizationMembership.countDocuments({ organizationId: organizationId(), isActive: true });
 
@@ -67,11 +72,24 @@ export function createSubscriptions({ logger, now, issuer }: SubscriptionsDepend
       : dominicanMonth(instant);
     const issued = await EcfDocument.countDocuments(transactionsFilter(period));
 
-    const { plan, trialEndsAt, term } = organization;
+    const { plan, term } = organization;
+    // A partner and its customers share the partner's trial, and its limits and lock.
+    const trial = prepaid ? null : await partnerTrial.of(organization);
+    const trialEndsAt = trial?.endsAt ?? organization.trialEndsAt;
     const billing = billingOf(organization, issued, prices);
     const access = prepaid
       ? accessOf(organization, instant)
-      : { status: trialEndsAt && trialEndsAt > instant ? ('trial' as const) : ('active' as const) };
+      : trial
+        ? trial.ended
+          ? { status: 'locked' as const, lockedReason: 'trial_ended' as const }
+          : { status: 'trial' as const }
+        : {
+            status: trialEndsAt && trialEndsAt > instant ? ('trial' as const) : ('active' as const),
+          };
+    const trialUsage =
+      trial?.role === 'partner' && !trial.ended
+        ? await partnerTrial.usage(trial.partner)
+        : null;
     return {
       plan,
       billingInterval: organization.billingInterval,
@@ -88,9 +106,19 @@ export function createSubscriptions({ logger, now, issuer }: SubscriptionsDepend
               ).toISOString(),
               end: term.paidThrough.toISOString(),
               periodMonths: term.periodMonths,
+              ...(term.canceledAt && { canceledAt: term.canceledAt.toISOString() }),
             }
           : null,
+      ...(organization.cancellationRequest && {
+        cancellationRequestedAt: organization.cancellationRequest.requestedAt.toISOString(),
+      }),
       trialEndsAt: trialEndsAt?.toISOString(),
+      ...(trial && {
+        partnerTrial: {
+          role: trial.role,
+          ...(trialUsage && { tenants: trialUsage.customers, documents: trialUsage.documents }),
+        },
+      }),
       termsAccepted: !prepaid || organization.acceptedTerms?.version === TERMS_VERSION,
       priceChange: prepaid ? await priceChangeNoticeOf(organization, instant) : null,
       billedBy: organization.partnerId ? 'partner' : 'billingsoft',
@@ -104,7 +132,14 @@ export function createSubscriptions({ logger, now, issuer }: SubscriptionsDepend
         included:
           prepaid && access.status === 'trial' && billing.terms
             ? Math.min(billing.terms.transactions, TRIAL_MAX_DOCUMENTS)
-            : (billing.terms?.transactions ?? null),
+            : trial && access.status === 'trial' && billing.terms
+              ? Math.min(
+                  billing.terms.transactions,
+                  trial.role === 'tenant'
+                    ? PARTNER_TRIAL_MAX_DOCUMENTS_PER_TENANT
+                    : PARTNER_TRIAL_MAX_DOCUMENTS,
+                )
+              : (billing.terms?.transactions ?? null),
         // A prepaid Organization never issues past what it paid for: its extras are bought first.
         extra: prepaid ? 0 : billing.extra,
         overageUnitPrice: billing.overageUnitPrice,
@@ -141,6 +176,40 @@ export function createSubscriptions({ logger, now, issuer }: SubscriptionsDepend
         { _id: id },
         { $set: { acceptedTerms: { version: TERMS_VERSION, acceptedAt, acceptedBy: actorId } } },
       );
+    },
+
+    /**
+     * A partner ends its trial by starting to pay, whenever it wants: the limits and the lock of
+     * the trial are gone at once for it and its customers, and its plan (and its customers') begin
+     * to be charged to it from now, in the monthly charge. Only a partner is on a trial it ends
+     * this way; the others subscribe by card.
+     */
+    async startPaying(actorId: Types.ObjectId): Promise<Subscription> {
+      const organization = await Organization.findById(organizationId());
+      if (!organization) throw new Error(`Organization ${String(organizationId())} not found`);
+      if (organization.partnerId || !isPartnerPlan(organization.plan)) {
+        throw new AppError(403, 'FORBIDDEN', 'Solo un socio termina su prueba de este modo.');
+      }
+      if (!organization.trialEndsAt) {
+        throw new AppError(409, 'CONFLICT', 'Su organización ya está pagando su plan.');
+      }
+      const endedAt = now();
+      const from = organization.trialEndsAt;
+      await mongoose.connection.transaction(async (session) => {
+        organization.set('trialEndsAt', undefined);
+        await organization.save({ session });
+        await startCustomerContracts(organization._id, endedAt, session);
+        await recordAudit(
+          {
+            actor: userActor(actorId),
+            action: 'subscription.trial_ended',
+            details: { trialEndsAt: { from, to: null } },
+          },
+          logger,
+          session,
+        );
+      });
+      return current();
     },
 
     /** Refuses a new (or reactivated) user when the plan's users are all taken. */

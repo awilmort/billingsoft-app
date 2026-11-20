@@ -59,6 +59,7 @@ export const BILLING_RECEIPTS_INTERVAL_MS = 60_000;
 export const COLLECTIONS_SWEEP_INTERVAL_MS = 60_000;
 /** How often cards past due are looked at for a reminder. */
 export const COLLECTIONS_DUNNING_INTERVAL_MS = 60 * 60_000;
+export const COLLECTIONS_RENEWALS_INTERVAL_MS = 60 * 60_000;
 /** How often HandyPay's account and webhook are checked. */
 export const COLLECTIONS_HEALTH_INTERVAL_MS = 24 * 60 * 60_000;
 /** How often a scheduled price change is looked at for its reminder and its day. */
@@ -270,6 +271,10 @@ export function startBackgroundJobs(
       runPeriodically(
         { name: 'collections-dunning', intervalMs: COLLECTIONS_DUNNING_INTERVAL_MS, logger },
         () => collections.dunning(),
+      ),
+      runPeriodically(
+        { name: 'collections-renewals', intervalMs: COLLECTIONS_RENEWALS_INTERVAL_MS, logger },
+        () => collections.renewals(),
       ),
       runPeriodically(
         { name: 'collections-health', intervalMs: COLLECTIONS_HEALTH_INTERVAL_MS, logger },

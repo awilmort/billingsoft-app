@@ -318,10 +318,30 @@ export const subscriptionSchema = z.object({
   graceEndsAt: z.iso.datetime().optional(),
   /** The term it has paid for (a month or a year), if any. */
   term: z
-    .object({ start: z.iso.datetime(), end: z.iso.datetime(), periodMonths: z.number().int() })
+    .object({
+      start: z.iso.datetime(),
+      end: z.iso.datetime(),
+      periodMonths: z.number().int(),
+      /** When it cancelled: it keeps working until `end`, and is not charged again. */
+      canceledAt: z.iso.datetime().optional(),
+    })
     .nullable(),
+  /** When it asked to cancel, if BillingSoft bills it by hand and an operator is to end its plan. */
+  cancellationRequestedAt: z.iso.datetime().optional(),
   /** When the trial ends or ended; absent once subscribed. */
   trialEndsAt: z.iso.datetime().optional(),
+  /**
+   * Set while a partner's trial applies to the Organization: its own, if it is the partner, or its
+   * partner's, if it is a customer (which is on trial as long as the partner is). The partner also
+   * sees how much of its limits it has used.
+   */
+  partnerTrial: z
+    .object({
+      role: z.enum(['partner', 'tenant']),
+      tenants: z.number().int().optional(),
+      documents: z.number().int().optional(),
+    })
+    .optional(),
   /** It accepted the version of the terms and conditions in force. */
   termsAccepted: z.boolean(),
   /** A price change it was told of that it has yet to deal with, if any. */

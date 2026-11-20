@@ -1086,7 +1086,21 @@
         "pending": "Pending",
         "complete": "Complete"
       },
-      "address": "Address"
+      "address": "Address",
+      "filters": {
+        "title": "Filters",
+        "search": "Search by name, RNC or email",
+        "all": "All",
+        "count": "{shown} of {total} organizations",
+        "hiddenInactive": "{count, plural, one {1 inactive hidden: show it} other {# inactive hidden: show them}}",
+        "clear": "Clear filters",
+        "noMatch": "No organization matches those filters.",
+        "activity": {
+          "active": "Active",
+          "inactive": "Inactive",
+          "all": "All"
+        }
+      }
     },
     "form": {
       "createTitle": "New organization",
@@ -1404,6 +1418,7 @@
         "paidThrough": "Paid through {date}",
         "packs": "{count} transactions bought",
         "manualBadge": "By hand",
+        "cancellationRequested": "Asked to cancel",
         "manual": "Bill by hand",
         "manualHelp": "An operator bills it each month (transfer, deposit) and records its payments. It pays no card and is not locked for not paying. For the few customers not on card.",
         "grantTitle": "Give time",
@@ -1511,7 +1526,10 @@
         "checks": {
           "title": "Checks",
           "ranAt": "Run on {at}",
-          "summary": "{fail} failing, {warn} warnings, {ok} fine"
+          "summary": "{fail} failing, {warn} warnings, {ok} fine",
+          "allFine": "All in order: no check fails or warns.",
+          "showRest": "{count, plural, one {Show 1 passing or informational check} other {Show # passing or informational checks}}",
+          "hideRest": "Hide the passing and informational ones"
         },
         "severity": {
           "ok": "Fine",
@@ -1538,7 +1556,11 @@
             "active": "Active",
             "past_due": "Charge declined",
             "canceled": "Canceled"
-          }
+          },
+          "search": "Search",
+          "filterStatus": "Status",
+          "all": "All",
+          "noMatch": "No subscription matches."
         },
         "inspection": {
           "close": "Close",
@@ -1575,7 +1597,8 @@
           "payment": "Payment",
           "noEcf": "no e-CF",
           "noPayment": "no payment recorded",
-          "events": "This Organization's events"
+          "events": "This Organization's events",
+          "title": "Inspection"
         },
         "events": {
           "title": "Event log",
@@ -1596,8 +1619,16 @@
           "details": "Details",
           "facts": "Values",
           "shape": "Shape of the notice (field: type)",
-          "payment": "payment"
-        }
+          "payment": "payment",
+          "search": "Search"
+        },
+        "views": {
+          "label": "Diagnostic views",
+          "checks": "Checks",
+          "subscriptions": "Subscriptions",
+          "events": "Events"
+        },
+        "moreOrganizations": "{count, plural, one {1 more} other {# more}}"
       }
     }
   },
@@ -2386,17 +2417,17 @@
       "how": "Each charge is your plan’s price in advance, on the same day of the month, with the payment processing fee. Nothing is prorated.",
       "pastDue": "We could not charge {amount} to your card. Update it so the charge is retried.",
       "update": "Update card",
-      "cancel": "Cancel automatic payment",
-      "cancelTitle": "Cancel automatic payment?",
-      "cancelHelp": "We will stop charging your card. You keep using BillingSoft until {date}, when what you already paid ends, with the transactions left in your plan and any you bought. What is already paid is not refunded. After that you cannot issue until you subscribe again.",
-      "cancelConfirm": "Yes, cancel",
+      "cancel": "Remove automatic charge",
+      "cancelTitle": "Remove the automatic charge?",
+      "cancelHelp": "We will stop charging your card, but your subscription continues: you will pay each renewal with a link we email you beforehand. Your plan is paid through {date}. If the renewal is not paid, BillingSoft stops issuing receipts 3 days later. If you want to leave BillingSoft, use “Cancel subscription”.",
+      "cancelConfirm": "Yes, remove it",
       "keep": "Keep it",
       "close": "Close",
       "pastDueSince": "Since {since}.",
-      "notRenewing": "Automatic renewal is off. Your plan is paid through {date}; after that, BillingSoft stops issuing documents until you subscribe again.",
-      "resume": "Turn renewal back on",
+      "notRenewing": "You have no automatic charge. Your plan is paid through {date}; before then we email you a link to pay the renewal. If it is not paid, BillingSoft stops issuing receipts 3 days later.",
+      "resume": "Turn on the automatic charge",
       "nextCharge": "Next charge",
-      "cancelHelpNoTerm": "We will stop charging your card."
+      "cancelHelpNoTerm": "We will remove the card. You have not paid any period yet, so there is nothing to charge."
     },
     "charges": {
       "title": "Charges",
@@ -2516,7 +2547,53 @@
       "accept": "Accept"
     },
     "usageTrialWarn": "You have used {used} of the {limit} documents the free trial includes in production. Subscribe to keep issuing.",
-    "usageTrialExhausted": "You reached the {limit} documents of the free trial in production: subscribe to a plan to keep issuing."
+    "usageTrialExhausted": "You reached the {limit} documents of the free trial in production: subscribe to a plan to keep issuing.",
+    "cancel": {
+      "title": "Cancel subscription",
+      "lead": "You can cancel whenever you want. You keep using BillingSoft until the end of the period you already paid for, and you will not be charged again.",
+      "button": "Cancel subscription",
+      "dialogTitle": "Cancel your subscription?",
+      "dialogHelp": "You can keep issuing receipts until {date}, the last day of what you already paid for. After that, BillingSoft stops issuing for your organization.",
+      "points": {
+        "noMoreCharges": "You will not be charged again: we also cancel your card’s automatic charge.",
+        "noRefund": "What you already paid is not refunded.",
+        "keepsData": "Your documents, your data and the transactions you bought remain available.",
+        "canResume": "You can resume your subscription from this page until that date."
+      },
+      "confirm": "Yes, cancel my subscription",
+      "keep": "Keep my subscription",
+      "close": "Close",
+      "canceledTitle": "Your subscription is canceled",
+      "canceledBody": "You can keep issuing until {date}. You will not be charged again, and after that date BillingSoft stops issuing for your organization.",
+      "resume": "Resume subscription",
+      "resumed": "Your subscription is still active.",
+      "trial": "Your free trial is not charged: it ends on {date} and does not renew by itself. There is nothing to cancel.",
+      "request": {
+        "lead": "Your plan is not paid by card: BillingSoft manages it. Ask to cancel and a person at BillingSoft ends it and confirms the date.",
+        "button": "Request cancellation",
+        "dialogTitle": "Request the cancellation of your plan?",
+        "dialogHelp": "We will receive your request and a person at BillingSoft will review it and confirm the date it ends. Your plan keeps working meanwhile, and you can withdraw the request.",
+        "confirm": "Send request",
+        "requested": "You asked to cancel your plan on {date}. A person at BillingSoft will confirm the date it ends.",
+        "withdraw": "Withdraw request"
+      }
+    },
+    "partnerTrial": {
+      "partner": {
+        "title": "Your organization is on a free trial",
+        "body": "You can try BillingSoft at no cost until {date}: up to {tenants} customers and {documents} production documents for your own use, and each customer can issue up to {perTenant}. You have used {usedTenants, plural, one {# customer} other {# customers}} and {usedDocuments, plural, one {# document} other {# documents}}. Your customers are on trial for as long as yours lasts. There is no limit in DGII’s test environment."
+      },
+      "lockedPartner": {
+        "title": "Your organization’s free trial ended",
+        "body": "Start paying to keep issuing receipts and so your customers can issue too. Your documents and data remain available."
+      },
+      "startPaying": "Start paying now",
+      "startPayingHelp": "It ends the trial at once and removes the limits. Your plan and your customers’ are charged from today, in each month’s charge.",
+      "startTitle": "Start paying now?",
+      "startConfirm": "Yes, start paying",
+      "cancel": "Not now",
+      "close": "Close"
+    }
   },
   "partnerStatement": {
     "title": "Statement",

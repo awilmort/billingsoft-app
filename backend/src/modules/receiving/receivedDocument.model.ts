@@ -1,4 +1,4 @@
-import { APPROVAL_DECISIONS, ECF_TYPES } from '@billingsoft/shared';
+import { APPROVAL_DECISIONS, DGII_ENVIRONMENTS, ECF_TYPES } from '@billingsoft/shared';
 import { model, Schema, type InferSchemaType } from 'mongoose';
 import { tenantScopedPlugin, type TenantOwned } from '../../tenancy/tenantScopedPlugin';
 import { retainedPlugin } from '../documents/retention';
@@ -51,6 +51,12 @@ const receivedDocumentSchema = new Schema(
     /** The signed ARECF answered for it, exactly as sent. */
     acknowledgmentXml: { type: String, required: true },
     receivedAt: { type: Date, required: true },
+    /**
+     * The DGII environment the Organization was in when it received it, so that once it is in
+     * production the documents it received while being certified are out of its sight
+     * (`environmentScope.ts`). Absent on those received before it was kept.
+     */
+    environment: { type: String, enum: DGII_ENVIRONMENTS },
     /** The Organization's decision on it: absent until it decides, then never changed. */
     approval: { type: approvalSchema },
     /** Kept at least until then (retention.ts). */

@@ -8,7 +8,7 @@ import { Router } from 'express';
 import type { Contingencies } from '../contingency/contingency.service';
 import { Certificate } from '../certificates/certificate.model';
 import { certificateState } from '../certificates/certificateState';
-import { visibleDocuments } from '../documents/environmentScope';
+import { visibleDocuments, visibleReceived } from '../documents/environmentScope';
 import { EcfDocument } from '../documents/ecfDocument.model';
 import { toSummary, WITHOUT_XML } from '../documents/documents.routes';
 import { currentEnvironment } from '../organizations/environment';
@@ -75,7 +75,10 @@ export function dashboardRouter(
 
     if (may('billing.received.view')) {
       body.approvals = {
-        awaiting: await ReceivedDocument.countDocuments({ approval: { $exists: false } }),
+        awaiting: await ReceivedDocument.countDocuments({
+          ...(await visibleReceived()),
+          approval: { $exists: false },
+        }),
       };
     }
 

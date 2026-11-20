@@ -107,7 +107,12 @@ export function collectionsRouter({
   /** Records what the user did to its card, with the change, in the Organization's audit trail. */
   const audit = (
     req: Request,
-    action: 'collection.card_requested' | 'collection.card_canceled' | 'collection.pack_requested',
+    action:
+      | 'collection.card_requested'
+      | 'collection.auto_charge_stopped'
+      | 'collection.subscription_canceled'
+      | 'collection.subscription_resumed'
+      | 'collection.pack_requested',
   ) =>
     mongoose.connection.transaction((session) =>
       recordAudit({ actor: userActor(req.user!.userId), action }, logger, session),
@@ -186,9 +191,24 @@ export function collectionsRouter({
     res.json(providerLinkResponseSchema.parse(await collections.portal(organizationId())));
   });
 
+  // Takes the card off: the subscription stays, and its renewals are asked for with a payment link.
   router.delete('/payment-method', async (req, res) => {
+    await collections.stopAutoCharge(organizationId(), userActor(req.user!.userId));
+    await audit(req, 'collection.auto_charge_stopped');
+    res.status(204).end();
+  });
+
+  // Cancels the subscription: it works to the end of the term it paid, and is never charged again.
+  router.post('/cancel', async (req, res) => {
     await collections.cancel(organizationId(), userActor(req.user!.userId));
-    await audit(req, 'collection.card_canceled');
+    await audit(req, 'collection.subscription_canceled');
+    res.status(204).end();
+  });
+
+  // Takes the cancellation back while the paid term still runs.
+  router.post('/resume', async (req, res) => {
+    await collections.resume(organizationId(), userActor(req.user!.userId));
+    await audit(req, 'collection.subscription_resumed');
     res.status(204).end();
   });
 

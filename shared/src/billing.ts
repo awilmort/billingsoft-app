@@ -374,6 +374,8 @@ export const billingOrganizationSchema = z.object({
   access: subscriptionStatusSchema.optional(),
   /** When what it paid for ends. */
   paidThrough: z.iso.datetime().optional(),
+  /** It asked to cancel its plan and an operator is to end it (it is not on a card). */
+  cancellationRequestedAt: z.iso.datetime().optional(),
   /** Transactions it bought and has left. */
   packs: z.number().int(),
   balance: z.number(),

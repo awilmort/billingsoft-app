@@ -138,6 +138,7 @@ export function createPeerReceiver({ custody, logger, now, events }: PeerReceive
           xml,
           acknowledgmentXml: arecf,
           receivedAt: at,
+          environment: await currentEnvironment(),
           retainUntil: retainUntil(ecf.issuedOn),
         });
       } catch (err) {

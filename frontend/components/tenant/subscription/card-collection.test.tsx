@@ -109,25 +109,26 @@ describe('CardCollection', () => {
     expect(alert.textContent).not.toContain('no se interrumpe');
   });
 
-  it('cancels only after the Organization confirms, saying what it keeps until when', async () => {
-    let cancelled = false;
+  it('removes the card only after the Organization confirms, saying the subscription goes on and how it will pay', async () => {
+    let removed = false;
     const fetchMock = stubApi({
-      [METHOD]: () => status({ mandate: cancelled ? null : MANDATE }),
+      [METHOD]: () => status({ mandate: removed ? null : MANDATE }),
       '/api/subscription': { status: 200, body: { subscription: SUBSCRIPTION } },
       [`DELETE ${METHOD}`]: () => {
-        cancelled = true;
+        removed = true;
         return { status: 204 };
       },
     });
     renderAsTenantPage(<CardCollection subscription={SUBSCRIPTION} />);
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Cancelar cobro automático' }));
-    expect(screen.getByText(/Seguirá usando BillingSoft hasta el/)).toBeDefined();
+    fireEvent.click(await screen.findByRole('button', { name: 'Quitar cobro automático' }));
+    expect(screen.getByText(/su suscripción sigue/)).toBeDefined();
+    expect(screen.getByText(/enlace que le enviaremos/)).toBeDefined();
     expect(requestsMade(fetchMock)).not.toContain(`DELETE ${METHOD}`);
-    fireEvent.click(await screen.findByRole('button', { name: 'Sí, cancelar' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Sí, quitarlo' }));
 
-    expect(await screen.findByText(/La renovación automática está desactivada/)).toBeDefined();
-    expect(screen.getByRole('button', { name: 'Reactivar la renovación' })).toBeDefined();
+    expect(await screen.findByText(/No tiene cobro automático/)).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Activar el cobro automático' })).toBeDefined();
   });
 
   it('waits for the processor’s confirmation when it comes back from entering a card, instead of a stale state', async () => {

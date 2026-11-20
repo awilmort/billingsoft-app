@@ -21,8 +21,13 @@ export const AUDIT_ACTIONS = [
   'partner.organization_updated',
   'organization.signed_up',
   'subscription.changed',
+  'subscription.trial_ended',
+  'subscription.cancellation_requested',
   'collection.card_requested',
   'collection.card_canceled',
+  'collection.auto_charge_stopped',
+  'collection.subscription_canceled',
+  'collection.subscription_resumed',
   'collection.pack_requested',
 ] as const;
 

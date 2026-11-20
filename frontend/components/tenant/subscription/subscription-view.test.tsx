@@ -173,7 +173,10 @@ describe('SubscriptionView', () => {
   it('offers no choice to an Organization whose plan its partner manages', async () => {
     show({ ...SUBSCRIPTION, billedBy: 'partner' });
 
-    expect(await screen.findByText(/Su plan lo gestiona su proveedor/)).toBeDefined();
+    expect((await screen.findAllByText(/Su plan lo gestiona su proveedor/)).length).toBeGreaterThan(
+      0,
+    );
+    expect(screen.queryByRole('button', { name: 'Cancelar suscripción' })).toBeNull();
     expect(screen.queryByRole('radio')).toBeNull();
     expect(screen.queryByRole('button', { name: /Elegir/ })).toBeNull();
   });

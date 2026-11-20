@@ -26,6 +26,7 @@ import {
   provisionOrganization,
 } from '../organizations/provisioning';
 import type { PartnerStatementService } from '../partners/statement.service';
+import { startCustomerContracts } from '../subscriptions/partnerTrial';
 import type { Subscriptions } from '../subscriptions/subscriptions.service';
 import type { WebhookEmitter } from '../webhooks/webhooks.service';
 import { recordPlatformAudit } from './platformAudit';
@@ -279,6 +280,9 @@ export function createPlatformOrganizationsService({
           if (Object.keys(diff).length === 0) return { organization: current, certified: false };
 
           await current.save({ session });
+          if (diff.trialEndsAt && !current.trialEndsAt && isPartnerPlan(current.plan)) {
+            await startCustomerContracts(current._id, new Date(), session);
+          }
           await recordPlatformAudit(
             {
               actorId: operatorId,

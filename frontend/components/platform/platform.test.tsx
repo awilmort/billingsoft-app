@@ -110,19 +110,13 @@ describe('PlatformShell', () => {
 });
 
 describe('OrganizationsList', () => {
-  it('lists Organizations with their status, linking to each', async () => {
-    stubApi({
-      '/api/platform/organizations': {
-        status: 200,
-        body: {
-          organizations: [
-            ORGANIZATION,
-            { ...ORGANIZATION, id: 'x', razonSocial: 'Otra', isActive: false },
-          ],
-        },
-      },
-    });
+  const show = (organizations: unknown[]) => {
+    stubApi({ '/api/platform/organizations': { status: 200, body: { organizations } } });
     renderWithProviders(<OrganizationsList />);
+  };
+
+  it('lists Organizations with their status, linking to each', async () => {
+    show([ORGANIZATION]);
 
     const link = await screen.findByRole('link', { name: 'Hotel Ejemplo SRL' });
     expect(link.getAttribute('href')).toBe(`/organizaciones/${ORGANIZATION.id}`);
@@ -130,14 +124,80 @@ describe('OrganizationsList', () => {
     expect(within(row).getByText('131000001')).toBeDefined();
     expect(within(row).getByText('Pendiente')).toBeDefined();
     expect(within(row).getByText('Activa')).toBeDefined();
+  });
+
+  it('hides the inactive Organizations until asked for, and says how many are hidden', async () => {
+    show([ORGANIZATION, { ...ORGANIZATION, id: 'x', razonSocial: 'Otra', isActive: false }]);
+
+    await screen.findByRole('link', { name: 'Hotel Ejemplo SRL' });
+    expect(screen.queryByRole('link', { name: 'Otra' })).toBeNull();
+    expect(screen.getByText('1 de 2 organizaciones')).toBeDefined();
+
+    fireEvent.click(screen.getByRole('button', { name: /Hay 1 inactiva oculta/ }));
+
     expect(
       within(screen.getByRole('link', { name: 'Otra' }).closest('tr')!).getByText('Inactiva'),
+    ).toBeDefined();
+    expect(screen.getByRole('link', { name: 'Hotel Ejemplo SRL' })).toBeDefined();
+  });
+
+  it('shows only the inactive ones when asked', async () => {
+    show([ORGANIZATION, { ...ORGANIZATION, id: 'x', razonSocial: 'Otra', isActive: false }]);
+    await screen.findByRole('link', { name: 'Hotel Ejemplo SRL' });
+
+    fireEvent.change(screen.getByLabelText('Estado'), { target: { value: 'inactive' } });
+
+    expect(screen.getByRole('link', { name: 'Otra' })).toBeDefined();
+    expect(screen.queryByRole('link', { name: 'Hotel Ejemplo SRL' })).toBeNull();
+  });
+
+  it('filters by what it is called, its plan and its environment, and clears them', async () => {
+    show([
+      ORGANIZATION,
+      {
+        ...ORGANIZATION,
+        id: 'b',
+        razonSocial: 'Ferretería Díaz',
+        rnc: '101000002',
+        plan: 'max',
+        ambiente: 'ecf',
+      },
+      {
+        ...ORGANIZATION,
+        id: 'c',
+        razonSocial: 'Colmado Sol',
+        rnc: '101000003',
+        plan: 'max',
+        ambiente: 'testecf',
+      },
+    ]);
+    await screen.findByRole('link', { name: 'Colmado Sol' });
+
+    fireEvent.change(screen.getByLabelText('Buscar por nombre, RNC o correo'), {
+      target: { value: 'ferreteria' },
+    });
+    await vi.waitFor(() => expect(screen.queryByRole('link', { name: 'Colmado Sol' })).toBeNull());
+    expect(screen.getByRole('link', { name: 'Ferretería Díaz' })).toBeDefined();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Quitar filtros' }));
+    expect(await screen.findByRole('link', { name: 'Colmado Sol' })).toBeDefined();
+
+    fireEvent.change(screen.getByLabelText('Plan'), { target: { value: 'max' } });
+    fireEvent.change(screen.getByLabelText('Ambiente DGII'), { target: { value: 'ecf' } });
+    expect(screen.getByRole('link', { name: 'Ferretería Díaz' })).toBeDefined();
+    expect(screen.queryByRole('link', { name: 'Colmado Sol' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Hotel Ejemplo SRL' })).toBeNull();
+
+    fireEvent.change(screen.getByLabelText('Buscar por nombre, RNC o correo'), {
+      target: { value: 'nadie' },
+    });
+    expect(
+      await screen.findByText('Ninguna organización coincide con esos filtros.'),
     ).toBeDefined();
   });
 
   it('says so when there are none', async () => {
-    stubApi({ '/api/platform/organizations': { status: 200, body: { organizations: [] } } });
-    renderWithProviders(<OrganizationsList />);
+    show([]);
 
     expect(await screen.findByText('Todavía no hay organizaciones.')).toBeDefined();
   });

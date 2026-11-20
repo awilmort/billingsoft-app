@@ -5,7 +5,7 @@ import type {
   EventLogResponse,
   OrganizationDiagnostic,
 } from '@billingsoft/shared';
-import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { requestsMade, stubApi } from '@/test/api-stub';
 import { renderWithProviders } from '@/test/render';
@@ -159,19 +159,48 @@ const show = (extra: Parameters<typeof stubApi>[0] = {}) => {
   return fetchMock;
 };
 
+const openView = (name: string) =>
+  fireEvent.click(screen.getByRole('tab', { name: new RegExp(name) }));
+
 describe('the HandyPay diagnostics', () => {
-  it('lists the checks with the failing ones first, each with what to do', async () => {
+  it('shows what needs attention first and keeps what is fine one click away', async () => {
     show();
 
-    const failing = await screen.findByText('1 renovación(es) esperada(s) sin registrar');
-    const fine = screen.getByText('El webhook está activo');
-    expect(failing.compareDocumentPosition(fine) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(await screen.findByText('1 renovación(es) esperada(s) sin registrar')).toBeDefined();
     expect(screen.getByText(/Inspecciónela\./)).toBeDefined();
-    expect(screen.getByText('BillingSoft no lo usa')).toBeDefined();
     expect(screen.getByText(/1 con falla/)).toBeDefined();
+    // Fine checks and the event types are folded away until asked for.
+    expect(screen.queryByText('El webhook está activo')).toBeNull();
+    expect(screen.queryByText('BillingSoft no lo usa')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: /Mostrar 1 verificación correcta/ }));
+    expect(screen.getByText('El webhook está activo')).toBeDefined();
+    fireEvent.click(screen.getByRole('button', { name: /Lo que HandyPay ha enviado/ }));
+    expect(screen.getByText('BillingSoft no lo usa')).toBeDefined();
   });
 
-  it('compares an Organization with what HandyPay says, from a check or from the list', async () => {
+  it('says all is in order when nothing fails or warns', async () => {
+    show({
+      [`${BILLING_API}/collections/diagnostics`]: {
+        status: 200,
+        body: { ...DIAGNOSTICS, checks: [DIAGNOSTICS.checks[0]!] },
+      },
+    });
+
+    expect(await screen.findByText(/Todo en orden/)).toBeDefined();
+  });
+
+  it('only one view is on the page at a time', async () => {
+    show();
+    await screen.findByText('1 renovación(es) esperada(s) sin registrar');
+
+    expect(screen.queryByText('La suscripción sub_1 ahora está «active».')).toBeNull();
+    openView('Eventos');
+    expect(await screen.findByText('La suscripción sub_1 ahora está «active».')).toBeDefined();
+    expect(screen.queryByText('1 renovación(es) esperada(s) sin registrar')).toBeNull();
+  });
+
+  it('compares an Organization with what HandyPay says, opened over the view it was asked from', async () => {
     show({
       [`${BILLING_API}/collections/organizations/${ORGANIZATION.id}`]: {
         status: 200,
@@ -183,14 +212,73 @@ describe('the HandyPay diagnostics', () => {
       await screen.findByRole('button', { name: `Inspeccionar ${ORGANIZATION.name}` }),
     );
 
+    const dialog = await screen.findByRole('dialog');
+    expect(await within(dialog).findByText('El estado no coincide')).toBeDefined();
+    expect(within(dialog).getByText('BillingSoft: active. HandyPay: past_due.')).toBeDefined();
+    expect(within(dialog).getByText('E310000000001', { exact: false })).toBeDefined();
+    expect(within(dialog).getByText('past_due')).toBeDefined();
+    // The check it came from is still there behind it.
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cerrar' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
+  it('inspects from the list of subscriptions too, and finds one by name or state', async () => {
+    show({
+      [`${BILLING_API}/collections/subscriptions`]: {
+        status: 200,
+        body: {
+          items: [
+            ...SUBSCRIPTIONS.items,
+            {
+              ...SUBSCRIPTIONS.items[0]!,
+              organizationId: 'b',
+              name: 'Ferretería Díaz',
+              status: 'canceled',
+            },
+          ],
+        },
+      },
+      [`${BILLING_API}/collections/organizations/${ORGANIZATION.id}`]: {
+        status: 200,
+        body: INSPECTION,
+      },
+    });
+    await screen.findByText('1 renovación(es) esperada(s) sin registrar');
+    openView('Suscripciones');
+
+    expect(await screen.findByText('Ferretería Díaz')).toBeDefined();
+    fireEvent.change(screen.getByLabelText('Estado'), { target: { value: 'canceled' } });
+    expect(screen.queryByText(ORGANIZATION.name)).toBeNull();
+    fireEvent.change(screen.getByLabelText('Estado'), { target: { value: '' } });
+    fireEvent.change(screen.getByLabelText('Buscar'), { target: { value: 'hotel' } });
+    expect(screen.queryByText('Ferretería Díaz')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Inspeccionar' }));
     expect(await screen.findByText('El estado no coincide')).toBeDefined();
-    expect(screen.getByText('BillingSoft: active. HandyPay: past_due.')).toBeDefined();
-    expect(screen.getByText('E310000000001', { exact: false })).toBeDefined();
-    expect(screen.getByText('past_due')).toBeDefined();
+  });
+
+  it('pages a long list of subscriptions instead of showing them all', async () => {
+    const many = Array.from({ length: 40 }, (_, index) => ({
+      ...SUBSCRIPTIONS.items[0]!,
+      organizationId: `o${index}`,
+      name: `Organización ${String(index).padStart(2, '0')}`,
+    }));
+    show({
+      [`${BILLING_API}/collections/subscriptions`]: { status: 200, body: { items: many } },
+    });
+    await screen.findByText('1 renovación(es) esperada(s) sin registrar');
+    openView('Suscripciones');
+
+    expect(await screen.findByText('Organización 00')).toBeDefined();
+    expect(screen.queryByText('Organización 39')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Siguiente' }));
+    expect(screen.getByText('Organización 15')).toBeDefined();
   });
 
   it('shows each delivery with what it said, and its values and shape on demand', async () => {
     show();
+    await screen.findByText('1 renovación(es) esperada(s) sin registrar');
+    openView('Eventos');
 
     await screen.findByText('La suscripción sub_1 ahora está «active».');
     expect(screen.queryByText('data.status: string', { exact: false })).toBeNull();
@@ -199,15 +287,21 @@ describe('the HandyPay diagnostics', () => {
     expect(screen.getByText(/data\.status: string/)).toBeDefined();
   });
 
-  it('filters the log by status', async () => {
+  it('filters the log by status, and searches what is loaded', async () => {
     const fetchMock = show({
       [`${BILLING_API}/collections/events/log?status=failed`]: {
         status: 200,
         body: { items: [], types: [], hasMore: false },
       },
     });
+    await screen.findByText('1 renovación(es) esperada(s) sin registrar');
+    openView('Eventos');
 
     await screen.findByText('La suscripción sub_1 ahora está «active».');
+    fireEvent.change(screen.getByLabelText('Buscar'), { target: { value: 'nada así' } });
+    expect(await screen.findByText('No hay eventos con ese filtro.')).toBeDefined();
+    fireEvent.change(screen.getByLabelText('Buscar'), { target: { value: '' } });
+
     fireEvent.change(screen.getByLabelText('Estado'), { target: { value: 'failed' } });
 
     expect(await screen.findByText('No hay eventos con ese filtro.')).toBeDefined();
@@ -220,7 +314,7 @@ describe('the HandyPay diagnostics', () => {
 
   it('runs the checks again when asked', async () => {
     const fetchMock = show();
-    await screen.findByText('El webhook está activo');
+    await screen.findByText('1 renovación(es) esperada(s) sin registrar');
 
     fireEvent.click(screen.getByRole('button', { name: 'Ejecutar verificaciones' }));
 

@@ -10,7 +10,9 @@ import { SubscriptionSummary } from '@/components/subscription/subscription-summ
 import { QueryStatus } from '@/components/tenant/billing/loading';
 import { BuyTransactions } from '@/components/tenant/subscription/buy-transactions';
 import { CardCollection } from '@/components/tenant/subscription/card-collection';
+import { CancelSubscription } from '@/components/tenant/subscription/cancel-subscription';
 import { OwnCharges } from '@/components/tenant/subscription/own-charges';
+import { PartnerTrialStatus } from '@/components/tenant/subscription/partner-trial-status';
 import { PlanPicker } from '@/components/tenant/subscription/plan-picker';
 import { SubscriptionStatus } from '@/components/tenant/subscription/subscription-status';
 import { TermsPrompt } from '@/components/tenant/subscription/terms-prompt';
@@ -57,6 +59,7 @@ export function SubscriptionView() {
       <PageHeader title={t('title')} description={t('description')} />
 
       {subscription.prepaid && <SubscriptionStatus subscription={subscription} />}
+      {subscription.partnerTrial && <PartnerTrialStatus subscription={subscription} />}
       {subscription.prepaid && !subscription.termsAccepted && <TermsPrompt />}
 
       <Card>
@@ -98,6 +101,7 @@ export function SubscriptionView() {
       </section>
 
       <CardCollection subscription={subscription} />
+      <CancelSubscription subscription={subscription} />
       <OwnCharges />
     </div>
   );

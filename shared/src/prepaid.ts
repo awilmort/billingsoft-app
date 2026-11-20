@@ -26,6 +26,19 @@ export type QuotaWarningLevel = (typeof QUOTA_WARNING_LEVELS)[number];
  */
 export const TRIAL_MAX_DOCUMENTS = 20;
 
+/**
+ * What a partner may do while its trial lasts, so it can test the integration and no more: it may
+ * issue `PARTNER_TRIAL_MAX_DOCUMENTS` documents to production for its own use (the ones it sends
+ * its customers), have at most `PARTNER_TRIAL_MAX_TENANTS` customers, and each customer may issue
+ * `PARTNER_TRIAL_MAX_DOCUMENTS_PER_TENANT` to production: the partner's documents and its
+ * customers' are limited apart. Test and certification documents are not limited. The customers
+ * are on trial for as long as the partner is; when the trial ends unpaid they are locked with it,
+ * and the partner can end it at any time by starting to pay.
+ */
+export const PARTNER_TRIAL_MAX_TENANTS = 3;
+export const PARTNER_TRIAL_MAX_DOCUMENTS = 20;
+export const PARTNER_TRIAL_MAX_DOCUMENTS_PER_TENANT = 10;
+
 /** The fewest and the most transactions one pack holds. A card payment has a fixed cost of its own. */
 export const MIN_PACK_TRANSACTIONS = 20;
 export const MAX_PACK_TRANSACTIONS = 10_000;

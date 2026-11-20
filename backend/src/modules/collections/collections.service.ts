@@ -1,4 +1,5 @@
 import {
+  PAST_DUE_GRACE_DAYS,
   overageAmountOf,
   overageUnitPriceOf,
   pricedPlanOf,
@@ -212,6 +213,12 @@ export function createCollections({
     }
   }
 
+  const liveOrPendingMandate = (organizationId: Types.ObjectId) =>
+    CollectionMandate.exists({
+      organizationId,
+      status: { $in: ['pending', 'active', 'past_due'] },
+    });
+
   /** The mandate in force (active or past due), or the one waiting for the card, if any. */
   const liveMandate = (organizationId: Types.ObjectId) =>
     CollectionMandate.findOne({ organizationId, status: { $in: ['active', 'past_due'] } });
@@ -404,39 +411,164 @@ export function createCollections({
     }
   }
 
-  /** Stops the automatic charges: the Organization keeps working until the term it paid ends. */
-  async function cancel(organizationId: Types.ObjectId, by: string): Promise<void> {
-    const processor = requireProvider();
+  /** The last day a term is paid for, as people say it (`DD/MM/YYYY`). */
+  const lastDayOf = (term: { paidThrough: Date }) =>
+    dmy(addDays(dominicanDate(term.paidThrough), -1));
+
+  /** Retires the renewal charges still waiting to be paid: what they ask for is no longer owed. */
+  const voidRenewalCharges = (organizationId: Types.ObjectId, reason: string) =>
+    BillingCharge.updateMany(
+      {
+        organizationId,
+        kind: 'subscription',
+        status: 'open',
+        fulfilledAt: { $exists: false },
+        externalKey: { $regex: /^renewal:/ },
+      },
+      [
+        {
+          $set: {
+            status: 'void',
+            isCurrent: false,
+            voidedAt: now(),
+            voidReason: reason.slice(0, 500),
+            // Frees the key: the same term can be asked for again if the Organization resumes.
+            externalKey: { $concat: ['void:', { $toString: '$_id' }, ':', '$externalKey'] },
+          },
+        },
+      ],
+      { updatePipeline: true },
+    );
+
+  /** Ends the card subscriptions at HandyPay (one already gone there is as good as ended). */
+  async function endMandates(organizationId: Types.ObjectId): Promise<number> {
     const mandates = await CollectionMandate.find({
       organizationId,
       status: { $in: ['pending', 'active', 'past_due'] },
     });
-    if (mandates.length === 0)
-      throw new AppError(404, 'NOT_FOUND', 'No hay una tarjeta registrada.');
-    for (const mandate of mandates) {
-      if (mandate.hpSubscriptionId) {
-        try {
-          await processor.cancelSubscription(mandate.hpSubscriptionId);
-        } catch (err) {
-          // Already gone at HandyPay is as good as canceled.
-          if (!(err instanceof ProviderError && err.status === 404)) {
-            return providerFailure(err, 'cancel the subscription');
+    if (mandates.length > 0) {
+      const processor = requireProvider();
+      for (const mandate of mandates) {
+        if (mandate.hpSubscriptionId) {
+          try {
+            await processor.cancelSubscription(mandate.hpSubscriptionId);
+          } catch (err) {
+            if (!(err instanceof ProviderError && err.status === 404)) {
+              return providerFailure(err, 'cancel the subscription');
+            }
           }
         }
+        await CollectionMandate.updateOne(
+          { _id: mandate._id },
+          { $set: { status: 'canceled', canceledAt: now() } },
+        );
       }
-      await CollectionMandate.updateOne(
-        { _id: mandate._id },
-        { $set: { status: 'canceled', canceledAt: now() } },
-      );
     }
-    // What it paid for keeps working to the day it ends, and then it stops (no grace: that is for a
-    // renewal that failed). Nothing is refunded, and what it bought stays for when it returns.
+    return mandates.length;
+  }
+
+  /**
+   * Stops the automatic charge, not the subscription: the card is taken off and the Organization
+   * stays subscribed to the end of the term it paid, and after it, so long as it pays. Nothing
+   * charges it by itself any more, so each renewal is asked for with a payment link, emailed ahead
+   * of time (`renewals`); one that goes unpaid ends in the same grace and lock as a card that
+   * failed. Like the primary payment method of other systems, it is never silently dropped:
+   * what it does is said before and after.
+   */
+  async function stopAutoCharge(organizationId: Types.ObjectId, by: string): Promise<void> {
+    requireProvider();
+    const organization = await findOrganization(organizationId);
+    if ((await endMandates(organizationId)) === 0) {
+      throw new AppError(404, 'NOT_FOUND', 'No hay una tarjeta registrada.');
+    }
+    logger.info(
+      { audit: 'collection.auto_charge_stopped', organization: String(organizationId), actor: by },
+      'Card collection',
+    );
+    const term = organization.term;
+    if (!term) return;
+    await emailOrganization(organization, 'Desactivó el cobro automático de BillingSoft', {
+      heading: 'El cobro automático está desactivado',
+      paragraphs: [
+        `Quitamos la tarjeta de la suscripción de ${organization.razonSocial}. Su plan sigue activo y pagado hasta el ${lastDayOf(term)}.`,
+        `Como ya nada se cobra solo, antes del ${dmy(dominicanDate(term.paidThrough))} le enviaremos un enlace para pagar la renovación. Si no se paga, BillingSoft dejará de emitir comprobantes ${PAST_DUE_GRACE_DAYS} días después de esa fecha. Sus documentos y sus datos seguirán disponibles.`,
+        'Si lo que quiere es dejar BillingSoft, cancele su suscripción: así no se le cobra más.',
+      ],
+      action: { label: 'Ver mi suscripción', url: subscriptionPage() },
+    });
+  }
+
+  /**
+   * The Organization cancels its subscription: it keeps what it paid for to the day its term
+   * ends (no refund, and what it bought stays for when it returns), is never charged again, and
+   * then stops, with no grace (that is for a renewal that failed). Whatever charges it is ended: its
+   * card at HandyPay and any renewal still asked for. It can change its mind until the term ends
+   * (`resume`). Said when it does it, with the date, and emailed (`by` a person, not a job).
+   */
+  async function cancel(organizationId: Types.ObjectId, by: string): Promise<void> {
+    const organization = await findOrganization(organizationId);
+    const term = organization.term;
+    const live = await CollectionMandate.exists({
+      organizationId,
+      status: { $in: ['pending', 'active', 'past_due'] },
+    });
+    if (!live && (!term || term.paidThrough <= now())) {
+      throw new AppError(409, 'CONFLICT', 'No hay una suscripción pagada que cancelar.');
+    }
+    if (term?.canceledAt && !live) {
+      throw new AppError(409, 'CONFLICT', 'Su suscripción ya está cancelada.');
+    }
+    await endMandates(organizationId);
+    // What it paid for keeps working to the day it ends, and then it stops.
     await Organization.updateOne(
       { _id: organizationId, term: { $exists: true } },
       { $set: { 'term.canceledAt': now() } },
     );
+    await voidRenewalCharges(organizationId, `Suscripción cancelada (${by})`);
     logger.info(
       { audit: 'collection.canceled', organization: String(organizationId), actor: by },
+      'Card collection',
+    );
+    if (term && by.startsWith('user:')) {
+      const ends = term.paidThrough > now();
+      await emailOrganization(organization, 'Canceló su suscripción a BillingSoft', {
+        heading: 'Su suscripción está cancelada',
+        paragraphs: [
+          ends
+            ? `${organization.razonSocial} puede seguir emitiendo comprobantes hasta el ${lastDayOf(term)}, el último día del período que ya pagó. Después, BillingSoft dejará de emitir para su organización.`
+            : `BillingSoft dejó de emitir comprobantes para ${organization.razonSocial}.`,
+          'No se le cobrará más y no se reembolsa lo ya pagado. Sus documentos y sus datos siguen disponibles.',
+          ends
+            ? 'Si cambia de opinión, puede reanudar su suscripción desde su panel hasta esa fecha.'
+            : 'Si cambia de opinión, puede suscribirse de nuevo desde su panel.',
+        ],
+        action: { label: 'Ver mi suscripción', url: subscriptionPage() },
+      });
+    }
+  }
+
+  /**
+   * The Organization takes back its cancellation while the term it paid still runs: it stays
+   * subscribed and its renewal is asked for as before (by card if it has one, else by payment link).
+   */
+  async function resume(organizationId: Types.ObjectId, by: string): Promise<void> {
+    const resumed = await Organization.findOneAndUpdate(
+      {
+        _id: organizationId,
+        'term.canceledAt': { $exists: true },
+        'term.paidThrough': { $gt: now() },
+      },
+      { $unset: { 'term.canceledAt': 1 } },
+    );
+    if (!resumed) {
+      throw new AppError(
+        409,
+        'CONFLICT',
+        'Su suscripción no está cancelada, o su período ya terminó: suscríbase de nuevo.',
+      );
+    }
+    logger.info(
+      { audit: 'collection.resumed', organization: String(organizationId), actor: by },
       'Card collection',
     );
   }
@@ -691,6 +823,26 @@ export function createCollections({
     }
   }
 
+  /**
+   * A charge paid with its link: the payment is recorded, and a renewal's term is extended (once,
+   * whichever of HandyPay's events about the payment arrives first).
+   */
+  async function payByLink(
+    charge: HydratedDocument<{
+      _id: Types.ObjectId;
+      balance: number;
+      kind?: string | null;
+      term?: unknown;
+    }>,
+    payment: Parameters<typeof recordPayment>[1],
+  ): Promise<Outcome> {
+    const outcome = await recordPayment(charge, payment);
+    if (outcome.result === 'processed' && charge.kind === 'subscription' && charge.term) {
+      await fulfilTerm(charge._id, null, payment.paidAt);
+    }
+    return outcome;
+  }
+
   // ─── Card payments become charges, terms and packs ────────────────────────────
 
   type PaymentFact = Extract<Fact, { kind: 'payment_received' }>;
@@ -710,6 +862,9 @@ export function createCollections({
     lines: { kind: 'plan' | 'pack' | 'fee'; description: string; amount: number }[];
     tax: BillingTax;
     paidAt: Date;
+    /** Who made it, and the day it falls due, when it is made before it is paid (a renewal). */
+    createdBy?: string;
+    dueDate?: string;
     term?: { plan: PlanId; billingInterval: BillingInterval; monthlyPrice?: number };
     pack?: { transactions: number };
   }) {
@@ -732,8 +887,8 @@ export function createCollections({
         paidAmount: 0,
         balance: totals.total,
         status: 'open',
-        dueDate: dominicanDate(input.paidAt),
-        createdBy: 'system:handypay',
+        dueDate: input.dueDate ?? dominicanDate(input.paidAt),
+        createdBy: input.createdBy ?? 'system:handypay',
         ...(input.term && { term: input.term }),
         ...(input.pack && { pack: input.pack }),
       });
@@ -804,18 +959,22 @@ export function createCollections({
   /** Begins or extends the term a paid charge pays for, once. */
   async function fulfilTerm(
     chargeId: Types.ObjectId,
-    mandateId: Types.ObjectId,
+    /** The card subscription that paid it; none when it was paid with a payment link (a renewal). */
+    mandateId: Types.ObjectId | null,
     paidAt: Date,
   ): Promise<void> {
-    let activated: { organization: OrganizationDocument; amount: number } | undefined;
+    let activated:
+      { organization: OrganizationDocument; amount: number; byCard: boolean } | undefined;
     await mongoose.connection.transaction(async (session) => {
       const charge = await BillingCharge.findOneAndUpdate(
         { _id: chargeId, fulfilledAt: { $exists: false } },
         { $set: { fulfilledAt: now() } },
         { session },
       );
-      const mandate = await CollectionMandate.findById(mandateId).session(session);
-      if (!charge?.term || !mandate) return;
+      const mandate = mandateId
+        ? await CollectionMandate.findById(mandateId).session(session)
+        : null;
+      if (!charge?.term || (mandateId && !mandate)) return;
       const organization = await Organization.findById(charge.organizationId).session(session);
       if (!organization) return;
 
@@ -826,7 +985,8 @@ export function createCollections({
           organization.term,
           periodMonths,
           paidAt,
-          mandate.paidPeriods > 0 || mandate.continuesTerm,
+          // A renewal paid by link continues the term it follows, or starts a new one if it lapsed.
+          mandate ? mandate.paidPeriods > 0 || mandate.continuesTerm : true,
         ),
       );
       organization.set({ plan: charge.term.plan, billingInterval: charge.term.billingInterval });
@@ -840,26 +1000,30 @@ export function createCollections({
           { session },
         );
       }
-      await CollectionMandate.updateOne(
-        { _id: mandate._id },
-        {
-          $inc: { paidPeriods: 1 },
-          $set: { status: 'active', dunningStage: 0, continuesTerm: false },
-          $unset: { pastDueSince: 1 },
-        },
-        { session },
-      );
-      activated = { organization, amount: charge.total };
+      if (mandate) {
+        await CollectionMandate.updateOne(
+          { _id: mandate._id },
+          {
+            $inc: { paidPeriods: 1 },
+            $set: { status: 'active', dunningStage: 0, continuesTerm: false },
+            $unset: { pastDueSince: 1 },
+          },
+          { session },
+        );
+      }
+      activated = { organization, amount: charge.total, byCard: !!mandate };
     });
     if (activated) {
-      const { organization, amount } = activated;
+      const { organization, amount, byCard } = activated;
       const term = organization.term;
       if (term) {
         await emailOrganization(organization, 'Su suscripción a BillingSoft está al día', {
           heading: 'Su suscripción está al día',
           paragraphs: [
             `Recibimos su pago de ${pesos(amount)}. Su plan está pagado hasta el ${dmy(addDays(dominicanDate(term.paidThrough), -1))}.`,
-            `Se renovará automáticamente el ${dmy(dominicanDate(term.paidThrough))}, con la misma tarjeta, por el mismo monto. Le enviaremos el comprobante fiscal por este medio.`,
+            byCard
+              ? `Se renovará automáticamente el ${dmy(dominicanDate(term.paidThrough))}, con la misma tarjeta, por el mismo monto. Le enviaremos el comprobante fiscal por este medio.`
+              : `Su plan vence el ${dmy(dominicanDate(term.paidThrough))}: unos días antes le enviaremos un enlace para pagar la renovación. Le enviaremos el comprobante fiscal por este medio.`,
           ],
           action: { label: 'Ver mi suscripción', url: subscriptionPage() },
         });
@@ -938,11 +1102,12 @@ export function createCollections({
     subscriptionId: string,
     customerId?: string,
   ): Promise<void> {
-    // Renewing again: the cancellation no longer stands.
+    // Renewing again: the cancellation no longer stands, and the card pays what a link asked for.
     await Organization.updateOne(
       { _id: mandate.organizationId, 'term.canceledAt': { $exists: true } },
       { $unset: { 'term.canceledAt': 1 } },
     );
+    await voidRenewalCharges(mandate.organizationId, 'Pagará la tarjeta de su suscripción');
     const previous = await CollectionMandate.find({
       organizationId: mandate.organizationId,
       status: { $in: ['active', 'past_due'] },
@@ -1055,7 +1220,7 @@ export function createCollections({
           }
           const charge = await BillingCharge.findById(fact.chargeId);
           if (!charge) return { result: 'unmatched', problem: 'El cobro del pago no existe.' };
-          return recordPayment(charge, fact);
+          return payByLink(charge, fact);
         }
         // A subscription's invoice: a term was paid.
         const mandate = await mandateFor(fact);
@@ -1095,7 +1260,7 @@ export function createCollections({
           }
           const charge = await BillingCharge.findById(chargeId);
           if (!charge) return { result: 'unmatched', problem: 'El cobro del pago no existe.' };
-          return recordPayment(charge, { ...payment, paidAt: event.receivedAt });
+          return payByLink(charge, { ...payment, paidAt: event.receivedAt });
         }
         const mandate = await CollectionMandate.findOne({ checkoutSessionId: fact.sessionId });
         if (!mandate) return { result: 'wait', problem: 'Aún no se conoce esta sesión de pago.' };
@@ -1314,6 +1479,98 @@ export function createCollections({
     ]);
   }
 
+  // ─── Renewals nothing charges by itself ───────────────────────────────────────
+
+  /** How long before a term ends the renewal is asked for. */
+  const RENEWAL_NOTICE_DAYS = 7;
+
+  /** 1: a week or so ahead; 2: the last two days; 3: the term ended and the grace runs. */
+  const renewalStageOf = (paidThrough: Date, instant: Date): 1 | 2 | 3 => {
+    const days = (paidThrough.getTime() - instant.getTime()) / DAY_MS;
+    return days <= 0 ? 3 : days <= 2 ? 2 : 1;
+  };
+
+  /**
+   * Asks `organization` to pay the renewal of its term with a link: the charge is made (once per
+   * term, as a card renewal's would be, and paid the same way, with its e-CF issued then) and
+   * emailed. Returns whether it was sent.
+   */
+  async function askRenewal(
+    organization: OrganizationDocument,
+    stage: 1 | 2 | 3,
+  ): Promise<boolean> {
+    const term = organization.term!;
+    const plan = planCheckout(organization, {}, await settings(), await currentPrices(), now());
+    if (!plan) return false;
+    const key = `renewal:${String(organization._id)}:${dominicanDate(term.paidThrough)}`;
+    const dueOn = dominicanDate(term.paidThrough);
+    const endsOn = dmy(addDays(addMonths(dueOn, plan.periodMonths), -1));
+    const charge = await createCardCharge({
+      organizationId: organization._id,
+      kind: 'subscription',
+      externalKey: key,
+      lines: plan.snapshot.lines.map((line) => ({
+        kind: line.kind,
+        description:
+          line.kind === 'plan'
+            ? `${line.description}, del ${dmy(dueOn)} al ${endsOn}`.slice(0, 250)
+            : line.description,
+        amount: line.amount,
+      })),
+      tax: plan.snapshot.tax,
+      paidAt: term.paidThrough,
+      dueDate: dueOn,
+      createdBy: 'system:renewal',
+      term: {
+        plan: plan.plan,
+        billingInterval: plan.billingInterval,
+        monthlyPrice: plan.snapshot.monthlyPrice,
+      },
+    });
+    if (charge.status === 'paid' || charge.balance <= 0) return false;
+
+    // Claimed before it is sent, so two runs never send the same notice.
+    const claimed = await Organization.updateOne(
+      {
+        _id: organization._id,
+        $or: [
+          { renewalNotice: { $exists: false } },
+          { 'renewalNotice.paidThrough': { $ne: term.paidThrough } },
+          { 'renewalNotice.stage': { $lt: stage } },
+        ],
+      },
+      { $set: { renewalNotice: { paidThrough: term.paidThrough, stage } } },
+    );
+    if (claimed.modifiedCount === 0) return false;
+
+    const link = await payLink(charge._id, organization._id);
+    const ends = dmy(dueOn);
+    const until = dmy(dominicanDate(graceEnd(term.paidThrough)));
+    const sent = await emailOrganization(
+      organization,
+      stage === 3
+        ? 'Pague su renovación de BillingSoft'
+        : 'Su suscripción a BillingSoft se renueva',
+      {
+        heading:
+          stage === 3 ? 'Pague su renovación para seguir emitiendo' : 'Es hora de renovar su plan',
+        paragraphs: [
+          stage === 3
+            ? `El período pagado de ${organization.razonSocial} terminó el ${ends}. Tiene hasta el ${until} para pagar la renovación (${pesos(charge.balance)}); después BillingSoft dejará de emitir comprobantes hasta que se pague. Sus documentos y sus datos seguirán disponibles.`
+            : `El plan de ${organization.razonSocial} está pagado hasta el ${lastDayOf(term)}. Para renovarlo, pague ${pesos(charge.balance)} con tarjeta antes del ${ends}.`,
+          'No tiene un cobro automático: nada se cobra hasta que usted pague desde el enlace de abajo. Al recibir el pago le enviamos su comprobante fiscal.',
+          `Si no desea renovar, cancele su suscripción desde ${subscriptionPage()} y no se le cobrará más.`,
+        ],
+        action: { label: 'Pagar la renovación', url: link.url },
+      },
+    );
+    if (!sent) {
+      // Not sent: it is asked again on the next run.
+      await Organization.updateOne({ _id: organization._id }, { $unset: { renewalNotice: 1 } });
+    }
+    return sent;
+  }
+
   // ─── Dunning ──────────────────────────────────────────────────────────────────
 
   /** Tells the Organization its card could not be charged, with the way to fix it. */
@@ -1368,7 +1625,9 @@ export function createCollections({
     quote,
     startCheckout,
     portal,
+    stopAutoCharge,
     cancel,
+    resume,
     packQuote,
     buyPack,
 
@@ -1446,6 +1705,39 @@ export function createCollections({
         .limit(50);
       for (const event of due) await process(event);
       return { applied: due.length };
+    },
+
+    /**
+     * The renewals of Organizations nothing charges by itself (the card was taken off, or HandyPay
+     * gave up on it): each is asked for with a payment link ahead of its term's end, again at the
+     * end, and during the grace. Cancelled ones are not asked. Returns how many were sent.
+     */
+    async renewals(): Promise<{ sent: number }> {
+      if (!provider) return { sent: 0 };
+      const instant = now();
+      const candidates = await Organization.find({
+        isActive: true,
+        partnerId: null,
+        'term.paidThrough': { $lte: new Date(instant.getTime() + RENEWAL_NOTICE_DAYS * DAY_MS) },
+        'term.canceledAt': { $exists: false },
+      });
+      let sent = 0;
+      for (const organization of candidates) {
+        const term = organization.term!;
+        // Past its grace it is locked: it pays from its dashboard, and is not written to again.
+        if (graceEnd(term.paidThrough) <= instant) continue;
+        try {
+          if (await ineligibleReason(organization)) continue;
+          if (await liveOrPendingMandate(organization._id)) continue;
+          if (await askRenewal(organization, renewalStageOf(term.paidThrough, instant))) sent++;
+        } catch (err) {
+          logger.warn(
+            { err, organization: String(organization._id) },
+            'Could not ask for a renewal',
+          );
+        }
+      }
+      return { sent };
     },
 
     /** Reminders to cards that stay past due: after 3 days and after 7. Returns how many were sent. */

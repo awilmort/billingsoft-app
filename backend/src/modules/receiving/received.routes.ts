@@ -24,6 +24,7 @@ import { ApiClient } from '../apiClients/apiClient.model';
 import { User } from '../users/user.model';
 import { ApprovalDelivery } from './approvalDelivery.model';
 import type { Approvals } from './approvals.service';
+import { visibleReceived } from '../documents/environmentScope';
 import { currentEnvironment } from '../organizations/environment';
 import { ReceivedDocument, type ReceivedDocumentAttributes } from './receivedDocument.model';
 
@@ -102,8 +103,11 @@ const listQuerySchema = z.object({
 });
 
 /** The filter of the inbox's query: its state and its search text. */
-function listFilter({ filter, q }: z.infer<typeof listQuerySchema>) {
-  const conditions: Record<string, unknown>[] = [];
+function listFilter(
+  { filter, q }: z.infer<typeof listQuerySchema>,
+  scope: Record<string, unknown>,
+) {
+  const conditions: Record<string, unknown>[] = Object.keys(scope).length > 0 ? [scope] : [];
   if (filter === 'undecided') conditions.push({ approval: { $exists: false } });
   else if (filter) conditions.push({ 'approval.decision': filter });
   if (q) {
@@ -121,17 +125,28 @@ function listFilter({ filter, q }: z.infer<typeof listQuerySchema>) {
  * authentication and permissions.
  */
 export function receivedHandlers(approvals: Approvals) {
+  /**
+   * The document `id`, if the Organization may see it: in production, one received while it was
+   * being certified is as unknown as one that does not exist.
+   */
+  const findVisible = async (id: string) => {
+    const document = await approvals.findReceived(id);
+    const scope = await visibleReceived();
+    if (scope.environment && document.environment !== scope.environment) {
+      throw new AppError(404, 'NOT_FOUND', 'Documento recibido no encontrado.');
+    }
+    return document;
+  };
+
   const detailOf = async (id: string) => {
-    const body: ReceivedDocumentResponse = {
-      document: await toDetail(await approvals.findReceived(id)),
-    };
+    const body: ReceivedDocumentResponse = { document: await toDetail(await findVisible(id)) };
     return body;
   };
 
   return {
     list: (async (req, res) => {
       const query = listQuerySchema.parse(req.query);
-      const filter = listFilter(query);
+      const filter = listFilter(query, await visibleReceived());
       const { skip, limit } = pageWindow(query.page, RECEIVED_PAGE_SIZE);
       const [documents, total] = await Promise.all([
         ReceivedDocument.find(filter, { xml: 0, acknowledgmentXml: 0, 'approval.xml': 0 })
@@ -154,7 +169,7 @@ export function receivedHandlers(approvals: Approvals) {
     }) satisfies RequestHandler,
 
     xml: (async (req, res) => {
-      const document = await approvals.findReceived(String(req.params.id));
+      const document = await findVisible(String(req.params.id));
       sendFiscalFile(
         res,
         'application/xml',
@@ -164,7 +179,7 @@ export function receivedHandlers(approvals: Approvals) {
     }) satisfies RequestHandler,
 
     acknowledgment: (async (req, res) => {
-      const document = await approvals.findReceived(String(req.params.id));
+      const document = await findVisible(String(req.params.id));
       const fileName = document.fileName.replace(/\.xml$/, '-ARECF.xml');
       sendFiscalFile(
         res,
@@ -175,7 +190,7 @@ export function receivedHandlers(approvals: Approvals) {
     }) satisfies RequestHandler,
 
     pdf: (async (req, res) => {
-      const document = await approvals.findReceived(String(req.params.id));
+      const document = await findVisible(String(req.params.id));
       const printed = printedDocument(document.xml, {
         environment: await currentEnvironment(),
         summarized: false,
@@ -194,7 +209,7 @@ export function receivedHandlers(approvals: Approvals) {
       (async (req, res) => {
         const id = String(req.params.id);
         const request = req.body as DecideRequest;
-        const document = await approvals.findReceived(id);
+        const document = await findVisible(id);
         await approvals.decide({
           receivedDocumentId: document._id,
           decision: request.decision,
@@ -208,6 +223,7 @@ export function receivedHandlers(approvals: Approvals) {
     retryDelivery: (async (req, res) => {
       const target = deliveryTargetSchema.safeParse(req.params.target);
       if (!target.success) throw new AppError(404, 'NOT_FOUND', 'Recurso no encontrado.');
+      await findVisible(String(req.params.id));
       await approvals.retry(String(req.params.id), target.data);
       res.json(await detailOf(String(req.params.id)));
     }) satisfies RequestHandler,

@@ -12,10 +12,12 @@ import { Check, ChevronDown, ChevronRight, ClipboardCopy, Loader2, RefreshCw } f
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { FormError } from '@/components/auth/form-parts';
-import { BILLING_QUERY_KEY } from '@/components/platform/billing/billing-ui';
+import { BILLING_QUERY_KEY, Pager } from '@/components/platform/billing/billing-ui';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent } from '@/components/ui/dialog';
 import { platformApi } from '@/lib/api';
+import { cn } from '@/lib/utils';
 import { formatPesos } from '@/lib/money';
 import { useMoment } from '@/lib/use-moment';
 
@@ -25,6 +27,10 @@ const SEVERITY_VARIANT = {
   warn: 'warning',
   fail: 'destructive',
 } as const satisfies Record<DiagnosticSeverity, string>;
+
+/** How many Organizations a check names up front; the rest are one click away. */
+const CHECK_ORGANIZATIONS_SHOWN = 5;
+const SUBSCRIPTIONS_PAGE_SIZE = 15;
 
 const KEY = [...BILLING_QUERY_KEY, 'collections', 'diagnostics'] as const;
 
@@ -37,6 +43,7 @@ const KEY = [...BILLING_QUERY_KEY, 'collections', 'diagnostics'] as const;
  */
 export function DiagnosticsTab() {
   const t = useTranslations('platform.billing.diagnostics');
+  const [view, setView] = useState<'checks' | 'subscriptions' | 'events'>('checks');
   const [inspected, setInspected] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const diagnostics = useQuery({
@@ -82,6 +89,10 @@ export function DiagnosticsTab() {
     if (inspected) void inspection.refetch();
   };
 
+  const problems = diagnostics.data?.checks.filter(
+    (check) => check.severity === 'fail' || check.severity === 'warn',
+  ).length;
+
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -102,67 +113,111 @@ export function DiagnosticsTab() {
         </div>
       </div>
 
-      <section
-        aria-labelledby="checks"
-        className="flex flex-col gap-3 rounded-xl border bg-card p-6"
+      {/* One view at a time: each can be long, and stacked they bury one another. */}
+      <div
+        role="tablist"
+        aria-label={t('views.label')}
+        className="flex gap-1 overflow-x-auto border-b"
       >
-        <h2 id="checks" className="font-semibold">
-          {t('checks.title')}
-        </h2>
-        {diagnostics.isError && <FormError error={diagnostics.error} />}
-        {diagnostics.isPending && (
-          <Loader2 className="size-5 animate-spin text-muted-foreground" aria-hidden />
-        )}
-        {diagnostics.data && (
-          <Checks data={diagnostics.data} onInspect={(id) => setInspected(id)} />
-        )}
-      </section>
-
-      <section
-        aria-labelledby="subscriptions"
-        className="flex flex-col gap-3 rounded-xl border bg-card p-6"
-      >
-        <h2 id="subscriptions" className="font-semibold">
-          {t('subscriptions.title')}
-        </h2>
-        <p className="text-sm text-muted-foreground">{t('subscriptions.help')}</p>
-        {subscriptions.isError && <FormError error={subscriptions.error} />}
-        {subscriptions.data?.items.length === 0 && (
-          <p className="text-sm">{t('subscriptions.empty')}</p>
-        )}
-        {subscriptions.data && subscriptions.data.items.length > 0 && (
-          <SubscriptionsTable
-            items={subscriptions.data.items}
-            inspected={inspected}
-            onInspect={setInspected}
-          />
-        )}
-        {inspected && (
-          <div className="mt-2 rounded-lg border bg-muted/30 p-4">
-            {inspection.isPending && (
-              <Loader2 className="size-5 animate-spin text-muted-foreground" aria-hidden />
+        {(['checks', 'subscriptions', 'events'] as const).map((key) => (
+          <button
+            key={key}
+            type="button"
+            role="tab"
+            id={`diagnostics-view-${key}`}
+            aria-selected={view === key}
+            aria-controls={`diagnostics-panel-${key}`}
+            tabIndex={view === key ? 0 : -1}
+            onClick={() => setView(key)}
+            className={cn(
+              'flex h-11 shrink-0 items-center gap-2 border-b-2 px-4 text-sm font-medium outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50',
+              view === key
+                ? 'border-primary text-primary-deep'
+                : 'border-transparent text-muted-foreground hover:text-foreground',
             )}
-            {inspection.isError && <FormError error={inspection.error} />}
-            {inspection.data && (
-              <Inspection data={inspection.data} onClose={() => setInspected(null)} />
+          >
+            {t(`views.${key}`)}
+            {key === 'checks' && !!problems && <Badge variant="destructive">{problems}</Badge>}
+            {key === 'subscriptions' && !!subscriptions.data?.items.length && (
+              <Badge>{subscriptions.data.items.length}</Badge>
             )}
-          </div>
-        )}
-      </section>
+          </button>
+        ))}
+      </div>
 
-      <section
-        aria-labelledby="events"
-        className="flex flex-col gap-3 rounded-xl border bg-card p-6"
-      >
-        <h2 id="events" className="font-semibold">
-          {t('events.title')}
-        </h2>
-        <p className="text-sm text-muted-foreground">{t('events.help')}</p>
-        <EventLog log={log} status={status} type={type} onStatus={setStatus} onType={setType} />
-      </section>
+      {view === 'checks' && (
+        <section
+          role="tabpanel"
+          id="diagnostics-panel-checks"
+          aria-labelledby="diagnostics-view-checks"
+          className="flex flex-col gap-3 rounded-xl border bg-card p-6"
+        >
+          <h2 className="font-semibold">{t('checks.title')}</h2>
+          {diagnostics.isError && <FormError error={diagnostics.error} />}
+          {diagnostics.isPending && (
+            <Loader2 className="size-5 animate-spin text-muted-foreground" aria-hidden />
+          )}
+          {diagnostics.data && (
+            <Checks data={diagnostics.data} onInspect={(id) => setInspected(id)} />
+          )}
+        </section>
+      )}
+
+      {view === 'subscriptions' && (
+        <section
+          role="tabpanel"
+          id="diagnostics-panel-subscriptions"
+          aria-labelledby="diagnostics-view-subscriptions"
+          className="flex flex-col gap-3 rounded-xl border bg-card p-6"
+        >
+          <h2 className="font-semibold">{t('subscriptions.title')}</h2>
+          <p className="text-sm text-muted-foreground">{t('subscriptions.help')}</p>
+          {subscriptions.isError && <FormError error={subscriptions.error} />}
+          {subscriptions.data?.items.length === 0 && (
+            <p className="text-sm">{t('subscriptions.empty')}</p>
+          )}
+          {subscriptions.data && subscriptions.data.items.length > 0 && (
+            <SubscriptionsTable
+              items={subscriptions.data.items}
+              inspected={inspected}
+              onInspect={setInspected}
+            />
+          )}
+        </section>
+      )}
+
+      {view === 'events' && (
+        <section
+          role="tabpanel"
+          id="diagnostics-panel-events"
+          aria-labelledby="diagnostics-view-events"
+          className="flex flex-col gap-3 rounded-xl border bg-card p-6"
+        >
+          <h2 className="font-semibold">{t('events.title')}</h2>
+          <p className="text-sm text-muted-foreground">{t('events.help')}</p>
+          <EventLog log={log} status={status} type={type} onStatus={setStatus} onType={setType} />
+        </section>
+      )}
+
+      {/* An inspection opens over the view it was asked from, instead of below a long list. */}
+      <Dialog open={!!inspected} onOpenChange={(open) => !open && setInspected(null)}>
+        <DialogContent
+          title={inspection.data?.organization.name ?? t('inspection.title')}
+          closeLabel={t('inspection.close')}
+          className="max-h-[88vh] max-w-4xl overflow-y-auto"
+        >
+          {inspection.isPending && (
+            <Loader2 className="size-5 animate-spin text-muted-foreground" aria-hidden />
+          )}
+          {inspection.isError && <FormError error={inspection.error} />}
+          {inspection.data && <Inspection data={inspection.data} />}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
+
+const SEVERITY_ORDER = ['fail', 'warn', 'info', 'ok'] as const;
 
 function Checks({
   data,
@@ -173,43 +228,105 @@ function Checks({
 }) {
   const t = useTranslations('platform.billing.diagnostics');
   const moment = useMoment();
+  const [showRest, setShowRest] = useState(false);
+  const [showTypes, setShowTypes] = useState(false);
   const count = (severity: DiagnosticSeverity) =>
     data.checks.filter((check) => check.severity === severity).length;
+  const sorted = [...data.checks].sort(
+    (a, b) => SEVERITY_ORDER.indexOf(a.severity) - SEVERITY_ORDER.indexOf(b.severity),
+  );
+  // What needs attention is always in view; what is fine is one click away.
+  const attention = sorted.filter(
+    (check) => check.severity === 'fail' || check.severity === 'warn',
+  );
+  const rest = sorted.filter((check) => check.severity !== 'fail' && check.severity !== 'warn');
   return (
     <>
       <p className="text-sm text-muted-foreground">
         {t('checks.ranAt', { at: moment(data.generatedAt, { time: true }) })} ·{' '}
         {t('checks.summary', { fail: count('fail'), warn: count('warn'), ok: count('ok') })}
       </p>
-      <ul className="divide-y rounded-lg border text-sm">
-        {[...data.checks]
-          .sort(
-            (a, b) =>
-              (['fail', 'warn', 'info', 'ok'] as const).indexOf(a.severity) -
-              (['fail', 'warn', 'info', 'ok'] as const).indexOf(b.severity),
-          )
-          .map((check) => (
+      {attention.length === 0 && (
+        <p role="status" className="rounded-lg border border-success/40 bg-success/5 p-3 text-sm">
+          {t('checks.allFine')}
+        </p>
+      )}
+      {attention.length > 0 && (
+        <ul className="divide-y rounded-lg border text-sm">
+          {attention.map((check) => (
             <CheckRow key={check.id} check={check} onInspect={onInspect} />
           ))}
-      </ul>
+        </ul>
+      )}
+      {rest.length > 0 && (
+        <>
+          <Disclosure open={showRest} onToggle={() => setShowRest((value) => !value)}>
+            {showRest ? t('checks.hideRest') : t('checks.showRest', { count: rest.length })}
+          </Disclosure>
+          {showRest && (
+            <ul className="divide-y rounded-lg border text-sm">
+              {rest.map((check) => (
+                <CheckRow key={check.id} check={check} onInspect={onInspect} />
+              ))}
+            </ul>
+          )}
+        </>
+      )}
       {data.eventTypes.length > 0 && (
         <>
-          <h3 className="mt-2 text-sm font-semibold">{t('types.title')}</h3>
-          <p className="text-sm text-muted-foreground">{t('types.help')}</p>
-          <ul className="divide-y rounded-lg border text-sm">
-            {data.eventTypes.map((type) => (
-              <li key={type.type} className="flex flex-wrap items-center justify-between gap-2 p-3">
-                <span className="font-mono text-xs">{type.type}</span>
-                <span className="flex items-center gap-2 text-muted-foreground">
-                  {!type.handled && <Badge>{t('types.unused')}</Badge>}
-                  {t('types.count', { count: type.count })} · {moment(type.lastAt, { time: true })}
-                </span>
-              </li>
-            ))}
-          </ul>
+          <Disclosure open={showTypes} onToggle={() => setShowTypes((value) => !value)}>
+            {t('types.title')}
+          </Disclosure>
+          {showTypes && (
+            <>
+              <p className="text-sm text-muted-foreground">{t('types.help')}</p>
+              <ul className="max-h-80 divide-y overflow-y-auto rounded-lg border text-sm">
+                {data.eventTypes.map((type) => (
+                  <li
+                    key={type.type}
+                    className="flex flex-wrap items-center justify-between gap-2 p-3"
+                  >
+                    <span className="font-mono text-xs">{type.type}</span>
+                    <span className="flex items-center gap-2 text-muted-foreground">
+                      {!type.handled && <Badge>{t('types.unused')}</Badge>}
+                      {t('types.count', { count: type.count })} ·{' '}
+                      {moment(type.lastAt, { time: true })}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
         </>
       )}
     </>
+  );
+}
+
+/** A heading that opens and closes what it names. */
+function Disclosure({
+  open,
+  onToggle,
+  children,
+}: {
+  open: boolean;
+  onToggle: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      className="flex w-fit items-center gap-1 text-sm font-medium text-primary-deep underline-offset-2 hover:underline"
+      aria-expanded={open}
+      onClick={onToggle}
+    >
+      {open ? (
+        <ChevronDown className="size-4" aria-hidden />
+      ) : (
+        <ChevronRight className="size-4" aria-hidden />
+      )}
+      {children}
+    </button>
   );
 }
 
@@ -221,6 +338,9 @@ function CheckRow({
   onInspect: (organizationId: string) => void;
 }) {
   const t = useTranslations('platform.billing.diagnostics');
+  const [all, setAll] = useState(false);
+  const organizations = check.organizations ?? [];
+  const shown = all ? organizations : organizations.slice(0, CHECK_ORGANIZATIONS_SHOWN);
   return (
     <li className="flex flex-col gap-1 p-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -229,9 +349,9 @@ function CheckRow({
       </div>
       <span className="text-muted-foreground">{check.detail}</span>
       {check.hint && check.severity !== 'ok' && <span className="text-sm">→ {check.hint}</span>}
-      {check.organizations && (
+      {shown.length > 0 && (
         <div className="flex flex-wrap gap-2 pt-1">
-          {check.organizations.map((organization) => (
+          {shown.map((organization) => (
             <Button
               key={organization.id}
               size="sm"
@@ -241,6 +361,11 @@ function CheckRow({
               {t('inspect', { name: organization.name })}
             </Button>
           ))}
+          {organizations.length > shown.length && (
+            <Button size="sm" variant="ghost" onClick={() => setAll(true)}>
+              {t('moreOrganizations', { count: organizations.length - shown.length })}
+            </Button>
+          )}
         </div>
       )}
     </li>
@@ -266,31 +391,86 @@ function SubscriptionsTable({
 }) {
   const t = useTranslations('platform.billing.diagnostics.subscriptions');
   const moment = useMoment();
+  const [search, setSearch] = useState('');
+  const [status, setStatus] = useState('');
+  const [page, setPage] = useState(1);
+  const query = search.trim().toLowerCase();
+  const matching = items.filter(
+    (item) =>
+      (!status || item.status === status) && (!query || item.name.toLowerCase().includes(query)),
+  );
+  const shown = matching.slice(
+    (page - 1) * SUBSCRIPTIONS_PAGE_SIZE,
+    page * SUBSCRIPTIONS_PAGE_SIZE,
+  );
   return (
-    <ul className="divide-y rounded-lg border text-sm">
-      {items.map((item) => (
-        <li
-          key={`${item.organizationId}-${item.createdAt}`}
-          className="flex flex-wrap items-center justify-between gap-2 p-3"
-        >
-          <div className="flex flex-col">
-            <span className="font-medium">{item.name}</span>
-            <span className="text-xs text-muted-foreground">
-              {t(`status.${item.status}` as 'status.active')} · {formatPesos(item.amount)} ·{' '}
-              {t('periods', { count: item.paidPeriods })}
-              {item.paidThrough && ` · ${t('paidThrough', { date: moment(item.paidThrough) })}`}
-            </span>
-          </div>
-          <Button
-            size="sm"
-            variant={inspected === item.organizationId ? 'default' : 'outline'}
-            onClick={() => onInspect(item.organizationId)}
+    <div className="flex flex-col gap-3">
+      <div className="flex flex-wrap gap-3">
+        <label className="flex items-center gap-2 text-sm">
+          {t('search')}
+          <input
+            type="search"
+            className="h-9 rounded-md border bg-background px-2"
+            value={search}
+            onChange={(event) => {
+              setSearch(event.target.value);
+              setPage(1);
+            }}
+          />
+        </label>
+        <label className="flex items-center gap-2 text-sm">
+          {t('filterStatus')}
+          <select
+            className="h-9 rounded-md border bg-background px-2"
+            value={status}
+            onChange={(event) => {
+              setStatus(event.target.value);
+              setPage(1);
+            }}
           >
-            {t('inspect')}
-          </Button>
-        </li>
-      ))}
-    </ul>
+            <option value="">{t('all')}</option>
+            {(['pending', 'active', 'past_due', 'canceled'] as const).map((value) => (
+              <option key={value} value={value}>
+                {t(`status.${value}`)}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+      {matching.length === 0 && <p className="text-sm">{t('noMatch')}</p>}
+      {shown.length > 0 && (
+        <ul className="divide-y rounded-lg border text-sm">
+          {shown.map((item) => (
+            <li
+              key={`${item.organizationId}-${item.createdAt}`}
+              className="flex flex-wrap items-center justify-between gap-2 p-3"
+            >
+              <div className="flex flex-col">
+                <span className="font-medium">{item.name}</span>
+                <span className="text-xs text-muted-foreground">
+                  {t(`status.${item.status}` as 'status.active')} · {formatPesos(item.amount)} ·{' '}
+                  {t('periods', { count: item.paidPeriods })}
+                  {item.paidThrough && ` · ${t('paidThrough', { date: moment(item.paidThrough) })}`}
+                </span>
+              </div>
+              <Button
+                size="sm"
+                variant={inspected === item.organizationId ? 'default' : 'outline'}
+                onClick={() => onInspect(item.organizationId)}
+              >
+                {t('inspect')}
+              </Button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <Pager
+        page={page}
+        pageSize={SUBSCRIPTIONS_PAGE_SIZE}
+        total={matching.length}
+        onPage={setPage}
+      />
+    </div>
   );
 }
 
@@ -304,19 +484,13 @@ function Pair({ label, value }: { label: string; value: string | number | null |
 }
 
 /** One Organization, BillingSoft's records beside what HandyPay says now, and where they differ. */
-function Inspection({ data, onClose }: { data: OrganizationDiagnostic; onClose: () => void }) {
+function Inspection({ data }: { data: OrganizationDiagnostic }) {
   const t = useTranslations('platform.billing.diagnostics.inspection');
   const moment = useMoment();
   const { billingsoft, handypay } = data;
   const when = (iso: string | null | undefined) => (iso ? moment(iso, { time: true }) : null);
   return (
     <div className="flex flex-col gap-4 text-sm">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="font-semibold">{data.organization.name}</h3>
-        <Button size="sm" variant="ghost" onClick={onClose}>
-          {t('close')}
-        </Button>
-      </div>
       <p className="text-muted-foreground">
         {t('plan')}: {data.organization.plan} · {t('environment')}: {data.organization.environment}{' '}
         · {t('access')}: {data.organization.access}
@@ -460,9 +634,34 @@ function EventLog({
   onType: (value: string) => void;
 }) {
   const t = useTranslations('platform.billing.diagnostics.events');
+  const [search, setSearch] = useState('');
+  const query = search.trim().toLowerCase();
+  const items = query
+    ? shown.items.filter((event) =>
+        [
+          event.type,
+          event.eventId,
+          event.summary,
+          event.problem ?? '',
+          event.organization?.name ?? '',
+        ]
+          .join(' ')
+          .toLowerCase()
+          .includes(query),
+      )
+    : shown.items;
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap gap-3">
+        <label className="flex items-center gap-2 text-sm">
+          {t('search')}
+          <input
+            type="search"
+            className="h-9 rounded-md border bg-background px-2"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+          />
+        </label>
         <label className="flex items-center gap-2 text-sm">
           {t('filterStatus')}
           <select
@@ -498,10 +697,11 @@ function EventLog({
       {shown.isPending && (
         <Loader2 className="size-5 animate-spin text-muted-foreground" aria-hidden />
       )}
-      {!shown.isPending && shown.items.length === 0 && <p className="text-sm">{t('empty')}</p>}
-      {shown.items.length > 0 && (
-        <ul className="divide-y rounded-lg border text-sm">
-          {shown.items.map((event) => (
+      {!shown.isPending && items.length === 0 && <p className="text-sm">{t('empty')}</p>}
+      {items.length > 0 && (
+        // Scrolls inside itself, so the filters stay in sight however many events there are.
+        <ul className="max-h-[65vh] divide-y overflow-y-auto rounded-lg border text-sm">
+          {items.map((event) => (
             <EventRow key={event.id} event={event} />
           ))}
         </ul>

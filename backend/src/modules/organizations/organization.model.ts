@@ -125,6 +125,30 @@ const organizationSchema = new Schema(
         { _id: false },
       ),
     },
+    /**
+     * The last renewal reminder it was sent for the term ending at `paidThrough`, when nothing
+     * charges it by itself (no card on file): so each is sent once.
+     */
+    renewalNotice: {
+      type: new Schema(
+        { paidThrough: { type: Date, required: true }, stage: { type: Number, required: true } },
+        { _id: false },
+      ),
+    },
+    /**
+     * It asked to cancel while BillingSoft bills it by hand (a quoted plan, a partner, one an
+     * operator charges): there is no card to stop, so an operator ends its plan with it. Cleared
+     * when it withdraws the request.
+     */
+    cancellationRequest: {
+      type: new Schema(
+        {
+          requestedAt: { type: Date, required: true },
+          requestedBy: { type: Schema.Types.ObjectId, ref: 'User', required: true },
+        },
+        { _id: false },
+      ),
+    },
     /** Transactions it bought and has not used: they carry over, whatever the period. */
     packBalance: { type: Number, required: true, default: 0, min: 0 },
     /** The last warning of running out of transactions it was sent, so each is sent once a period. */

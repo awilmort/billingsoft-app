@@ -14,6 +14,7 @@
     "billing:migrate-indexes": "tsx --env-file-if-exists=.env scripts/migrate-billing-indexes.ts",
     "plans:migrate-partners": "tsx --env-file-if-exists=.env scripts/migrate-partner-plan.ts",
     "plans:snapshot-contracts": "tsx --env-file-if-exists=.env scripts/snapshot-contracts.ts",
+    "received:backfill-environment": "tsx --env-file-if-exists=.env scripts/backfill-received-environment.ts",
     "users:backfill-email-canonical": "tsx --env-file-if-exists=.env scripts/backfill-email-canonical.ts",
     "platform:bootstrap": "tsx --env-file-if-exists=.env scripts/bootstrap-platform.ts",
     "dgii:check-signature": "tsx --env-file-if-exists=.env scripts/dgii-check-signature.ts",

@@ -7,6 +7,7 @@ import {
 import { Router, type RequestHandler } from 'express';
 import { validateBody } from '../../middleware/validate';
 import { requirePermission } from '../roles/permissions';
+import type { CancellationRequests } from './cancellationRequest';
 import type { Subscriptions } from './subscriptions.service';
 
 /**
@@ -28,9 +29,11 @@ export function subscriptionHandlers(subscriptions: Pick<Subscriptions, 'current
  * behind `tenantFromSession`; needs `billing.subscription.manage`, like the amounts it shows.
  */
 export function subscriptionRouter(
-  subscriptions: Pick<Subscriptions, 'current' | 'change' | 'acceptTerms'>,
+  subscriptions: Pick<Subscriptions, 'current' | 'change' | 'acceptTerms' | 'startPaying'>,
   /** The card on file and card payments (`/payment-method`, `/charges`): when HandyPay is wired. */
   collections?: Router,
+  /** Asking to cancel, for an Organization BillingSoft bills by hand (not by card). */
+  cancellations?: Pick<CancellationRequests, 'request' | 'withdraw'>,
 ): Router {
   const router = Router();
   router.use(requirePermission('billing.subscription.manage'));
@@ -43,6 +46,23 @@ export function subscriptionRouter(
       userAgent: req.get('user-agent'),
     });
     res.status(204).end();
+  });
+  if (cancellations) {
+    router.post('/cancellation-request', async (req, res) => {
+      await cancellations.request(req.user!.userId);
+      res.status(204).end();
+    });
+    router.delete('/cancellation-request', async (req, res) => {
+      await cancellations.withdraw(req.user!.userId);
+      res.status(204).end();
+    });
+  }
+  // A partner ends its trial by starting to pay.
+  router.post('/start-paying', async (req, res) => {
+    const body: SubscriptionResponse = {
+      subscription: await subscriptions.startPaying(req.user!.userId),
+    };
+    res.json(body);
   });
   router.patch('/', validateBody(changeSubscriptionRequestSchema), async (req, res) => {
     const body: SubscriptionResponse = {
