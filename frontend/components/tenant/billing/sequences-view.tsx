@@ -58,7 +58,7 @@ export function SequencesView() {
               {sequences.data.sequences.map((sequence) => (
                 <tr key={sequence.id}>
                   <td className="px-4 py-3">
-                    {`${sequence.documentType} · ${tTypes(sequence.documentType)}`}
+                    {`E${sequence.documentType} · ${tTypes(sequence.documentType)}`}
                   </td>
                   <td className="px-4 py-3 tabular-nums">
                     {format.number(sequence.rangeStart)}–{format.number(sequence.rangeEnd)}
@@ -92,6 +92,10 @@ export function SequencesView() {
     </div>
   );
 }
+
+/** The e-NCF a number takes: `E`, the type and the number padded to 10 digits. */
+const ncf = (documentType: EcfType, number: number) =>
+  `E${documentType}${String(number).padStart(10, '0')}`;
 
 function RecordSequenceForm() {
   const t = useTranslations('tenant.sequences');
@@ -132,13 +136,15 @@ function RecordSequenceForm() {
         label={t('type')}
         value={documentType}
         onChange={(event) => setDocumentType(event.target.value as EcfType)}
-        options={ECF_TYPES.map((type) => ({ value: type, label: `${type} · ${tTypes(type)}` }))}
+        options={ECF_TYPES.map((type) => ({ value: type, label: `E${type} · ${tTypes(type)}` }))}
         error={fieldErrors.documentType}
       />
       <div className="grid gap-4 sm:grid-cols-2">
         <FormField
           label={t('rangeStart')}
           inputMode="numeric"
+          placeholder="1"
+          hint={t('rangeStartHint', { example: ncf(documentType, 1) })}
           value={rangeStart}
           onChange={(event) => setRangeStart(event.target.value)}
           error={fieldErrors.rangeStart}
@@ -147,6 +153,8 @@ function RecordSequenceForm() {
         <FormField
           label={t('rangeEnd')}
           inputMode="numeric"
+          placeholder="100"
+          hint={t('rangeEndHint', { example: ncf(documentType, 100) })}
           value={rangeEnd}
           onChange={(event) => setRangeEnd(event.target.value)}
           error={fieldErrors.rangeEnd}

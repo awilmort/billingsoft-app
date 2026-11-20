@@ -758,7 +758,7 @@ describe('SequencesView', () => {
     renderAsTenantPage(<SequencesView />);
 
     const table = await screen.findByRole('table');
-    const row = within(table).getByText('32 · Factura de consumo').closest('tr')!;
+    const row = within(table).getByText('E32 · Factura de consumo').closest('tr')!;
     expect(within(row).getByText('990')).toBeDefined();
     expect(within(row).getByText('No vence')).toBeDefined();
     type('Desde', '1');
@@ -768,7 +768,7 @@ describe('SequencesView', () => {
 
     expect((await screen.findByRole('status')).textContent).toBe('Rango registrado.');
     expect(
-      await within(screen.getByRole('table')).findByText('31 · Factura de crédito fiscal'),
+      await within(screen.getByRole('table')).findByText('E31 · Factura de crédito fiscal'),
     ).toBeDefined();
     const index = requestsMade(fetchMock).indexOf('POST /api/sequences');
     // What the API's own schema made of the typed values (numbers), not the raw strings.

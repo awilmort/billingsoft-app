@@ -468,6 +468,8 @@
       "recordTitle": "Registrar un rango autorizado",
       "rangeStart": "Desde",
       "rangeEnd": "Hasta",
+      "rangeStartHint": "Solo el número final, sin la E ni el tipo. Si la DGII le dio {example}, escriba 1.",
+      "rangeEndHint": "Solo el número final, sin la E ni el tipo. Si la DGII le dio {example}, escriba 100.",
       "expiresHint": "Déjela vacía en facturas de consumo (32) y notas de crédito (34): no vencen.",
       "record": "Registrar rango",
       "recording": "Registrando…",

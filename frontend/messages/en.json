@@ -468,6 +468,8 @@
       "recordTitle": "Record an authorized range",
       "rangeStart": "From",
       "rangeEnd": "To",
+      "rangeStartHint": "Only the trailing number, without the E or the type. If DGII gave you {example}, enter 1.",
+      "rangeEndHint": "Only the trailing number, without the E or the type. If DGII gave you {example}, enter 100.",
       "expiresHint": "Leave it empty for consumer invoices (32) and credit notes (34): they do not expire.",
       "record": "Record range",
       "recording": "Recording…",
