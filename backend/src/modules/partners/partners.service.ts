@@ -1,5 +1,6 @@
 import {
   certificationStatusOf,
+  customMonthlyPriceOf,
   type CreatePartnerOrganizationRequest,
   type CreatePartnerOrganizationResponse,
   type PartnerOrganization,
@@ -15,6 +16,9 @@ import type { OrganizationDocument } from '../../tenancy/organizationResolution'
 import { currentOrganizationId, runAsPlatform, runWithTenant } from '../../tenancy/tenantContext';
 import { recordAudit } from '../audit/audit';
 import type { AuthService } from '../auth/auth.service';
+import type { PartnerCustomers } from '../billing/partnerCustomers';
+import { currentPrices } from '../billing/planPrices';
+import { startCustomContract } from '../organizations/customContract';
 import { Organization } from '../organizations/organization.model';
 import { createPartnerTrial } from '../subscriptions/partnerTrial';
 import {
@@ -36,6 +40,9 @@ export function toPartnerOrganization(organization: OrganizationDocument): Partn
     razonSocial: organization.razonSocial,
     address: organization.address ?? undefined,
     plan: organization.plan,
+    ...(organization.contract?.transactions && {
+      customTransactions: organization.contract.transactions,
+    }),
     environment: organization.ambiente,
     certification: certificationStatusOf(organization.ambiente),
     isActive: organization.isActive,
@@ -47,6 +54,8 @@ export interface PartnersDependencies {
   logger: Logger;
   /** Emails a new admin the link to choose their password. */
   auth: Pick<AuthService, 'sendAccountSetup'>;
+  /** Charges the partner for a customer it adds, and tells it. */
+  billing: Pick<PartnerCustomers, 'added'>;
   now: () => Date;
 }
 
@@ -56,7 +65,7 @@ export interface PartnersDependencies {
  * `/v1/partner` request — and only ever sees the customers that partner provisioned. Changes are
  * audited in the partner's own trail, attributed to the API key.
  */
-export function createPartners({ logger, auth, now }: PartnersDependencies) {
+export function createPartners({ logger, auth, billing, now }: PartnersDependencies) {
   const partnerId = () => currentOrganizationId('Managing customer Organizations');
   const partnerTrial = createPartnerTrial({ logger, now });
 
@@ -101,12 +110,18 @@ export function createPartners({ logger, auth, now }: PartnersDependencies) {
      * sign in to upload the digital certificate and complete the certification.
      */
     async create(
-      { admin, ...customer }: CreatePartnerOrganizationRequest,
+      { admin, customTransactions, ...customer }: CreatePartnerOrganizationRequest,
       apiClientId: Types.ObjectId,
     ): Promise<CreatePartnerOrganizationResponse> {
       const partner = partnerId();
       await assertRoomForCustomer();
       const actor = apiClientActor(apiClientId);
+      // A custom plan is created under a contract at BillingSoft's price for its size.
+      const contract = customTransactions && {
+        transactions: customTransactions,
+        monthlyPrice: customMonthlyPriceOf(customTransactions, await currentPrices()),
+        startedAt: now(),
+      };
       let created;
       try {
         created = await runAsPlatform(
@@ -114,7 +129,7 @@ export function createPartners({ logger, auth, now }: PartnersDependencies) {
           () =>
             mongoose.connection.transaction(async (session) => {
               const provisioned = await provisionOrganization(
-                { ...customer, partnerId: partner },
+                { ...customer, partnerId: partner, ...(contract && { contract }) },
                 admin,
                 session,
               );
@@ -127,6 +142,8 @@ export function createPartners({ logger, auth, now }: PartnersDependencies) {
                       id: String(provisioned.organization._id),
                       externalRef: customer.externalRef,
                       rnc: customer.rnc,
+                      plan: customer.plan,
+                      ...(customTransactions && { customTransactions }),
                     },
                   },
                   logger,
@@ -139,6 +156,7 @@ export function createPartners({ logger, auth, now }: PartnersDependencies) {
       } catch (err) {
         throw duplicateOrganizationError(err) ?? err;
       }
+      await billing.added(created.organization._id, actor);
       return {
         organization: toPartnerOrganization(created.organization),
         admin: await inviteAdmin(auth, created.adminUserId, created.organization, now()),
@@ -155,11 +173,24 @@ export function createPartners({ logger, auth, now }: PartnersDependencies) {
       const customer = await findCustomer(id);
       if (changes.isActive === true && !customer.isActive) await assertRoomForCustomer();
       const diff: Record<string, { from: unknown; to: unknown }> = {};
+      // A custom plan is not set but contracted: for the size it is sent with, at BillingSoft's price.
+      const choosesCustom = changes.plan === 'custom';
       for (const field of EDITABLE_FIELDS) {
+        if (field === 'plan' && choosesCustom) continue;
         const to = changes[field];
         if (to !== undefined && customer[field] !== to) {
           diff[field] = { from: customer[field], to };
           customer.set(field, to);
+        }
+      }
+      if (choosesCustom) {
+        const transactions = changes.customTransactions!;
+        const wasPlan = customer.plan;
+        const wasTransactions = customer.contract?.transactions ?? null;
+        const monthlyPrice = customMonthlyPriceOf(transactions, await currentPrices());
+        if (startCustomContract(customer, { transactions, monthlyPrice }, now())) {
+          if (wasPlan !== 'custom') diff.plan = { from: wasPlan, to: 'custom' };
+          diff.customTransactions = { from: wasTransactions, to: transactions };
         }
       }
       if (Object.keys(diff).length > 0) {

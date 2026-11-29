@@ -13,6 +13,7 @@ import {
   documentListResponseSchema,
   partnerOrganizationListResponseSchema,
   plansResponseSchema,
+  printedDocumentResponseSchema,
   partnerOrganizationResponseSchema,
   partnerStatementResponseSchema,
   receivedDocumentListResponseSchema,
@@ -129,7 +130,7 @@ const documentOperation = (
     status: 201,
     schema: apiDocumentResponseSchema,
     description:
-      'The document is issued, signed and sent to DGII. `status` follows DGII (`in_process`, then a verdict); if DGII could not be reached it stays `signed`, `dgiiError` says why, and BillingSoft sends it again. A repeated Idempotency-Key answers 200 with the original body.',
+      'The document is issued, signed and sent to DGII. `status` follows DGII (`in_process`, then a verdict); if DGII could not be reached it stays `signed`, `dgiiError` says why, and BillingSoft sends it again. `externalRef` (your own identifier, such as a POS ticket number) comes back with it, and `total`, `securityCode` and `qrUrl` are what a receipt prints. A repeated Idempotency-Key answers the original status and body, with an `Idempotent-Replayed: true` header.',
   },
   example: EXAMPLES[route],
 });
@@ -138,7 +139,7 @@ export const OPERATIONS: readonly Operation[] = [
   documentOperation(
     'invoices',
     'Issue an invoice',
-    'A credit-fiscal invoice (31) or a consumer invoice (32). A consumer invoice under DOP 250,000 reaches DGII as its summary (RFCE).',
+    'A credit-fiscal invoice (31) or a consumer invoice (32). A consumer invoice under DOP 250,000 reaches DGII as its summary (RFCE). A point of sale sends its ticket number as `externalRef` and a stable `Idempotency-Key` for the ticket (see the guides).',
   ),
   documentOperation(
     'credit-notes',
@@ -177,6 +178,19 @@ export const OPERATIONS: readonly Operation[] = [
   },
   {
     method: 'get',
+    path: '/documents/{id}/print',
+    tag: 'Documents',
+    summary: 'Get what a printed receipt shows',
+    description:
+      'The printed representation as data, read from the signed XML: the issuer, buyer, lines with their ITBIS, totals, the dates as DGII prints them (`dd-MM-yyyy`), the security code, and `timbreUrl`, what the QR code holds. A point of sale draws its own receipt from it (a thermal printer, say). A document issued in contingency carries a `contingencyLegend` that the print must show.',
+    success: {
+      status: 200,
+      schema: printedDocumentResponseSchema,
+      description: 'What the print shows.',
+    },
+  },
+  {
+    method: 'get',
     path: '/documents/{id}/pdf',
     tag: 'Documents',
     summary: 'Download the printed representation',
@@ -212,7 +226,7 @@ export const OPERATIONS: readonly Operation[] = [
     tag: 'Documents',
     summary: 'List documents',
     description:
-      'The Organization’s issued documents, newest first, 25 to a page. Filters combine; `from` and `to` are issue dates (`YYYY-MM-DD`), and `q` matches part of an e-NCF.',
+      'The Organization’s issued documents, newest first, 25 to a page. Filters combine; `from` and `to` are issue dates (`YYYY-MM-DD`), `q` matches part of an e-NCF and `externalRef` is your own identifier.',
     query: [
       { name: 'page', description: 'From 1.', required: false },
       { name: 'type', description: 'A document type: 31, 32, 33, 34, 41, 43…47.', required: false },
@@ -226,6 +240,12 @@ export const OPERATIONS: readonly Operation[] = [
       { name: 'from', description: 'Issued on or after this day.', required: false },
       { name: 'to', description: 'Issued on or before this day.', required: false },
       { name: 'q', description: 'Part of an e-NCF.', required: false },
+      {
+        name: 'externalRef',
+        description:
+          'The identifier you sent as `externalRef`, exactly: find a ticket whose answer was lost, before issuing it again.',
+        required: false,
+      },
     ],
     success: { status: 200, schema: documentListResponseSchema, description: 'One page.' },
   },
@@ -379,7 +399,7 @@ export const OPERATIONS: readonly Operation[] = [
     tag: 'Account',
     summary: 'List the plans and their current prices',
     description:
-      'Esencial, Pro and Max: users and monthly transactions included, the retail price per month or for a year paid up front (10% off), what each transaction beyond those included costs, and — as `partnerPrice` — what a customer on the plan costs a partner (`partnerDiscountPercent` below retail; the plan’s price only, not the extra transactions); and, as `partnerPlan`, the platform fee of the Partner plan itself. These are the price list’s prices today: an operator can change them. All in Dominican pesos. Use `id` as the `plan` of a customer you provision.',
+      'Esencial, Pro, Max, Business and Scale: users and monthly transactions included, the retail price per month or for a year paid up front (10% off), what each transaction beyond those included costs, and — as `partnerPrice` — what a customer on the plan costs a partner (`partnerDiscountPercent` below retail; the plan’s price only, not the extra transactions); and, as `partnerPlan`, the platform fee of the Partner plan itself. `customPlan` says how a custom plan is sized and priced, for a volume the largest plan does not cover: `transactions` a month, from `minTransactions` in steps of `stepTransactions`, at `stepPrice` per step (a partner pays that less `partnerDiscountPercent`), with extra transactions at `overageUnitPrice`. These are the price list’s prices today: an operator can change them. All in Dominican pesos. Use `id` as the `plan` of a customer you provision; for a custom plan send `plan: custom` and `customTransactions`.',
     success: { status: 200, schema: plansResponseSchema, description: 'The plans.' },
   },
   {
@@ -388,7 +408,7 @@ export const OPERATIONS: readonly Operation[] = [
     tag: 'Account',
     summary: 'Get the Organization’s plan and this month’s usage',
     description:
-      'Its plan, the users it has of those the plan includes, and the e-CF issued this calendar month (Dominican time) against those included. Issuing is never blocked by usage; transactions beyond the plan’s are reported as `extra`. Documents issued to DGII’s certification environment (`certecf`) are not transactions. A partner sends `BillingSoft-Organization` to read a customer’s: its `charge` is then what BillingSoft charges the partner for that customer.',
+      'Its plan, the users it has of those the plan includes, and the e-CF issued this calendar month (Dominican time) against those included. Issuing is never blocked by usage; transactions beyond the plan’s are reported as `extra`, with what they cost at `overageUnitPrice` and `overageAmount`. When the month has cost more than a larger plan would have, `recommendation` names that plan and what it would have cost (`null` otherwise): show it to the customer. A custom plan is agreed for the `transactions.included` of its contract, charged in advance for the month with the extras of the month before; `customPlanRequest` is the custom plan the Organization asked for, until an operator answers. Documents issued to DGII’s certification environment (`certecf`) are not transactions. A partner sends `BillingSoft-Organization` to read a customer’s: its `charge` is then what BillingSoft charges the partner for that customer, and its `recommendation` is compared at that price.',
     success: {
       status: 200,
       schema: subscriptionResponseSchema,
@@ -419,7 +439,7 @@ export const OPERATIONS: readonly Operation[] = [
     tag: 'Partner',
     summary: 'What the partner owes BillingSoft this month',
     description:
-      'For partners. Its own plan’s platform fee and each active customer’s plan at your price, with the extra transactions of this calendar month (Dominican time) so far. `totals.monthly` adds the plans paid monthly and the extra transactions; a plan paid a year up front is a whole year’s charge, which adds up apart in `totals.annual`. Nothing invoices it yet: it is the figure you are billed.',
+      'For partners. Its own plan’s platform fee and each active customer’s plan at your price, with the extra transactions of your current cycle (`period`) so far, and, on the line of a customer added part-way through the previous cycle, what it owes for those days (`prorated`), which goes on your next charge. `totals.monthly` adds it all up. It is the figure you are billed: your charge on the day your next cycle starts shows the plans grouped, one line for each, not one per customer.',
     partnerOnly: true,
     success: {
       status: 200,
@@ -433,7 +453,7 @@ export const OPERATIONS: readonly Operation[] = [
     tag: 'Partner',
     summary: 'Provision a customer’s Organization',
     description:
-      'For partners. Creates the Organization (in DGII’s test environment, on the `plan` you send — see `GET /plans`) and its first administrator, who is emailed a link to choose a password and signs in to BillingSoft to upload the digital certificate and complete DGII’s certification. Follow the progress with `GET /onboarding` (sending `BillingSoft-Organization`) and the `organization.certified` event. 409 if the RNC or `externalRef` already exists.',
+      'For partners. Creates the Organization (in DGII’s test environment, on the `plan` you send — see `GET /plans`; for `plan: custom` also send `customTransactions`, from 30,000 in steps of 5,000, and BillingSoft prices it by its size) and its first administrator, who is emailed a link to choose a password and signs in to BillingSoft to upload the digital certificate and complete DGII’s certification. Follow the progress with `GET /onboarding` (sending `BillingSoft-Organization`) and the `organization.certified` event. 409 if the RNC or `externalRef` already exists.',
     partnerOnly: true,
     body: createPartnerOrganizationRequestSchema,
     success: {
@@ -462,7 +482,7 @@ export const OPERATIONS: readonly Operation[] = [
     tag: 'Partner',
     summary: 'Update a customer’s Organization',
     description:
-      'For partners. Its business name, address or `plan`, or `isActive: false` to deactivate it (nothing is ever deleted: the fiscal records are kept). The RNC and the DGII environment do not change here.',
+      'For partners. Its business name, address or `plan`, or `isActive: false` to deactivate it (nothing is ever deleted: the fiscal records are kept). To put it on a custom plan, or to resize the one it has, send `plan: custom` with `customTransactions`: the new size is charged from now, and the one it replaces is kept for the month it changes in. The RNC and the DGII environment do not change here.',
     partnerOnly: true,
     body: updatePartnerOrganizationRequestSchema,
     success: {

@@ -98,6 +98,15 @@ function SettingsForm({ data }: { data: BillingSettingsResponse }) {
           onChange={(event) => setForm({ ...form, paymentInstructions: event.target.value })}
           error={fieldErrors.paymentInstructions}
         />
+        <FormField
+          label={t('receiptPhone')}
+          hint={t('receiptPhoneHelp')}
+          type="tel"
+          maxLength={30}
+          value={form.receiptPhone}
+          onChange={(event) => setForm({ ...form, receiptPhone: event.target.value })}
+          error={fieldErrors.receiptPhone}
+        />
         <div className="grid gap-4 sm:grid-cols-2">
           <FormField
             label={t('cardFeePercent')}

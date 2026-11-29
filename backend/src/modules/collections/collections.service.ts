@@ -4,13 +4,13 @@ import {
   overageUnitPriceOf,
   pricedPlanOf,
   termsOf,
+  TRANSFER_CHARGE_KINDS,
   type CheckoutQuoteResponse,
   type CollectionHealth,
   type BillingTax,
   type BillingInterval,
   type CollectionIneligibleReason,
   type PlanId,
-  type MonthlyPrices,
   type MandateStatus,
   type PackQuoteResponse,
   type PaymentMethodResponse,
@@ -29,9 +29,11 @@ import { chargeTotals, fromCents, pesos, periodLabelEs, toCents } from '../billi
 import { nextSequence } from '../billing/counter.model';
 import type { IssuerResolver } from '../billing/issuer';
 import type { Payments } from '../billing/payments.service';
-import { currentPrices } from '../billing/planPrices';
+import { currentPrices, pricesOf } from '../billing/planPrices';
 import { scheduledPriceChange } from '../billing/priceChange.model';
 import { billingRecipient } from '../billing/recipient';
+import { releaseOverdueLock } from '../billing/locks';
+import { createOperatorAlert } from '../billing/operatorAlert';
 import { getBillingSettings } from '../billing/settings';
 import { OrganizationMembership } from '../memberships/membership.model';
 import { Organization } from '../organizations/organization.model';
@@ -141,23 +143,7 @@ export function createCollections({
     );
   }
 
-  /** Tells whoever the billing settings name that something needs them. Never throws. */
-  async function alertOperators(subject: string, paragraphs: string[]): Promise<void> {
-    try {
-      const { notifyEmail } = await getBillingSettings();
-      if (!notifyEmail) return;
-      await emailSender.send(
-        brandedEmail(
-          notifyEmail,
-          subject,
-          { preheader: subject, heading: subject, paragraphs },
-          appOrigin,
-        ),
-      );
-    } catch (err) {
-      logger.warn({ err }, 'Could not email a collections alert');
-    }
-  }
+  const alertOperators = createOperatorAlert({ emailSender, appOrigin, logger });
 
   async function emailOrganization(
     organization: OrganizationDocument,
@@ -192,7 +178,6 @@ export function createCollections({
     if (organization.partnerId) return 'partner_customer';
     if (organization.plan === 'partner') return 'partner';
     if (!pricedPlanOf(organization.plan)) return 'custom';
-    if (organization.billing?.manual) return 'manual';
     if (organization.billing?.paused) return 'paused';
     return null;
   }
@@ -250,18 +235,6 @@ export function createCollections({
       },
     };
   }
-
-  const pricesOf = (prices: {
-    essential: number;
-    pro: number;
-    max: number;
-    partner: number;
-  }): MonthlyPrices => ({
-    essential: prices.essential,
-    pro: prices.pro,
-    max: prices.max,
-    partner: prices.partner,
-  });
 
   /** The checkout a request comes to: its price list, price change (if it confirms one) and terms. */
   async function checkoutFor(
@@ -992,7 +965,26 @@ export function createCollections({
       organization.set({ plan: charge.term.plan, billingInterval: charge.term.billingInterval });
       // Paying ends the trial: what is paid for now is the subscription.
       organization.set('trialEndsAt', undefined);
+      // Paying by card leaves the transfers: what it was to pay that way and has not, is cancelled.
+      organization.set('billing.manual', undefined);
       await organization.save({ session });
+      await BillingCharge.updateMany(
+        {
+          organizationId: organization._id,
+          kind: { $in: [...TRANSFER_CHARGE_KINDS] },
+          isCurrent: true,
+          status: 'open',
+        },
+        {
+          $set: {
+            status: 'void',
+            isCurrent: false,
+            voidedAt: now(),
+            voidReason: 'Pasó a pagar con tarjeta.',
+          },
+        },
+        { session },
+      );
       if (typeof charge.term.monthlyPrice === 'number') {
         await Organization.updateOne(
           { _id: organization._id },
@@ -1015,6 +1007,8 @@ export function createCollections({
     });
     if (activated) {
       const { organization, amount, byCard } = activated;
+      // Its transfer charges are gone: what locked it for one of them no longer does.
+      await releaseOverdueLock(organization._id, now());
       const term = organization.term;
       if (term) {
         await emailOrganization(organization, 'Su suscripción a BillingSoft está al día', {

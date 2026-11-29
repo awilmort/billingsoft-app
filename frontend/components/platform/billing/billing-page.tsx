@@ -10,6 +10,7 @@ import { OrganizationsTab } from '@/components/platform/billing/organizations-ta
 import { OverviewCards, type BillingTab } from '@/components/platform/billing/overview-cards';
 import { PaymentsTab } from '@/components/platform/billing/payments-tab';
 import { PlansTab } from '@/components/platform/billing/plans-tab';
+import { RequestsTab } from '@/components/platform/billing/requests-tab';
 import { SettingsTab } from '@/components/platform/billing/settings-tab';
 import { BILLING_QUERY_KEY } from '@/components/platform/billing/billing-ui';
 import { platformApi } from '@/lib/api';
@@ -18,6 +19,7 @@ import { cn } from '@/lib/utils';
 export const BILLING_TABS: readonly BillingTab[] = [
   'charges',
   'payments',
+  'requests',
   'organizations',
   'plans',
   'settings',
@@ -83,6 +85,7 @@ export function BillingPage() {
       <div role="tabpanel" id={`billing-panel-${tab}`} aria-labelledby={`billing-tab-${tab}`}>
         {tab === 'charges' && <ChargesTab issuerReady={overview.data?.issuer.state === 'ready'} />}
         {tab === 'payments' && <PaymentsTab />}
+        {tab === 'requests' && <RequestsTab />}
         {tab === 'organizations' && <OrganizationsTab />}
         {tab === 'plans' && <PlansTab />}
         {tab === 'settings' && <SettingsTab />}

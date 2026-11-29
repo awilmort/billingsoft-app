@@ -26,6 +26,7 @@ const SUBSCRIPTION: Subscription = {
   termsAccepted: true,
   priceChange: null,
   charge: { price: 800, discountAmount: 0, total: 800 },
+  recommendation: null,
   period: { start: '2026-11-01T04:00:00.000Z', end: '2026-12-01T04:00:00.000Z' },
   users: { used: 2, limit: 3 },
   transactions: {
@@ -49,7 +50,19 @@ const show = (subscription = SUBSCRIPTION, extra: Parameters<typeof stubApi>[0] 
       status: 200,
       body: { enabled: false, ineligible: null, mandate: null },
     },
-    '/api/subscription/charges': { status: 200, body: { enabled: false, charges: [] } },
+    '/api/subscription/charges': {
+      status: 200,
+      body: { enabled: false, transferAvailable: true, charges: [] },
+    },
+    // Transfers are on unless a test turns them off: that is how an Organization pays here.
+    '/api/subscription/transfer': {
+      status: 200,
+      body: {
+        available: true,
+        instructions: 'Banco Popular, cuenta 123456',
+        receiptPhone: '809-555-0100',
+      },
+    },
     ...extra,
   });
   renderAsTenantPage(<SubscriptionView />);
@@ -75,7 +88,14 @@ describe('SubscriptionView', () => {
     show(SUBSCRIPTION, {
       '/api/public/plans': {
         status: 200,
-        body: planCatalog({ essential: 500, pro: 1000, max: 2000, partner: 2500 }),
+        body: planCatalog({
+          essential: 500,
+          pro: 1000,
+          max: 2000,
+          business: 5000,
+          scale: 12_500,
+          partner: 2500,
+        }),
       },
     });
 
@@ -95,37 +115,59 @@ describe('SubscriptionView', () => {
     expect(within(card('Max')).getByText('API REST y webhooks')).toBeDefined();
   });
 
-  it('changes the plan at once, keeping the billing period chosen, and shows the new one', async () => {
-    const fetchMock = show(SUBSCRIPTION, {
-      'PATCH /api/subscription': {
-        status: 200,
-        body: {
-          subscription: {
-            ...SUBSCRIPTION,
-            plan: 'max',
-            users: { used: 2, limit: 5 },
-            transactions: { ...SUBSCRIPTION.transactions, included: 3000 },
-          },
+  const transferQuote = (plan: string, billingInterval: string, total: number) => ({
+    [`/api/subscription/transfer/quote?plan=${plan}&billingInterval=${billingInterval}`]: {
+      status: 200,
+      body: {
+        plan,
+        billingInterval,
+        quote: {
+          lines: [
+            { kind: 'plan', description: `Suscripción BillingSoft — plan ${plan}`, amount: total },
+          ],
+          subtotal: total,
+          itbis: 0,
+          total,
         },
+      },
+    },
+  });
+
+  it('subscribes to the plan chosen by transfer, charged in full from today, and says where to send it', async () => {
+    const fetchMock = show(SUBSCRIPTION, {
+      ...transferQuote('max', 'monthly', 1500),
+      'POST /api/subscription/transfer': {
+        status: 201,
+        body: { transfer: { status: 'pending', requestedAt: '2026-11-13T15:00:00.000Z' } },
       },
     });
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Elegir Max' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Cambiar a Max' }));
 
-    expect((await screen.findByRole('status')).textContent).toBe(
-      'Listo: su suscripción se actualizó.',
-    );
-    const index = requestsMade(fetchMock).indexOf('PATCH /api/subscription');
-    expect(sentBody(fetchMock, index)).toEqual({ plan: 'max', billingInterval: 'monthly' });
-    expect(screen.getByText('100 de 3000')).toBeDefined();
-    expect(within(card('Max')).getByText('Plan actual')).toBeDefined();
+    const dialog = await screen.findByRole('dialog');
+    expect(await within(dialog).findByText('Banco Popular, cuenta 123456')).toBeDefined();
+    expect(within(dialog).getByText(/al 809-555-0100/)).toBeDefined();
+    expect(within(dialog).getByText(/Cambiar de plan se cobra completo hoy/)).toBeDefined();
+    const sent = within(dialog).getByRole('button', { name: 'Ya transferí RD$1,500' });
+    expect((sent as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(within(dialog).getByRole('checkbox'));
+    fireEvent.click(sent);
+
+    expect(await within(dialog).findByText(/Confirmaremos su transferencia/)).toBeDefined();
+    const index = requestsMade(fetchMock).indexOf('POST /api/subscription/transfer');
+    expect(sentBody(fetchMock, index)).toEqual({
+      plan: 'max',
+      billingInterval: 'monthly',
+      acceptTerms: true,
+    });
   });
 
   it('switches to annual payment: prices per month and per year, and the change for the current plan', async () => {
     const fetchMock = show(SUBSCRIPTION, {
-      'PATCH /api/subscription': {
-        status: 200,
-        body: { subscription: { ...SUBSCRIPTION, billingInterval: 'annual' } },
+      ...transferQuote('pro', 'annual', 8640),
+      'POST /api/subscription/transfer': {
+        status: 201,
+        body: { transfer: { status: 'pending', requestedAt: '2026-11-13T15:00:00.000Z' } },
       },
     });
     await screen.findByText('Plan Pro · pago mensual');
@@ -135,11 +177,40 @@ describe('SubscriptionView', () => {
     expect(within(card('Esencial')).getByText('RD$427.50')).toBeDefined();
     expect(within(card('Pro')).getByText(/RD\$8,640 al año/)).toBeDefined();
     fireEvent.click(within(card('Pro')).getByRole('button', { name: 'Cambiar al pago anual' }));
+    const dialog = await screen.findByRole('dialog');
+    await within(dialog).findByText('Banco Popular, cuenta 123456');
+    fireEvent.click(within(dialog).getByRole('checkbox'));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Ya transferí RD$8,640' }));
 
-    await screen.findByRole('status');
-    const index = requestsMade(fetchMock).indexOf('PATCH /api/subscription');
-    expect(sentBody(fetchMock, index)).toEqual({ plan: 'pro', billingInterval: 'annual' });
-    expect(screen.getByText('Plan Pro · pago anual')).toBeDefined();
+    await within(dialog).findByText(/Confirmaremos su transferencia/);
+    const index = requestsMade(fetchMock).indexOf('POST /api/subscription/transfer');
+    expect(sentBody(fetchMock, index)).toEqual({
+      plan: 'pro',
+      billingInterval: 'annual',
+      acceptTerms: true,
+    });
+  });
+
+  it.each([
+    ['overdue', 'No hemos podido confirmar el pago de un cobro por transferencia'],
+    ['operator', 'BillingSoft bloqueó su cuenta'],
+  ] as const)(
+    'says plainly when the account is locked (%s), though it pays by transfer',
+    async (lockedReason, text) => {
+      show({ ...SUBSCRIPTION, status: 'locked', lockedReason });
+
+      const alert = await screen.findByRole('alert');
+
+      expect(alert.textContent).toContain('Su cuenta está bloqueada');
+      expect(alert.textContent).toContain(text);
+    },
+  );
+
+  it('shows nothing about a lock for an Organization that is not locked and does not pay by card', async () => {
+    show();
+
+    await screen.findByText('Plan Pro · pago mensual');
+    expect(screen.queryByText('Su cuenta está bloqueada')).toBeNull();
   });
 
   it('cannot re-choose the plan it is on, at the period it pays', async () => {
@@ -151,23 +222,43 @@ describe('SubscriptionView', () => {
 
   it('says why a change was refused, and keeps the plan', async () => {
     show(SUBSCRIPTION, {
-      'PATCH /api/subscription': {
+      ...transferQuote('essential', 'monthly', 475),
+      'POST /api/subscription/transfer': {
         status: 409,
         body: {
           error: {
             code: 'CONFLICT',
             message:
-              'Tiene 3 usuarios activos y ese plan incluye 1. Desactive usuarios antes de cambiar.',
+              'Tiene 3 usuarios activos y el plan elegido incluye 1. Desactive usuarios antes de cambiar.',
           },
         },
       },
     });
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Elegir Esencial' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Cambiar a Esencial' }));
+    const dialog = await screen.findByRole('dialog');
+    await within(dialog).findByText('Banco Popular, cuenta 123456');
+    fireEvent.click(within(dialog).getByRole('checkbox'));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Ya transferí RD$475' }));
 
-    expect((await screen.findByRole('alert')).textContent).toContain('Desactive usuarios');
-    expect(within(card('Pro')).getByText('Plan actual')).toBeDefined();
-    expect(screen.queryByRole('status')).toBeNull();
+    expect((await within(dialog).findByRole('alert')).textContent).toContain('Desactive usuarios');
+    // Nothing was reported as done.
+    expect(within(dialog).queryByText(/Confirmaremos su transferencia/)).toBeNull();
+  });
+
+  it('offers only what is on: a card when there is no account to send a transfer to, and nothing when neither is', async () => {
+    show(SUBSCRIPTION, {
+      '/api/subscription/transfer': {
+        status: 200,
+        body: { available: false, instructions: '', receiptPhone: '' },
+      },
+    });
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Cambiar a Max' }));
+
+    const dialog = await screen.findByRole('dialog');
+    expect(await within(dialog).findByText(/no hay una forma de pago disponible/)).toBeDefined();
+    expect(within(dialog).queryByRole('radio')).toBeNull();
   });
 
   it('offers no choice to an Organization whose plan its partner manages', async () => {
@@ -178,7 +269,7 @@ describe('SubscriptionView', () => {
     );
     expect(screen.queryByRole('button', { name: 'Cancelar suscripción' })).toBeNull();
     expect(screen.queryByRole('radio')).toBeNull();
-    expect(screen.queryByRole('button', { name: /Elegir/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Cambiar a|Elegir/ })).toBeNull();
   });
 
   it('shows a partner what it owes, besides its plan', async () => {
@@ -187,14 +278,12 @@ describe('SubscriptionView', () => {
       period: SUBSCRIPTION.period,
       platform: {
         plan: 'partner',
-        billingInterval: 'monthly',
         charge: { price: 1500, discountAmount: 0, total: 1500 },
         transactions: { used: 0, included: 3000, extra: 0 },
         overageAmount: 0,
-        packs: 0,
       },
       customers: [],
-      totals: { monthly: 1500, annual: 0 },
+      totals: { monthly: 1500 },
     };
     show(
       { ...SUBSCRIPTION, plan: 'partner' },
@@ -226,7 +315,7 @@ describe('SubscriptionView', () => {
 
     expect(await screen.findByText('Plan Socio · pago mensual')).toBeDefined();
     expect(screen.getByText(/Su plan es el de socio/)).toBeDefined();
-    expect(screen.queryByRole('button', { name: /Elegir/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Cambiar a|Elegir/ })).toBeNull();
     expect(screen.queryByRole('radio')).toBeNull();
   });
 
@@ -246,7 +335,7 @@ describe('SubscriptionView', () => {
     });
 
     expect(await screen.findByText(/Su plan es personalizado/)).toBeDefined();
-    expect(screen.queryByRole('button', { name: /Elegir/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Cambiar a|Elegir/ })).toBeNull();
   });
 });
 

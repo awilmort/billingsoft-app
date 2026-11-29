@@ -12,10 +12,8 @@ import {
   BillingTable,
   ChargeStatusBadge,
   CheckboxField,
-  currentPeriod,
   EmptyRow,
   Pager,
-  previousPeriod,
   Th,
   usePeriodLabel,
   useRefreshBilling,
@@ -60,12 +58,11 @@ export function ChargesTab({ issuerReady }: { issuerReady: boolean }) {
         page,
       }),
   });
-  const monthToCharge = previousPeriod(currentPeriod());
   const run = useMutation({
     mutationFn: platformApi.runBilling,
     onSuccess: async (summary) => {
       setConfirmingRun(false);
-      setNotice(t('runDone', { ...summary, month: periodLabel(summary.period) }));
+      setNotice(t('runDone', summary));
       await refresh();
     },
   });
@@ -242,7 +239,7 @@ export function ChargesTab({ issuerReady }: { issuerReady: boolean }) {
       >
         <DialogContent
           title={t('runTitle')}
-          description={t('runBody', { month: periodLabel(monthToCharge) })}
+          description={t('runBody')}
           closeLabel={tCommon('close')}
         >
           <FormError error={run.error} />

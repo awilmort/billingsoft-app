@@ -8,7 +8,7 @@ import {
 } from '@billingsoft/shared';
 import { daysBetween, dominicanDate } from '../../lib/dominicanTime';
 import type { OrganizationDocument } from '../../tenancy/organizationResolution';
-import { PLAN_NAME_ES } from '../billing/charges.service';
+import { PLAN_NAME_ES } from '../billing/chargeLines';
 import { billingOf } from '../subscriptions/billing';
 import { cardQuote, type CardFee } from './cardPricing';
 

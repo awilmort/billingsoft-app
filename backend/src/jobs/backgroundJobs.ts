@@ -22,6 +22,7 @@ import { createIssuing } from '../modules/documents/issuing.service';
 import { createEcfSigning } from '../modules/ecf/ecfSigning';
 import { createCharges } from '../modules/billing/charges.service';
 import { createIssuerResolver } from '../modules/billing/issuer';
+import { createLocks } from '../modules/billing/locks';
 import { createPayments } from '../modules/billing/payments.service';
 import { createPriceChanges } from '../modules/billing/priceChanges.service';
 import { createCollections } from '../modules/collections/collections.service';
@@ -49,10 +50,10 @@ export const APPROVAL_DELIVERY_INTERVAL_MS = 30_000;
 /** How often the contingency job tries to send what was issued while DGII was unreachable. */
 export const CONTINGENCY_RETRY_INTERVAL_MS = 60_000;
 /**
- * How often the monthly billing job looks for Organizations without a charge for the month that
- * ended. Idempotent, so a missed hour (or a server that was down on the 1st) catches up by itself.
+ * How often the billing job looks for plans whose cycle has started without a charge. Idempotent,
+ * so a missed hour (or a server that was down the day a cycle started) catches up by itself.
  */
-export const MONTHLY_BILLING_INTERVAL_MS = 60 * 60_000;
+export const BILLING_CYCLES_INTERVAL_MS = 60 * 60_000;
 /** How often the job looks for e-CF of payments to email, and for ones DGII rejected. */
 export const BILLING_RECEIPTS_INTERVAL_MS = 60_000;
 /** How often HandyPay's waiting and failed events are applied again. */
@@ -231,12 +232,16 @@ export function startBackgroundJobs(
 
   if (billing && payments) {
     const charges = createCharges({ logger, now, emailSender, appOrigin: billing.appOrigin });
+    const locks = createLocks({ logger, now, emailSender, appOrigin: billing.appOrigin });
     jobs.push(
       runPeriodically(
-        { name: 'monthly-billing', intervalMs: MONTHLY_BILLING_INTERVAL_MS, logger },
+        { name: 'billing-cycles', intervalMs: BILLING_CYCLES_INTERVAL_MS, logger },
         async () => {
-          const summary = await charges.runMonthly('system:billing', directoryRnc);
-          if (summary.created > 0 || summary.failed > 0) logger.info(summary, 'Monthly billing');
+          const summary = await charges.run('system:billing', directoryRnc);
+          if (summary.created > 0 || summary.failed > 0) logger.info(summary, 'Billing cycles');
+          // What is unpaid past its due date and the days of grace locks its Organization.
+          const { locked } = await locks.sweep();
+          if (locked > 0) logger.info({ locked }, 'Organizations locked for an unpaid transfer');
         },
       ),
       runPeriodically(
@@ -246,7 +251,7 @@ export function startBackgroundJobs(
     );
   } else {
     logger.info(
-      'Monthly billing does not run by itself here (production, or BILLING_AUTORUN=true)',
+      'Billing cycles do not run by themselves here (production, or BILLING_AUTORUN=true)',
     );
   }
 

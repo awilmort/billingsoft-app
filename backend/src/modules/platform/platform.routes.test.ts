@@ -298,6 +298,20 @@ describe('POST /api/platform/organizations (provisioning)', () => {
     });
   });
 
+  it('refuses a partner that pays by the year: a partner is charged monthly', async () => {
+    const token = await loginOperator();
+
+    const res = await asOperator(token).post('/organizations', {
+      ...NEW_ORGANIZATION,
+      plan: 'partner',
+      billingInterval: 'annual',
+    });
+
+    expect(res.status).toBe(400);
+    expect(errorOf(res).fields).toHaveProperty('billingInterval');
+    expect(await Organization.countDocuments({ rnc: NEW_ORGANIZATION.rnc })).toBe(0);
+  });
+
   it('refuses a plan that is not in the catalog', async () => {
     const token = await loginOperator();
 
@@ -564,7 +578,7 @@ describe('GET /api/platform/organizations/:id/statement', () => {
     expect(partnerStatementResponseSchema.parse(res.body).statement).toMatchObject({
       platform: { plan: 'partner', charge: { total: 1500 } },
       customers: [{ plan: 'pro', charge: { price: 800, total: 560 } }],
-      totals: { monthly: 2060, annual: 0 },
+      totals: { monthly: 2060 },
     });
     expect(res.headers['cache-control']).toBe('no-store');
   });
@@ -640,6 +654,26 @@ describe('PATCH /api/platform/organizations/:id', () => {
       { plan: { from: before, to: 'partner' } },
       { plan: { from: 'partner', to: 'essential' } },
     ]);
+  });
+
+  it('never makes a partner pay by the year, whether it becomes one or is one already', async () => {
+    await Organization.updateOne({ _id: org }, { billingInterval: 'annual' });
+
+    const becomes = await asOperator(token).patch(`/organizations/${String(org)}`, {
+      plan: 'partner',
+    });
+    await Organization.updateOne({ _id: org }, { plan: 'partner', billingInterval: 'monthly' });
+    const switches = await asOperator(token).patch(`/organizations/${String(org)}`, {
+      billingInterval: 'annual',
+    });
+    const monthly = await asOperator(token).patch(`/organizations/${String(org)}`, {
+      plan: 'partner',
+      billingInterval: 'monthly',
+    });
+
+    expect([becomes.status, switches.status, monthly.status]).toEqual([409, 409, 200]);
+    expect(errorOf(becomes).fields).toHaveProperty('billingInterval');
+    expect((await Organization.findById(org))!.billingInterval).toBe('monthly');
   });
 
   it('refuses the partner plan to a partner’s customer, which cannot be a partner', async () => {

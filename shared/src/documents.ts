@@ -254,6 +254,8 @@ export const documentSummarySchema = z.object({
   buyerForeignId: z.string().optional(),
   /** The NCF of the document it modifies, e.g. a note's. */
   referencedNcf: z.string().optional(),
+  /** The integrator's own identifier for it (a POS ticket number), when it sent one. */
+  externalRef: z.string().optional(),
   /** `MontoTotal`, DOP. */
   total: z.string(),
   status: documentStatusSchema,
@@ -330,6 +332,8 @@ export const documentFiltersSchema = z
     /** Issued on or before this day. */
     to: calendarDateSchema.optional(),
     q: blankToAbsent(z.string().trim().max(13, 'Un e-NCF tiene 13 caracteres.')),
+    /** The integrator's own identifier, exactly (the API's: find a ticket whose answer was lost). */
+    externalRef: blankToAbsent(z.string().trim().max(100)),
   })
   .refine((filters) => !(filters.from && filters.to && filters.from > filters.to), {
     path: ['to'],

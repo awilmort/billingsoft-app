@@ -1,3 +1,4 @@
+import { TRANSFER_CHARGE_KINDS } from '@billingsoft/shared';
 import { Organization } from '../organizations/organization.model';
 import type { Types } from 'mongoose';
 import { BillingCharge } from './billingCharge.model';
@@ -28,7 +29,11 @@ export async function takeBackCardCharge(chargeId: Types.ObjectId, now: () => Da
   }
   // It stays on record as refunded (the customer sees it was given back, not that it vanished).
   await BillingCharge.updateOne(
-    { _id: chargeId, kind: { $ne: 'monthly' }, status: { $nin: ['void', 'refunded'] } },
+    {
+      _id: chargeId,
+      kind: { $nin: [...TRANSFER_CHARGE_KINDS] },
+      status: { $nin: ['void', 'refunded'] },
+    },
     { $set: { status: 'refunded', isCurrent: false, paidAmount: 0, balance: 0 } },
   );
 }

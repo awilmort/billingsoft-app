@@ -127,13 +127,59 @@ describe('the charges list', () => {
   });
 });
 
-describe('running the monthly billing', () => {
-  it('asks first, naming the month it will charge and that it emails each Organization', async () => {
-    const fetchMock = show();
-    fireEvent.click(await screen.findByRole('button', { name: 'Ejecutar el cobro mensual' }));
+describe('the lines of a charge', () => {
+  it('has one line for each plan a partner’s customers use, with how many are on it and the price of each', async () => {
+    const partnerCharge: Charge = {
+      ...CHARGE,
+      lines: [
+        {
+          kind: 'plan',
+          description: 'Tarifa de plataforma BillingSoft — plan Socio (13/11/2026 al 12/12/2026)',
+          quantity: 1,
+          amount: 1500,
+        },
+        {
+          kind: 'plan',
+          description: 'Clientes — plan Pro (13/11/2026 al 12/12/2026), descuento 30%',
+          quantity: 35,
+          amount: 19_600,
+        },
+        {
+          kind: 'overage',
+          description: 'Transacciones adicionales de clientes × RD$4.75 (13/10/2026 al 12/11/2026)',
+          quantity: 5,
+          amount: 23.75,
+        },
+      ],
+    };
+    show([partnerCharge], {
+      [`${BILLING_API}/charges/c1`]: { status: 200, body: { charge: partnerCharge, payments: [] } },
+    });
+
+    fireEvent.click(await screen.findByRole('button', { name: /COB-000001/ }));
 
     const dialog = await screen.findByRole('dialog');
-    expect(within(dialog).getByText(/cobro de octubre de 2026/)).toBeDefined();
+    const pro = within((await within(dialog).findByText(/Clientes — plan Pro/)).closest('li')!);
+    expect(pro.getByText('35 × RD$560')).toBeDefined();
+    expect(pro.getByText('RD$19,600')).toBeDefined();
+    expect(within(dialog).getByText('5 × RD$4.75')).toBeDefined();
+    // The platform fee is one, and says nothing of quantity.
+    const fee = within(
+      within(dialog)
+        .getByText(/Tarifa de plataforma/)
+        .closest('li')!,
+    );
+    expect(fee.queryByText(/×/)).toBeNull();
+  });
+});
+
+describe('running the billing', () => {
+  it('asks first, saying what it will charge and that it emails each Organization', async () => {
+    const fetchMock = show();
+    fireEvent.click(await screen.findByRole('button', { name: 'Ejecutar el cobro' }));
+
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText(/cada plan cuyo ciclo ya empezó/)).toBeDefined();
     expect(within(dialog).getByText(/le envía un correo/)).toBeDefined();
     expect(requestsMade(fetchMock).some((request) => request.startsWith('POST'))).toBe(false);
   });
@@ -142,15 +188,15 @@ describe('running the monthly billing', () => {
     const fetchMock = show([CHARGE], {
       [`POST ${BILLING_API}/charges/run`]: {
         status: 200,
-        body: { period: '2026-10', created: 3, existing: 1, skipped: 2, failed: 0 },
+        body: { created: 3, existing: 1, skipped: 2, failed: 0 },
       },
     });
-    fireEvent.click(await screen.findByRole('button', { name: 'Ejecutar el cobro mensual' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Ejecutar el cobro' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Ejecutar ahora' }));
 
     expect(
       await screen.findByText(
-        'octubre de 2026: 3 cobradas, 1 ya tenían cobro, 2 sin nada que cobrar, 0 con error.',
+        '3 cobros creados, 1 ya tenían cobro, 2 sin nada que cobrar, 0 con error.',
       ),
     ).toBeDefined();
     expect(requestsMade(fetchMock)).toContain(`POST ${BILLING_API}/charges/run`);
@@ -159,7 +205,7 @@ describe('running the monthly billing', () => {
 
   it('can be cancelled without running anything', async () => {
     const fetchMock = show();
-    fireEvent.click(await screen.findByRole('button', { name: 'Ejecutar el cobro mensual' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Ejecutar el cobro' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Cancelar' }));
 
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
@@ -183,18 +229,16 @@ describe('generating a charge by hand', () => {
     return { fetchMock, dialog };
   };
 
-  it('offers the Organizations and the month that just ended, and creates the charge', async () => {
+  it('offers the Organizations, and creates the charges its cycles owe', async () => {
     const { fetchMock, dialog } = await open({
       charge: { ...CHARGE, id: 'c2', number: 'COB-000002' },
       created: true,
     });
-    expect((within(dialog).getByLabelText('Mes') as HTMLInputElement).value).toBe('2026-10');
-
     fireEvent.click(within(dialog).getByRole('button', { name: 'Generar cobro' }));
 
     expect(await screen.findByText('Cobro COB-000002 creado.')).toBeDefined();
     const index = requestsMade(fetchMock).indexOf(`POST ${BILLING_API}/charges/generate`);
-    expect(sentBody(fetchMock, index)).toEqual({ organizationId: 'o1', period: '2026-10' });
+    expect(sentBody(fetchMock, index)).toEqual({ organizationId: 'o1' });
     // And shows it.
     expect(await screen.findByText('Cobro COB-000002')).toBeDefined();
   });
@@ -202,7 +246,7 @@ describe('generating a charge by hand', () => {
   it.each([
     [
       { charge: { ...CHARGE, id: 'c2', number: 'COB-000002' }, created: false, reason: 'exists' },
-      'Ese mes ya estaba cobrado (COB-000002).',
+      'Ya estaba cobrado (COB-000002).',
     ],
     [
       { charge: null, created: false, reason: 'not_chargeable' },
@@ -210,7 +254,7 @@ describe('generating a charge by hand', () => {
     ],
     [
       { charge: null, created: false, reason: 'nothing_to_charge' },
-      'No hay nada que cobrarle por ese mes.',
+      'No hay nada que cobrarle todavía: su próximo ciclo aún no empieza.',
     ],
   ])('says what came of it: %o', async (response, message) => {
     const { dialog } = await open(response, 200);
@@ -230,21 +274,21 @@ describe('generating a charge by hand', () => {
     ).toBe(true);
   });
 
-  it('shows the API’s refusal, such as a month that has not ended', async () => {
+  it('shows the API’s refusal next to the Organization', async () => {
     const { dialog } = await open(
       {
         error: {
-          code: 'CONFLICT',
-          message: 'El mes no ha terminado: solo se cobra un mes ya cerrado.',
-          fields: { period: 'El mes no ha terminado.' },
+          code: 'NOT_FOUND',
+          message: 'Organización no encontrada.',
+          fields: { organizationId: 'Organización no encontrada.' },
         },
       },
-      409,
+      404,
     );
 
     fireEvent.click(within(dialog).getByRole('button', { name: 'Generar cobro' }));
 
-    expect(await within(dialog).findByText('El mes no ha terminado.')).toBeDefined();
+    expect(await within(dialog).findAllByText('Organización no encontrada.')).not.toHaveLength(0);
   });
 });
 

@@ -16,7 +16,7 @@ export type NewOrganization = Pick<
   Partial<
     Pick<
       OrganizationAttributes,
-      'ambiente' | 'partnerId' | 'externalRef' | 'billingInterval' | 'trialEndsAt'
+      'ambiente' | 'partnerId' | 'externalRef' | 'billingInterval' | 'trialEndsAt' | 'contract'
     >
   >;
 

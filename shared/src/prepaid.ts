@@ -39,9 +39,25 @@ export const PARTNER_TRIAL_MAX_TENANTS = 3;
 export const PARTNER_TRIAL_MAX_DOCUMENTS = 20;
 export const PARTNER_TRIAL_MAX_DOCUMENTS_PER_TENANT = 10;
 
+/**
+ * A customer a partner adds part-way through the partner's cycle is charged for the days left in
+ * it, prorated: at once, in a charge of its own, when `PRORATION_MIN_DAYS` or more are left, and on
+ * the partner's next monthly charge when fewer are. Its full plan starts with that next charge,
+ * and it has all the transactions of its plan from the day it is added, as the partner's cycle is
+ * the one they are counted in.
+ */
+export const PRORATION_MIN_DAYS = 15;
+
 /** The fewest and the most transactions one pack holds. A card payment has a fixed cost of its own. */
 export const MIN_PACK_TRANSACTIONS = 20;
 export const MAX_PACK_TRANSACTIONS = 10_000;
+
+/**
+ * Days after a charge to pay by transfer is due that it may stay unpaid before its Organization is
+ * locked: an operator confirms transfers by hand, and a few days are for the customer to send the
+ * receipt and for that to be looked at. The charge's due date itself is set in the billing settings.
+ */
+export const TRANSFER_OVERDUE_LOCK_DAYS = 3;
 
 /** How far ahead of a price change its Organizations must be told. */
 export const PRICE_CHANGE_MIN_NOTICE_DAYS = 30;

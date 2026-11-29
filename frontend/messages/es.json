@@ -1133,6 +1133,17 @@
       "trialTitle": "Prueba gratis",
       "trialHint": "Cuando la organización se suscriba, marque la prueba como terminada.",
       "endTrial": "Marcar como suscrita",
+      "customTitle": "Plan personalizado",
+      "customHint": "Un contrato para un volumen que el plan más grande no cubre: se cobra por adelantado, por transferencia, y las transacciones adicionales del mes van en el cobro siguiente. Si la organización lo pidió, esto lo responde. Si paga con tarjeta, se le detiene el cobro automático.",
+      "customCurrent": "Contrato actual: {count, number} transacciones al mes por {price}, desde el {date}.",
+      "customRequested": "Pidió un plan personalizado de {count, number} transacciones al mes el {date}.",
+      "customDecline": "Rechazar solicitud",
+      "customTransactions": "Transacciones al mes",
+      "customTransactionsHint": "Desde {min, number}, en pasos de {step, number}.",
+      "customPrice": "Precio al mes (opcional)",
+      "customPriceHint": "Vacío: el de la lista, {price}.",
+      "customAssign": "Asignar plan personalizado",
+      "customResize": "Cambiar el contrato",
       "discountTitle": "Descuento",
       "discountHint": "Se descuenta del precio del plan en cada cobro, hasta que se quite. No afecta el precio de las transacciones adicionales.",
       "discountKind": "Tipo de descuento",
@@ -1144,7 +1155,21 @@
       "saveDiscount": "Guardar descuento",
       "removeDiscount": "Quitar descuento",
       "discountCustom": "Un plan personalizado no tiene precio publicado que descontar.",
-      "discountPartner": "Este cliente de un socio ya tiene el precio de mayorista: no admite otro descuento."
+      "discountPartner": "Este cliente de un socio ya tiene el precio de mayorista: no admite otro descuento.",
+      "lock": {
+        "title": "Bloqueo",
+        "open": "Esta organización puede emitir. Bloquéela si el pago de una transferencia no fue lo que dijo el cliente: no podrá emitir hasta que la desbloquee, y sus documentos y sus datos siguen disponibles.",
+        "reason": {
+          "overdue": "Bloqueada el {date}: un cobro por transferencia venció sin confirmarse",
+          "operator": "Bloqueada por un operador el {date}"
+        },
+        "by": "Por {by}",
+        "overdueHelp": "Se desbloquea sola al confirmar el pago del cobro (Facturación → Solicitudes) o al anularlo.",
+        "unlock": "Desbloquear",
+        "note": "Motivo y lo acordado con el cliente",
+        "noteHelp": "Queda en el registro. El cliente no lo ve.",
+        "lock": "Bloquear la cuenta"
+      }
     },
     "ambientes": {
       "testecf": "Pruebas (testecf)",
@@ -1212,6 +1237,7 @@
       "tabs": {
         "charges": "Cobros",
         "payments": "Pagos",
+        "requests": "Solicitudes",
         "organizations": "Organizaciones",
         "plans": "Planes y precios",
         "settings": "Configuración",
@@ -1239,6 +1265,8 @@
         "collectedHint": "{month} · {count, plural, one {1 pago} other {# pagos}}",
         "ecf": "e-CF por revisar",
         "ecfHint": "Sin emitir, rechazados o sin confirmar",
+        "requests": "{count, plural, one {Hay 1 solicitud esperando respuesta} other {Hay # solicitudes esperando respuesta}}: un plan personalizado, una cancelación o una transferencia por confirmar.",
+        "answer": "Ver solicitudes",
         "issuerNotReady": "La organización emisora de BillingSoft no está lista. Los pagos se registran, pero su e-CF espera a que lo esté.",
         "setUp": "Ver configuración",
         "notIssued": "{count, plural, one {Hay 1 pago sin e-CF.} other {Hay # pagos sin e-CF.}}",
@@ -1270,24 +1298,58 @@
         "overdue": "Vencido",
         "empty": "Ningún cobro coincide.",
         "pay": "Registrar pago",
-        "run": "Ejecutar el cobro mensual",
-        "runTitle": "¿Ejecutar el cobro mensual?",
-        "runBody": "Crea el cobro de {month} para cada organización que aún no lo tenga, y le envía un correo con el detalle. Es seguro repetirlo: no duplica cobros.",
+        "run": "Ejecutar el cobro",
+        "runTitle": "¿Ejecutar el cobro?",
+        "runBody": "Crea los cobros de cada plan cuyo ciclo ya empezó y aún no tiene cobro, y le envía un correo con el detalle. Se hace solo cada hora; es seguro repetirlo: no duplica cobros.",
         "runConfirm": "Ejecutar ahora",
-        "runDone": "{month}: {created} cobradas, {existing} ya tenían cobro, {skipped} sin nada que cobrar, {failed} con error.",
+        "runDone": "{created} cobros creados, {existing} ya tenían cobro, {skipped} sin nada que cobrar, {failed} con error.",
         "generate": "Generar un cobro"
+      },
+      "requests": {
+        "description": "Lo que las organizaciones le han pedido a BillingSoft y espera una respuesta: un plan personalizado (asígnele el tamaño y el precio, o recházelo), cancelar un plan que no se paga con tarjeta (termínelo) o una transferencia que dicen haber hecho (búsquela en el banco: confírmela o recházela). Al responder, sale de la lista.",
+        "caption": "Solicitudes esperando respuesta",
+        "loading": "Cargando…",
+        "empty": "No hay solicitudes esperando respuesta.",
+        "columns": {
+          "organization": "Organización",
+          "request": "Solicitud",
+          "date": "Fecha"
+        },
+        "customPlan": "Plan personalizado de {count, number} transacciones al mes",
+        "cancellation": "Cancelar su plan",
+        "answer": "Responder",
+        "transfer": "Transferencia de {amount} para el cobro {number}, que vence el {date}",
+        "open": "Abrir organización",
+        "approve": {
+          "action": "Confirmar",
+          "title": "Confirmar la transferencia",
+          "description": "{organization} dice haber transferido {amount} para el cobro {number}. Confírmela solo si la ve en el banco.",
+          "reference": "Referencia del banco",
+          "referenceHelp": "El número de la transferencia, tal como aparece en el banco.",
+          "date": "Día en que llegó",
+          "notes": "Notas",
+          "willRecord": "Se registra el pago contra el cobro y se emite su e-CF. Si la cuenta estaba bloqueada por este cobro, se desbloquea.",
+          "confirm": "Confirmar y registrar el pago"
+        },
+        "reject": {
+          "action": "Rechazar",
+          "title": "Rechazar la transferencia",
+          "description": "No ve en el banco la transferencia de {amount} de {organization} para el cobro {number}. La organización recibe el motivo.",
+          "reason": "Motivo",
+          "reasonHelp": "Por ejemplo: no llegó a la cuenta, el monto no coincide. El cobro sigue pendiente; si hace falta, hable con el cliente y, si decide, bloquee la cuenta desde su ficha.",
+          "confirm": "Rechazar"
+        }
       },
       "generate": {
         "title": "Generar un cobro",
-        "description": "Crea el cobro de un mes ya terminado para una organización. Si ya lo tiene, no se crea otro.",
+        "description": "Crea los cobros que una organización debe por los ciclos de su plan que ya empezaron. Si ya los tiene, no se crea otro.",
         "organization": "Organización",
         "choose": "Elija una organización",
-        "month": "Mes",
         "submit": "Generar cobro",
         "created": "Cobro {number} creado.",
-        "existed": "Ese mes ya estaba cobrado ({number}).",
-        "notChargeable": "BillingSoft no cobra a esa organización: está en prueba, tiene un plan personalizado, es cliente de un socio o es la propia BillingSoft.",
-        "nothing": "No hay nada que cobrarle por ese mes."
+        "existed": "Ya estaba cobrado ({number}).",
+        "notChargeable": "BillingSoft no cobra a esa organización: está en prueba, paga con tarjeta, tiene un plan a cotizar, es cliente de un socio (lo paga su socio) o es la propia BillingSoft.",
+        "nothing": "No hay nada que cobrarle todavía: su próximo ciclo aún no empieza."
       },
       "charge": {
         "title": "Cobro {number}",
@@ -1312,10 +1374,10 @@
         "voided": "Cobro anulado.",
         "voidedWhy": "Anulado: {reason}",
         "discount": "Descuento {amount}",
-        "customer": "Cliente: {name}",
         "payLink": "Enviar enlace de pago",
         "payLinkSent": "Enlace de pago enviado por correo.",
-        "payLinkNoEmail": "El enlace de pago se creó, pero la organización no tiene un correo al que enviarlo."
+        "payLinkNoEmail": "El enlace de pago se creó, pero la organización no tiene un correo al que enviarlo.",
+        "quantity": "{count, number} × {unit}"
       },
       "record": {
         "title": "Registrar pago",
@@ -1421,13 +1483,18 @@
         "packs": "{count} transacciones compradas",
         "manualBadge": "A mano",
         "cancellationRequested": "Pidió cancelar",
+        "customPlanRequested": "Pidió plan personalizado de {count, number}",
         "manual": "Cobrar a mano",
-        "manualHelp": "Un operador le cobra cada mes (transferencia, depósito) y registra sus pagos. No paga con tarjeta ni se bloquea por no pagar. Para los pocos clientes que no están en tarjeta.",
+        "manualHelp": "Paga por transferencia: sus cobros los confirma un operador a mano (la eligió el cliente, o se la puso un operador). Si un cobro vence y no se confirma, se bloquea.",
         "grantTitle": "Dar tiempo",
         "grantHelp": "Extiende lo que tiene pagado, sin cobro: una cortesía, un pago recibido por otra vía o un error corregido. Se guarda con el motivo.",
         "grantDays": "Días",
         "grantReason": "Motivo",
-        "grantAction": "Dar tiempo"
+        "grantAction": "Dar tiempo",
+        "lock": {
+          "overdue": "Bloqueada: transferencia sin confirmar",
+          "operator": "Bloqueada por un operador"
+        }
       },
       "plans": {
         "help": "Precios mensuales en pesos dominicanos, antes de ITBIS. Un cambio de precio solo alcanza a las organizaciones que se suscriban o cambien de plan desde ahora: cada una conserva el precio que contrató.",
@@ -1453,7 +1520,7 @@
         "notifyEmail": "Correo para avisos de e-CF",
         "notifyHelp": "Aquí se avisa cuando no se puede emitir el e-CF de un pago o la DGII lo rechaza. Vacío: a nadie.",
         "instructions": "Cómo pagar (va en el correo del cobro)",
-        "instructionsHelp": "Banco, número de cuenta, la referencia que debe indicar…",
+        "instructionsHelp": "Banco, tipo y número de cuenta, nombre de la cuenta, la referencia que debe indicar… Es lo que ven en el correo del cobro y al elegir pagar por transferencia. Vacío: no se ofrece la transferencia.",
         "saved": "Configuración guardada.",
         "ecfNote": "El e-CF se emite al registrar un pago, nunca por calendario.",
         "issuer": {
@@ -1502,7 +1569,9 @@
         },
         "cardFeePercent": "Cargo del procesador (%)",
         "cardFeeFixed": "Cargo fijo del procesador (RD$)",
-        "cardFeeHelp": "Lo que cobra el procesador de pagos por cada cobro con tarjeta (HandyPay: 4.9 % + US$0.40, que son unos RD$24 al cambio de hoy: revíselo). Lo paga el cliente: se suma como una línea al cobro y al e-CF, para que BillingSoft reciba el precio del plan completo."
+        "cardFeeHelp": "Lo que cobra el procesador de pagos por cada cobro con tarjeta (HandyPay: 4.9 % + US$0.40, que son unos RD$24 al cambio de hoy: revíselo). Lo paga el cliente: se suma como una línea al cobro y al e-CF, para que BillingSoft reciba el precio del plan completo.",
+        "receiptPhone": "Móvil para enviar el comprobante",
+        "receiptPhoneHelp": "Se muestra a quien paga por transferencia: a este número envía el comprobante para que lo confirmen."
       },
       "priceChanges": {
         "title": "Cambios de precio para suscriptores actuales",
@@ -2004,6 +2073,12 @@
         },
         "max": {
           "description": "Para un negocio con más usuarios y más volumen."
+        },
+        "business": {
+          "description": "Para un negocio que emite miles de comprobantes al mes."
+        },
+        "scale": {
+          "description": "Para un negocio de alto volumen, con varias cajas o sucursales."
         }
       },
       "perMonth": "/mes",
@@ -2023,8 +2098,8 @@
       },
       "custom": {
         "title": "Personalizado",
-        "description": "¿Necesita más usuarios o más transacciones, o conectar otros sistemas? Le preparamos una propuesta a la medida.",
-        "cta": "Solicitar propuesta"
+        "description": "¿Emite más de {max, number} transacciones al mes? Desde {min, number}, en pasos de {step, number}, a {stepPrice} al mes por cada paso. Se paga por transferencia, por adelantado, y nunca se bloquea la emisión: las transacciones adicionales se cobran en la siguiente factura.",
+        "cta": "Solicitar plan personalizado"
       },
       "extra": {
         "title": "Si necesita más, le ofrecemos más",
@@ -2352,6 +2427,8 @@
       "essential": "Esencial",
       "pro": "Pro",
       "max": "Max",
+      "business": "Business",
+      "scale": "Scale",
       "partner": "Socio",
       "custom": "Personalizado"
     },
@@ -2374,6 +2451,19 @@
     "extra": "{count, plural, one {1 transacción adicional} other {# transacciones adicionales}}: {amount} ({unit} cada una).",
     "extraNoAmount": "{count, plural, one {1 transacción adicional} other {# transacciones adicionales}}.",
     "usersFull": "Su plan no tiene más usuarios disponibles.",
+    "remaining": "{count, plural, =0 {No le quedan transacciones incluidas en este período.} one {Le queda 1 transacción incluida en este período.} other {Le quedan # transacciones incluidas en este período.}}",
+    "addMorePrice": "Cada transacción adicional cuesta {unit}.",
+    "recommendation": "En este período su plan le ha costado {current}. Con el plan {plan} ({count, number} transacciones al mes) habría pagado {price}: le conviene cambiar.",
+    "recommendationCustom": "En este período su plan le ha costado {current}. Con un plan personalizado de {count, number} transacciones al mes habría pagado {price}: le conviene pedirlo.",
+    "customRequest": {
+      "title": "Plan personalizado",
+      "lead": "¿Emite más de {max, number} transacciones al mes? Pida un plan a su medida: dígannos cuántas necesita y una persona de BillingSoft le confirma el precio y la fecha de inicio. Se paga por transferencia, por adelantado, y nunca se bloquea la emisión.",
+      "label": "Transacciones al mes",
+      "hint": "Desde {min, number}, en pasos de {step, number}. Costaría {price} al mes.",
+      "submit": "Solicitar plan personalizado",
+      "requested": "Pidió un plan personalizado de {count, number} transacciones al mes el {date}. Una persona de BillingSoft le escribirá con el precio y la fecha de inicio. Su plan actual sigue funcionando.",
+      "withdraw": "Retirar solicitud"
+    },
     "billedByPartner": "Su plan lo cobra su proveedor; BillingSoft no le factura.",
     "discounted": "Con su descuento de {discount} (−{amount} sobre {price}), el plan se cobra a {total} {interval, select, annual {por año} other {por mes}}.",
     "page": {
@@ -2450,7 +2540,13 @@
       "pay": "Pagar con tarjeta",
       "kind": {
         "subscription": "Suscripción",
-        "pack": "Transacciones adicionales"
+        "pack": "Transacciones adicionales",
+        "proration": "Clientes agregados (prorrateo)"
+      },
+      "transfer": {
+        "report": "Ya pagué por transferencia",
+        "pending": "Transferencia en revisión",
+        "rejected": "No pudimos confirmar su transferencia: {reason}"
       }
     },
     "graceShort": "No pudimos cobrar su renovación. Puede seguir emitiendo unos días mientras se reintenta.",
@@ -2475,7 +2571,7 @@
       "locked": {
         "trial_ended": {
           "title": "Su prueba gratuita terminó",
-          "body": "Para seguir emitiendo comprobantes, elija un plan y pague con tarjeta. Sus documentos y sus datos siguen disponibles."
+          "body": "Para seguir emitiendo comprobantes, elija un plan y pague. Sus documentos y sus datos siguen disponibles."
         },
         "payment_required": {
           "title": "BillingSoft está en pausa para su organización",
@@ -2484,6 +2580,14 @@
         "canceled": {
           "title": "Canceló su suscripción",
           "body": "Su suscripción se canceló y el período que pagó terminó. Para seguir emitiendo comprobantes, suscríbase de nuevo. Sus documentos, sus datos y las transacciones que compró siguen disponibles."
+        },
+        "overdue": {
+          "title": "Su cuenta está bloqueada",
+          "body": "No hemos podido confirmar el pago de un cobro por transferencia que ya venció. Envíenos el comprobante o escríbanos: la desbloqueamos en cuanto lo confirmemos. Sus documentos y sus datos siguen disponibles."
+        },
+        "operator": {
+          "title": "Su cuenta está bloqueada",
+          "body": "BillingSoft bloqueó su cuenta. Escríbanos para resolverlo. Sus documentos y sus datos siguen disponibles."
         }
       }
     },
@@ -2497,7 +2601,7 @@
     "subscribe": {
       "title": "Suscribirse al plan {plan}",
       "titlePriceChange": "Confirmar el nuevo precio",
-      "description": "Revise lo que va a pagar. Pago {interval}, con tarjeta.",
+      "description": "Revise lo que va a pagar. Pago {interval}.",
       "chargedToday": "Se cobran {amount} hoy, al ingresar la tarjeta.",
       "notToday": "No se le cobra nada hoy: lo que ya pagó sigue vigente. El primer cobro con esta suscripción es el {date}.",
       "renews": "{interval, select, annual {Se renueva automáticamente cada año, el mismo día, por el mismo monto.} other {Se renueva automáticamente el día {day} de cada mes, por el mismo monto.}}",
@@ -2507,7 +2611,19 @@
       "cancel": "Cancelar",
       "confirm": "Confirmar el nuevo precio",
       "pay": "Pagar {amount} con tarjeta",
-      "close": "Cerrar"
+      "close": "Cerrar",
+      "noMethod": "Por ahora no hay una forma de pago disponible. Escríbanos y le ayudamos.",
+      "method": {
+        "label": "Forma de pago",
+        "card": {
+          "title": "Tarjeta",
+          "help": "Se cobra sola en cada ciclo. El procesador cobra una comisión, que se suma al total."
+        },
+        "transfer": {
+          "title": "Transferencia bancaria",
+          "help": "Sin comisión. Usted transfiere en cada ciclo y nosotros confirmamos el pago."
+        }
+      }
     },
     "quote": {
       "itbis": "ITBIS",
@@ -2595,16 +2711,31 @@
       "startConfirm": "Sí, empezar a pagar",
       "cancel": "Ahora no",
       "close": "Cerrar"
+    },
+    "transfer": {
+      "where": "Dónde transferir",
+      "receipt": "Envíe el comprobante de la transferencia al {phone}.",
+      "startsToday": "El plan empieza hoy y se cobra completo. Puede usar BillingSoft desde ahora, sin esperar la confirmación.",
+      "everyCycle": "{interval, select, annual {Cada año, el mismo día, le enviaremos el cobro del plan para que transfiera de nuevo.} other {Cada mes, el mismo día, le enviaremos el cobro del plan para que transfiera de nuevo.}}",
+      "lockWarning": "Confirmamos cada transferencia a mano. Si pasan unos días del vencimiento de un cobro y no logramos confirmar su pago, su cuenta se bloquea hasta que se confirme: sus documentos y sus datos siguen disponibles.",
+      "changeNote": "Cambiar de plan se cobra completo hoy y su ciclo empieza hoy. No se prorratea: no se devuelve lo que no usó del plan anterior. Si pagaba con tarjeta, esa suscripción se cancela.",
+      "termsLabel": "Acepto los términos y condiciones, incluido el cobro del plan en cada ciclo y el bloqueo de la cuenta si no se confirma el pago.",
+      "cancel": "Cancelar",
+      "sent": "Ya transferí {amount}",
+      "done": "Gracias. Confirmaremos su transferencia en cuanto la veamos en el banco. Mientras tanto, ya puede usar BillingSoft.",
+      "close": "Cerrar",
+      "reportTitle": "Informar su transferencia",
+      "reportHelp": "Transfiera {amount} para el cobro {number}, envíe el comprobante y pulse «Listo». Confirmaremos el pago.",
+      "reportDone": "Listo, ya transferí"
     }
   },
   "partnerStatement": {
+    "cycle": "Ciclo en curso: del {from} al {to}.",
     "title": "Estado de cuenta",
-    "lead": "Lo que BillingSoft factura por {month}, hasta ahora.",
+    "lead": "BillingSoft le hace un solo cobro por mes, por adelantado, con la tarifa de plataforma y el plan de cada cliente (una línea por plan, con cuántos clientes lo usan), más las transacciones adicionales del ciclo anterior. Aquí, el ciclo en curso.",
     "perMonth": "/mes",
-    "perYear": "/año",
     "quoted": "A cotizar",
-    "annualTotal": "Más {amount} por los planes pagados un año por adelantado, que vencen cuando empieza cada año.",
-    "caption": "Estado de cuenta de {month}: la tarifa de plataforma y el plan de cada cliente",
+    "caption": "Estado de cuenta: la tarifa de plataforma y el plan de cada cliente",
     "columns": {
       "name": "Concepto",
       "plan": "Plan",
@@ -2615,7 +2746,8 @@
     "platform": "Tarifa de plataforma",
     "platformDetail": "La organización del propio socio",
     "noCustomers": "Aún no hay clientes: el estado de cuenta es solo la tarifa de plataforma.",
-    "note": "El plan de cada cliente se cobra con {discount}% menos que el precio al público, y las transacciones adicionales cuestan su precio habitual. Un cliente desactivado deja de cobrarse. Aún no se factura nada: esta es la cifra que BillingSoft cobra."
+    "note": "El plan de cada cliente se cobra con {discount}% menos que el precio al público, y las transacciones adicionales cuestan su precio habitual. Un cliente que agrega a mitad del ciclo paga los días que le quedan: de inmediato si quedan 15 o más, y en su próximo cobro si quedan menos. Un cliente desactivado deja de cobrarse.",
+    "prorated": "Más {amount} por los días de este ciclo en que ya tenía a este cliente"
   },
   "invitation": {
     "title": "Invitación a una organización",

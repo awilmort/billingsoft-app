@@ -72,7 +72,14 @@ describe('PartnerPlan', () => {
   });
 
   it('shows the prices of the catalog it is given: an operator’s edit, not the ones it started from', () => {
-    const edited = planCatalog({ essential: 500, pro: 1000, max: 2000, partner: 2500 });
+    const edited = planCatalog({
+      essential: 500,
+      pro: 1000,
+      max: 2000,
+      business: 5000,
+      scale: 12_500,
+      partner: 2500,
+    });
     renderWithProviders(<PartnerPlan locale="es" catalog={edited} />);
 
     const fee = within(

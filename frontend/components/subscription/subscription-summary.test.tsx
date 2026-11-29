@@ -15,6 +15,7 @@ const SUBSCRIPTION: Subscription = {
   termsAccepted: true,
   priceChange: null,
   charge: { price: 8640, discountAmount: 0, total: 8640 },
+  recommendation: null,
   period: { start: '2026-11-01T04:00:00.000Z', end: '2026-12-01T04:00:00.000Z' },
   users: { used: 2, limit: 3 },
   transactions: {
@@ -67,6 +68,82 @@ describe('SubscriptionSummary', () => {
     expect(notice.textContent).toContain(
       '250 transacciones adicionales: RD$600 (RD$2.40 cada una)',
     );
+  });
+
+  it('says how many transactions are left and what one more costs', () => {
+    show();
+
+    expect(
+      screen.getByText(
+        'Le quedan 900 transacciones incluidas en este período. Cada transacción adicional cuesta RD$2.40.',
+      ),
+    ).toBeDefined();
+  });
+
+  it('says none are left once they are used', () => {
+    show({ transactions: { ...SUBSCRIPTION.transactions, used: 1000 } });
+
+    expect(screen.getByText(/No le quedan transacciones incluidas/)).toBeDefined();
+  });
+
+  it('recommends the plan that would have cost less, with what each cost', () => {
+    show({
+      plan: 'max',
+      transactions: {
+        used: 6000,
+        included: 3000,
+        extra: 3000,
+        overageUnitPrice: 1.5,
+        overageAmount: 4500,
+        packs: 0,
+      },
+      recommendation: {
+        plan: 'business',
+        transactions: 10_000,
+        monthlyPrice: 4500,
+        currentMonthTotal: 6000,
+      },
+    });
+
+    expect(
+      screen.getByText(
+        /su plan le ha costado RD\$6,000\. Con el plan Business \(10[.,]000 transacciones al mes\) habría pagado RD\$4,500/,
+      ),
+    ).toBeDefined();
+  });
+
+  it('recommends a custom plan beyond the largest', () => {
+    show({
+      recommendation: {
+        plan: 'custom',
+        transactions: 40_000,
+        monthlyPrice: 16_000,
+        currentMonthTotal: 17_500,
+      },
+    });
+
+    expect(
+      screen.getByText(
+        /plan personalizado de 40[.,]000 transacciones al mes habría pagado RD\$16,000/,
+      ),
+    ).toBeDefined();
+  });
+
+  it('shows no recommendation, nor prices, to an Organization its partner charges', () => {
+    show(
+      {
+        recommendation: {
+          plan: 'business',
+          transactions: 10_000,
+          monthlyPrice: 4500,
+          currentMonthTotal: 6000,
+        },
+      },
+      false,
+    );
+
+    expect(screen.queryByText(/habría pagado/)).toBeNull();
+    expect(screen.queryByText(/transacción adicional cuesta/)).toBeNull();
   });
 
   it('says nothing of a discount an Organization does not have', () => {

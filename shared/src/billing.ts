@@ -3,6 +3,7 @@ import { emailSchema } from './auth';
 import { documentStatusSchema } from './documents';
 import { LINE_TAXES } from './ecf';
 import {
+  accountLockReasonSchema,
   PRICED_PLAN_IDS,
   planDiscountSchema,
   planIdSchema,
@@ -75,8 +76,13 @@ export const billingSettingsSchema = z.object({
   dueDays: z.number().int().min(0).max(90),
   /** Told when a payment's e-CF cannot be issued or DGII rejects it; empty: nobody. */
   notifyEmail: z.string(),
-  /** Bank, account, the reference to quote…: in every charge email. */
+  /**
+   * Bank, account, the reference to quote…: in every charge email, and shown to an Organization
+   * that chooses to pay by transfer. Empty: transfers are not offered.
+   */
   paymentInstructions: z.string().max(2000),
+  /** The mobile number to send the receipt of a transfer to, so it can be confirmed. */
+  receiptPhone: z.string().max(30),
   /**
    * What the card processor keeps of each card payment, which the customer pays: a share of it
    * (percent) and a fixed amount in pesos. Added, as a line, to every card payment.
@@ -92,6 +98,7 @@ export const updateBillingSettingsRequestSchema = z
     dueDays: z.number().int('Use un número entero.').min(0).max(90, 'Máximo 90 días.'),
     notifyEmail: z.union([z.literal(''), emailSchema]),
     paymentInstructions: z.string().trim().max(2000, 'Máximo 2000 caracteres.'),
+    receiptPhone: z.string().trim().max(30, 'Máximo 30 caracteres.').optional(),
     cardFeePercent: z.number().min(0, 'No puede ser negativo.').max(20, 'Máximo 20%.').optional(),
     cardFeeFixed: z
       .number()
@@ -141,12 +148,20 @@ export type ChargeStatus = z.infer<typeof chargeStatusSchema>;
 export const CHARGE_LINE_KINDS = ['plan', 'overage', 'pack', 'fee'] as const;
 
 /**
- * What a charge is for: `monthly`, a month's charge in arrears (partners, custom plans);
- * `subscription`, a term paid in advance by card; `pack`, transactions bought by card.
+ * What a charge is for: `monthly`, a cycle of a plan charged in advance and paid by transfer (a
+ * custom contract, a partner and its customers, an Organization billed by hand), with the extra
+ * transactions of the cycle before; `proration`, a partner's new customer for the rest of the
+ * partner's cycle, charged at once (shared `partner.ts`, `PRORATION_MIN_DAYS`); `subscription`, a
+ * term paid in advance by card; `pack`, transactions bought by card.
  */
-export const CHARGE_KINDS = ['monthly', 'subscription', 'pack'] as const;
+export const CHARGE_KINDS = ['monthly', 'proration', 'subscription', 'pack'] as const;
 export const chargeKindSchema = z.enum(CHARGE_KINDS);
 export type ChargeKind = z.infer<typeof chargeKindSchema>;
+
+/** Charges paid by bank transfer, which an operator confirms; the others are paid by card. */
+export const TRANSFER_CHARGE_KINDS = ['monthly', 'proration'] as const;
+export const isTransferCharge = (kind: ChargeKind): boolean =>
+  (TRANSFER_CHARGE_KINDS as readonly ChargeKind[]).includes(kind);
 
 export const periodSchema = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Elija un mes (AAAA-MM).');
 
@@ -159,16 +174,17 @@ export const billedOrganizationSchema = z.object({
 export const chargeLineSchema = z.object({
   kind: z.enum(CHARGE_LINE_KINDS),
   description: z.string(),
-  /** Net, before ITBIS, after any discount. */
+  /**
+   * How many it is of: a partner's charge has one line for each plan its customers use, with the
+   * number of customers on it, and one for the extra transactions at each price, with how many.
+   */
+  quantity: z.number().int().min(1),
+  /** Net, before ITBIS, after any discount: for all `quantity` of it. */
   amount: z.number(),
   /** The discount taken off the line, and the pesos it came to. */
   discount: z
     .object({ kind: z.enum(['percent', 'amount']), value: z.number(), amount: z.number() })
     .optional(),
-  /** The share of the month charged, in the first month of a plan (0 to 1). */
-  proration: z.number().optional(),
-  /** On a partner's charge: the customer the line is for. */
-  customer: billedOrganizationSchema.optional(),
 });
 export type ChargeLine = z.infer<typeof chargeLineSchema>;
 
@@ -178,7 +194,10 @@ export const chargeSchema = z.object({
   number: z.string(),
   kind: chargeKindSchema,
   organization: billedOrganizationSchema,
+  /** The month its cycle starts in. */
   period: periodSchema,
+  /** `YYYY-MM-DD`: the day the cycle it charges starts, on a `monthly` charge. */
+  cycleStart: z.string().optional(),
   lines: z.array(chargeLineSchema),
   subtotal: z.number(),
   tax: billingTaxSchema,
@@ -289,7 +308,7 @@ export type VoidChargeRequest = z.infer<typeof voidChargeRequestSchema>;
 
 /** `POST /api/platform/billing/charges/generate`: one Organization's charge for a closed month. */
 export const generateChargeRequestSchema = z
-  .object({ organizationId: z.string().min(1, 'Elija una organización.'), period: periodSchema })
+  .object({ organizationId: z.string().min(1, 'Elija una organización.') })
   .strict();
 export type GenerateChargeRequest = z.infer<typeof generateChargeRequestSchema>;
 
@@ -309,7 +328,11 @@ export const chargeDetailResponseSchema = z.object({
 });
 export type ChargeDetailResponse = z.infer<typeof chargeDetailResponseSchema>;
 
-/** `POST …/charges/generate`: `created` is false when the month was already charged. */
+/**
+ * `POST …/charges/generate`: makes the charges an Organization's cycles that have started are
+ * owed, as the run does for everyone; `charge` is the latest, `created` is false when there was
+ * nothing new.
+ */
 export const generateChargeResponseSchema = z.object({
   charge: chargeSchema.nullable(),
   created: z.boolean(),
@@ -318,9 +341,8 @@ export const generateChargeResponseSchema = z.object({
 });
 export type GenerateChargeResponse = z.infer<typeof generateChargeResponseSchema>;
 
-/** `POST …/charges/run`: what the monthly run did for the month that just ended. */
+/** `POST …/charges/run`: what the run did: the cycles that had started and had no charge. */
 export const runBillingResponseSchema = z.object({
-  period: periodSchema,
   created: z.number(),
   existing: z.number(),
   skipped: z.number(),
@@ -333,6 +355,33 @@ export const paymentResponseSchema = z.object({ payment: paymentSchema, charge: 
 export type PaymentResponse = z.infer<typeof paymentResponseSchema>;
 
 // ─── Overview and Organizations ──────────────────────────────────────────────
+
+/**
+ * What an Organization asked of BillingSoft that an operator has to answer: a custom plan (assign
+ * it, or decline), to cancel a plan that is not on a card (end it), or a transfer it says it made
+ * (confirm it in the bank, or reject it). `GET …/requests`.
+ */
+export const BILLING_REQUEST_KINDS = ['custom_plan', 'cancellation', 'transfer'] as const;
+export const billingRequestSchema = z.object({
+  kind: z.enum(BILLING_REQUEST_KINDS),
+  organization: billedOrganizationSchema,
+  requestedAt: z.iso.datetime(),
+  /** For a custom plan, the monthly transactions it asked for. */
+  transactions: z.number().int().optional(),
+  /** For a transfer, which one to confirm in the bank, and the charge it pays. */
+  transfer: z
+    .object({
+      id: z.string(),
+      amount: z.number(),
+      charge: z.object({ id: z.string(), number: z.string(), dueDate: z.string() }),
+    })
+    .optional(),
+});
+export type BillingRequest = z.infer<typeof billingRequestSchema>;
+
+/** Oldest first: the one that has waited longest. */
+export const billingRequestsResponseSchema = z.object({ requests: z.array(billingRequestSchema) });
+export type BillingRequestsResponse = z.infer<typeof billingRequestsResponseSchema>;
 
 /** `GET …/overview`: how collection is going, and what is blocking it. */
 export const billingOverviewSchema = z.object({
@@ -347,9 +396,20 @@ export const billingOverviewSchema = z.object({
     /** Payments whose e-CF DGII rejected or never confirmed. */
     needAttention: z.number(),
   }),
+  /** Requests waiting for an operator: see `billingRequestSchema`. */
+  requests: z.number().int(),
   issuer: billingIssuerSchema,
 });
 export type BillingOverview = z.infer<typeof billingOverviewSchema>;
+
+/** Why an Organization cannot issue, as the console shows it: who locked it, and what they wrote. */
+export const accountLockSchema = z.object({
+  reason: accountLockReasonSchema,
+  at: z.iso.datetime(),
+  by: z.string().optional(),
+  note: z.string().optional(),
+});
+export type AccountLock = z.infer<typeof accountLockSchema>;
 
 /** An Organization as the Billing section lists it: what it pays, and what it owes. */
 export const billingOrganizationSchema = z.object({
@@ -365,10 +425,12 @@ export const billingOrganizationSchema = z.object({
   /** Where its charges and receipts go: the billing email, its own, or its owner's. */
   contactEmail: z.string().optional(),
   paused: z.boolean(),
-  /** An operator bills it by hand, in arrears: it pays no card subscription and is never locked. */
+  /** It pays by bank transfer, chosen by it or by an operator: its charges are confirmed by hand. */
   manual: z.boolean(),
+  /** Why it cannot issue, when it cannot for a transfer that was not confirmed or by an operator. */
+  lock: accountLockSchema.optional(),
   isActive: z.boolean(),
-  /** Why the monthly run does not charge it, when it does not (`card`: it pays by card, in advance). */
+  /** Why the run does not charge it, when it does not (`card`: it pays by card, in advance). */
   notCharged: z.enum(['trial', 'custom', 'partner_customer', 'issuer', 'card']).optional(),
   /** Where it stands when BillingSoft charges it by card, in advance; absent otherwise. */
   access: subscriptionStatusSchema.optional(),
@@ -376,6 +438,10 @@ export const billingOrganizationSchema = z.object({
   paidThrough: z.iso.datetime().optional(),
   /** It asked to cancel its plan and an operator is to end it (it is not on a card). */
   cancellationRequestedAt: z.iso.datetime().optional(),
+  /** When it asked for a custom plan, if an operator has yet to answer: the size it asked for. */
+  customPlanRequest: z
+    .object({ transactions: z.number().int(), requestedAt: z.iso.datetime() })
+    .optional(),
   /** Transactions it bought and has left. */
   packs: z.number().int(),
   balance: z.number(),
@@ -412,6 +478,8 @@ const pricesSchema = z.object({
   essential: z.number().min(0),
   pro: z.number().min(0),
   max: z.number().min(0),
+  business: z.number().min(0),
+  scale: z.number().min(0),
   partner: z.number().min(0),
 });
 

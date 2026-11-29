@@ -17,7 +17,13 @@ import type { Express } from 'express';
 import type { Types } from 'mongoose';
 import request from 'supertest';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { billingOrganization, billingTestApp, type BillingTestApp } from '../../../test/billing';
+import {
+  billingOrganization,
+  billingTestApp,
+  startPlanOn,
+  type BillingTestApp,
+} from '../../../test/billing';
+import { operatorClient } from '../../../test/operator';
 import type { DashboardUser } from '../../../test/dashboard';
 import { useTestDatabase } from '../../../test/database';
 import { runAsPlatform, runWithTenant } from '../../tenancy/tenantContext';
@@ -26,6 +32,7 @@ import { EXAMPLES } from '../api/operations';
 import { AuditEvent } from '../audit/auditEvent.model';
 import { EcfDocument } from '../documents/ecfDocument.model';
 import { OrganizationMembership } from '../memberships/membership.model';
+import { BillingCharge } from '../billing/billingCharge.model';
 import { setPlanPrice } from '../billing/planPrices';
 import { Organization } from '../organizations/organization.model';
 import { User } from '../users/user.model';
@@ -484,5 +491,268 @@ describe('acting for a customer', () => {
     await Organization.updateOne({ _id: customerId }, { isActive: true });
     await Organization.updateOne({ _id: partnerId }, { plan: 'custom' });
     expect((await api(partnerKey, customerId).get('/config/test')).status).toBe(404);
+  });
+});
+
+describe('custom plans for a partner’s customers', () => {
+  const stored = (id: string) => Organization.findById(id).lean();
+
+  it('provisions a customer on every offered plan, including the larger ones', async () => {
+    for (const [index, plan] of (['business', 'scale'] as const).entries()) {
+      const res = await provision({ plan, rnc: `13100006${index}`, externalRef: `big-${plan}` });
+
+      expect(res.status).toBe(201);
+      expect(createPartnerOrganizationResponseSchema.parse(res.body).organization.plan).toBe(plan);
+    }
+  });
+
+  it('provisions a customer on a custom plan of the size it asks for, at BillingSoft’s price', async () => {
+    const res = await provision({ plan: 'custom', customTransactions: 40_000 });
+
+    expect(res.status).toBe(201);
+    const { organization } = createPartnerOrganizationResponseSchema.parse(res.body);
+    expect(organization).toMatchObject({ plan: 'custom', customTransactions: 40_000 });
+    expect((await stored(organization.id))!.contract).toMatchObject({
+      transactions: 40_000,
+      monthlyPrice: 16_000,
+    });
+  });
+
+  it('prices the custom plan from the price list: the largest plan’s price per transaction', async () => {
+    await setPlanPrice('scale', 12_500, 'ops@billingsoft.net', context.clock.now());
+
+    const res = await provision({ plan: 'custom', customTransactions: 30_000 });
+
+    const { organization } = createPartnerOrganizationResponseSchema.parse(res.body);
+    expect((await stored(organization.id))!.contract!.monthlyPrice).toBe(15_000);
+  });
+
+  it('shows the partner what the customer costs it: the plan 30% below retail, extras at full price', async () => {
+    const created = createPartnerOrganizationResponseSchema.parse(
+      (await provision({ plan: 'custom', customTransactions: 40_000 })).body,
+    );
+
+    const res = await api(partnerKey, created.organization.id).get('/subscription');
+
+    const { subscription } = subscriptionResponseSchema.parse(res.body);
+    expect(subscription).toMatchObject({
+      plan: 'custom',
+      billedBy: 'partner',
+      charge: { price: 16_000, discountAmount: 4800, total: 11_200 },
+      transactions: { included: 40_000, overageUnitPrice: 0.5 },
+    });
+  });
+
+  it.each([
+    [{ plan: 'custom' }, 'Indique las transacciones'],
+    [{ plan: 'pro', customTransactions: 30_000 }, 'Solo el plan personalizado'],
+    [{ plan: 'custom', customTransactions: 25_000 }, 'empieza en 30000'],
+    [{ plan: 'custom', customTransactions: 31_000 }, 'múltiplos de 5000'],
+  ])('refuses %j', async (overrides, message) => {
+    const res = await provision(overrides as Partial<CreatePartnerOrganizationRequest>);
+
+    expect(res.status).toBe(400);
+    expect(JSON.stringify(res.body)).toContain(message);
+  });
+
+  it('resizes it when the partner sends the new size, at BillingSoft’s price for it', async () => {
+    const created = createPartnerOrganizationResponseSchema.parse(
+      (await provision({ plan: 'custom', customTransactions: 40_000 })).body,
+    );
+
+    const res = await api(partnerKey).patch(`/partner/organizations/${created.organization.id}`, {
+      plan: 'custom',
+      customTransactions: 50_000,
+    });
+
+    expect(res.status).toBe(200);
+    expect(partnerOrganizationResponseSchema.parse(res.body).organization.customTransactions).toBe(
+      50_000,
+    );
+    const after = await stored(created.organization.id);
+    expect(after!.contract).toMatchObject({ transactions: 50_000, monthlyPrice: 20_000 });
+    const audits = await runWithTenant(partnerId, () =>
+      AuditEvent.find({ action: 'partner.organization_updated' }),
+    );
+    expect(audits.at(-1)!.details).toMatchObject({
+      customTransactions: { from: 40_000, to: 50_000 },
+    });
+  });
+
+  it('moves a customer onto a custom plan from another, and back', async () => {
+    const created = createPartnerOrganizationResponseSchema.parse((await provision()).body);
+
+    const up = await api(partnerKey).patch(`/partner/organizations/${created.organization.id}`, {
+      plan: 'custom',
+      customTransactions: 30_000,
+    });
+    expect(partnerOrganizationResponseSchema.parse(up.body).organization).toMatchObject({
+      plan: 'custom',
+      customTransactions: 30_000,
+    });
+
+    const down = await api(partnerKey).patch(`/partner/organizations/${created.organization.id}`, {
+      plan: 'scale',
+    });
+    const moved = partnerOrganizationResponseSchema.parse(down.body).organization;
+    expect(moved.plan).toBe('scale');
+    expect(moved.customTransactions).toBeUndefined();
+    expect((await stored(created.organization.id))!.contract!.transactions).toBeUndefined();
+  });
+
+  it('lists the custom plan and the larger ones in the catalog, with how a custom plan is priced', async () => {
+    const res = await api(partnerKey).get('/plans');
+
+    const catalog = plansResponseSchema.parse(res.body);
+    expect(catalog.plans.map((plan) => plan.id)).toEqual([
+      'essential',
+      'pro',
+      'max',
+      'business',
+      'scale',
+    ]);
+    expect(catalog.customPlan).toMatchObject({
+      minTransactions: 30_000,
+      stepTransactions: 5000,
+      stepPrice: 2000,
+      overageUnitPrice: 0.5,
+    });
+  });
+});
+
+describe('adding a customer part-way through the partner’s cycle', () => {
+  const DAY = 24 * 60 * 60 * 1000;
+  /** The partner’s cycle began on 22 October (the day the test clock starts) and ends on 22 November. */
+  const added = () =>
+    context.outbox.messages.filter((message) => message.subject.startsWith('Cliente agregado'));
+
+  beforeEach(async () => {
+    await startPlanOn(partnerId, '2026-10-22');
+    await Organization.updateOne({ _id: partnerId }, { email: 'socio@example.com' });
+  });
+
+  /** The partner’s first cycle is charged at once: the run would have, in the hour it began. */
+  async function chargeFirstCycle() {
+    const operator = await operatorClient(app);
+    const res = await operator.post('/billing/charges/generate', {
+      organizationId: String(partnerId),
+    });
+    expect(res.status).toBe(201);
+    return operator;
+  }
+
+  it('charges at once the days left, prorated, when 15 or more are left, and tells the partner so', async () => {
+    await chargeFirstCycle();
+    context.clock.advance(5 * DAY);
+
+    const res = await provision({ plan: 'pro' });
+
+    expect(res.status).toBe(201);
+    // 26 of the cycle’s 31 days: RD$560, the partner’s price for Pro, prorated.
+    const charges = await BillingCharge.find({
+      organizationId: partnerId,
+      kind: 'proration',
+    }).lean();
+    expect(charges).toHaveLength(1);
+    expect(charges[0]).toMatchObject({ subtotal: 469.68, status: 'open', balance: 469.68 });
+    expect(charges[0]!.lines).toHaveLength(1);
+    expect(charges[0]!.lines[0]).toMatchObject({ quantity: 1, amount: 469.68 });
+    expect(charges[0]!.lines[0]!.description).toContain('prorrateo de 26 de 31 días');
+    // Nothing waits for the next charge, and the customer is not charged by itself.
+    expect(await Organization.countDocuments({ pendingProration: { $exists: true } })).toBe(0);
+    const [email] = added();
+    expect(email!.text).toContain('Quedan 26 días');
+    expect(email!.text).toContain(charges[0]!.number);
+    expect(email!.text).toContain('469.68');
+    expect(email!.text).toContain('próximo cobro mensual');
+  });
+
+  it('has the customer’s full transactions from the day it is added', async () => {
+    await chargeFirstCycle();
+    context.clock.advance(20 * DAY);
+
+    const res = createPartnerOrganizationResponseSchema.parse(
+      (await provision({ plan: 'pro' })).body,
+    );
+
+    const subscription = subscriptionResponseSchema.parse(
+      (await api(partnerKey, res.organization.id).get('/subscription')).body,
+    ).subscription;
+    expect(subscription.transactions.included).toBe(1000);
+    // In the partner’s cycle, which began on 22 October.
+    expect(subscription.period.start).toBe('2026-10-22T04:00:00.000Z');
+  });
+
+  it('adds the days to the next monthly charge when fewer than 15 are left, and says what it comes to', async () => {
+    await chargeFirstCycle();
+    context.clock.advance(20 * DAY);
+
+    await provision({ plan: 'pro' });
+
+    // The test clock is not the database’s: the customer was added on the day it shows.
+    await Organization.collection.updateOne(
+      { partnerId },
+      { $set: { createdAt: context.clock.now() } },
+    );
+    // 11 days left of 31: no charge now.
+    expect(await BillingCharge.countDocuments({ kind: 'proration' })).toBe(0);
+    const customer = await Organization.findOne({ partnerId }).lean();
+    expect(customer!.pendingProration).toMatchObject({
+      plan: 'pro',
+      days: 11,
+      cycleDays: 31,
+      amount: 198.71,
+    });
+    const [email] = added();
+    expect(email!.text).toContain('Quedan 11 días');
+    expect(email!.text).toContain('22/11/2026');
+    // 198.71 for the days, 560 for the cycle after: 758.71 for this customer in that charge.
+    expect(email!.text).toContain('198.71');
+    expect(email!.text).toContain('758.71');
+
+    // The next charge carries it, with the customer’s full plan, and clears it.
+    context.clock.advance(12 * DAY);
+    // A session from before the days passed has expired.
+    await (await operatorClient(app, 'later@billingsoft.net')).post('/billing/charges/run');
+    const next = await BillingCharge.findOne({ subjectId: partnerId, cycleIndex: 1 }).lean();
+    expect(next!.lines.map((line) => [line.quantity, line.amount])).toEqual([
+      [1, 1500],
+      [1, 560],
+      [1, 198.71],
+    ]);
+    expect(await Organization.countDocuments({ pendingProration: { $exists: true } })).toBe(0);
+  });
+
+  it('charges nothing during the partner’s trial, and says the customer is in the first charge after it pays', async () => {
+    await Organization.updateOne(
+      { _id: partnerId },
+      { trialEndsAt: new Date('2026-12-01T12:00:00Z') },
+    );
+
+    await provision({ plan: 'pro' });
+
+    expect(await BillingCharge.countDocuments()).toBe(0);
+    expect(await Organization.countDocuments({ pendingProration: { $exists: true } })).toBe(0);
+    expect(added()[0]!.text).toContain('periodo de prueba');
+  });
+
+  it('leaves the days for the next charge when the partner’s billing is paused, however many are left', async () => {
+    await Organization.updateOne({ _id: partnerId }, { 'billing.paused': true });
+
+    await provision({ plan: 'pro' });
+
+    expect(await BillingCharge.countDocuments({ kind: 'proration' })).toBe(0);
+    expect(await Organization.countDocuments({ pendingProration: { $exists: true } })).toBe(1);
+    expect(added()[0]!.text).toContain('próximo cobro mensual');
+  });
+
+  it('still provisions the customer when the partner cannot be told', async () => {
+    await Organization.updateOne({ _id: partnerId }, { $unset: { email: 1 } });
+    await OrganizationMembership.deleteMany({ organizationId: partnerId });
+
+    const res = await provision({ plan: 'pro' });
+
+    expect(res.status).toBe(201);
+    expect(added()).toHaveLength(0);
   });
 });

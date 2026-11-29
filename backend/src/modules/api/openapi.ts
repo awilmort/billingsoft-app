@@ -11,6 +11,7 @@ import {
 } from '@billingsoft/shared';
 import { z } from 'zod';
 import { OPERATIONS, type Operation } from './operations';
+import { GUIDES } from './guide';
 
 /**
  * The OpenAPI 3.1 document of the public API (implementation plan 11.3), generated from the schemas
@@ -131,8 +132,9 @@ export function buildOpenApi(): Json {
       title: 'BillingSoft API',
       version: '1.0.0',
       description:
-        'Issue and follow Dominican e-CF documents on behalf of one Organization. The API is part of the Pro and Max plans, the Partner plan and custom plans, not Esencial (a key of any other Organization answers 403). Authenticate with `Authorization: Bearer <API key>` (create keys in the dashboard, under Integraciones). Amounts are decimal strings, never numbers. Additive changes keep `/v1`; breaking ones go to `/v2`. A key acts for its whole Organization. A partner (such as a software vendor issuing for its customers) provisions their Organizations with `/partner/organizations` and then acts for each one with the same key, naming it in the `BillingSoft-Organization` header; each customer completes DGII’s certification and manages its digital certificate in the BillingSoft dashboard.',
+        'Issue and follow Dominican e-CF documents on behalf of one Organization. The API is part of the Pro and Max plans, the Partner plan and custom plans, not Esencial (a key of any other Organization answers 403). Authenticate with `Authorization: Bearer <API key>` (create keys in the dashboard, under Integraciones). Amounts are decimal strings, never numbers. Additive changes keep `/v1`; breaking ones go to `/v2`. A key acts for its whole Organization. A partner (such as a software vendor issuing for its customers) provisions their Organizations with `/partner/organizations` and then acts for each one with the same key, naming it in the `BillingSoft-Organization` header; each customer completes DGII’s certification and manages its digital certificate in the BillingSoft dashboard. The guides below (also `x-guides` in the OpenAPI document) explain how to integrate a point of sale, retry safely, behave when DGII is down, and serve many businesses.',
     },
+    'x-guides': GUIDES,
     servers: [{ url: 'https://api.billingsoft.net/v1' }],
     security: [{ bearer: [] }],
     tags: [
@@ -197,5 +199,9 @@ ${json?.schema ? `<details><summary>Request schema</summary><pre>${escapeHtml(JS
     }),
   );
   const info = spec.info as Json;
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>BillingSoft API</title><style>body{font:16px/1.5 system-ui,sans-serif;max-width:60rem;margin:0 auto;padding:1rem}pre{overflow:auto;background:#f4f6f8;padding:.75rem;border-radius:6px}section{border-top:1px solid #d5dbe1;margin-top:1.5rem}</style></head><body><h1>${escapeHtml(String(info.title))}</h1><p>${escapeHtml(String(info.description))}</p><p>Machine-readable: <a href="/v1/openapi.json">openapi.json</a>. Webhook events: ${WEBHOOK_EVENTS.map((e) => `<code>${e}</code>`).join(', ')}.</p>${sections.join('\n')}</body></html>`;
+  const guides = GUIDES.map(
+    (guide) =>
+      `<section><h2>${escapeHtml(guide.title)}</h2>${guide.paragraphs.map((paragraph) => `<p>${escapeHtml(paragraph)}</p>`).join('')}</section>`,
+  );
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>BillingSoft API</title><style>body{font:16px/1.5 system-ui,sans-serif;max-width:60rem;margin:0 auto;padding:1rem}pre{overflow:auto;background:#f4f6f8;padding:.75rem;border-radius:6px}section{border-top:1px solid #d5dbe1;margin-top:1.5rem}</style></head><body><h1>${escapeHtml(String(info.title))}</h1><p>${escapeHtml(String(info.description))}</p><p>Machine-readable: <a href="/v1/openapi.json">openapi.json</a>. Webhook events: ${WEBHOOK_EVENTS.map((e) => `<code>${e}</code>`).join(', ')}.</p>${guides.join('\n')}${sections.join('\n')}</body></html>`;
 }

@@ -1,5 +1,6 @@
 import {
   isModifiable,
+  isTransferCharge,
   type ApiDocumentRequest,
   type BillingIssuer,
   type RecordPaymentRequest,
@@ -20,9 +21,11 @@ import { takeBackCardCharge } from './cardGrants';
 import { BillingPayment, type BillingPaymentAttributes } from './billingPayment.model';
 import type { ChargeDocument } from './charges.service';
 import { fromCents, netForGross, periodLabelEs, pesos, round2, toCents } from './chargeMath';
+import { releaseOverdueLock } from './locks';
+import { createOperatorAlert } from './operatorAlert';
+import { settleTransfers } from './transferRequest.model';
 import type { IssuerResolver } from './issuer';
 import { billingRecipient } from './recipient';
-import { getBillingSettings } from './settings';
 
 export type PaymentDocument = HydratedDocument<BillingPaymentAttributes>;
 
@@ -98,23 +101,7 @@ export function createPayments({
     ))!;
   }
 
-  /** Tells whoever the settings name that a payment's e-CF needs someone. Never throws. */
-  async function alertOperators(subject: string, paragraphs: string[]): Promise<void> {
-    try {
-      const { notifyEmail } = await getBillingSettings();
-      if (!notifyEmail) return;
-      await emailSender.send(
-        brandedEmail(
-          notifyEmail,
-          subject,
-          { preheader: subject, heading: subject, paragraphs },
-          appOrigin,
-        ),
-      );
-    } catch (err) {
-      logger.warn({ err }, 'Could not email a billing alert');
-    }
-  }
+  const alertOperators = createOperatorAlert({ emailSender, appOrigin, logger });
 
   /**
    * The request for an E31 for `payment`. A payment that settles the whole charge is itemized like
@@ -134,13 +121,17 @@ export function createPayments({
     });
     const settlesWhole = otherLive === 0 && toCents(payment.amount) === toCents(charge.total);
     const lines = settlesWhole
-      ? charge.lines.map((line) => ({
-          name: clip(line.description, 80),
-          kind: 'service' as const,
-          quantity: '1',
-          unitPrice: line.amount.toFixed(2),
-          tax: charge.tax,
-        }))
+      ? charge.lines.map((line) => {
+          // A line of several is itemized as such when its amount divides into centavos evenly.
+          const each = toCents(line.amount) % line.quantity === 0 ? line.quantity : 1;
+          return {
+            name: clip(line.description, 80),
+            kind: 'service' as const,
+            quantity: String(each),
+            unitPrice: (line.amount / each).toFixed(2),
+            tax: charge.tax,
+          };
+        })
       : [
           {
             name: clip(
@@ -349,7 +340,12 @@ export function createPayments({
           'El saldo cambió mientras se registraba. Vuelva a cargar e intente de nuevo.',
         );
       }
-      await recompute(charge._id);
+      const paid = await recompute(charge._id);
+      // What was overdue may not be now: an Organization locked for it is let in again.
+      if (paid.status === 'paid') {
+        await settleTransfers(charge._id, by, now());
+        await releaseOverdueLock(charge.organizationId, now());
+      }
       const payment = await issueEcf(created._id, by);
       return { payment, charge: (await BillingCharge.findById(charge._id))! };
     },
@@ -431,7 +427,7 @@ export function createPayments({
       if (!reversed) throw new AppError(409, 'CONFLICT', 'Este pago cambió: vuelva a cargarlo.');
       const charge = await recompute(reversed.chargeId);
       // A card charge has no use unpaid: what it granted goes back, and it is marked refunded.
-      if (charge.kind !== 'monthly') await takeBackCardCharge(charge._id, now);
+      if (!isTransferCharge(charge.kind)) await takeBackCardCharge(charge._id, now);
       return reversed;
     },
 

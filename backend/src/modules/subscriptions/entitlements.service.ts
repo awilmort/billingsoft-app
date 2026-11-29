@@ -9,7 +9,15 @@ import { billingRecipient } from '../billing/recipient';
 import type { IssuerResolver } from '../billing/issuer';
 import { Organization } from '../organizations/organization.model';
 import { COUNTED_ENVIRONMENTS, transactionsFilter } from './billing';
-import { accessOf, isPrepaid, quotaWindow, usageShare, warningLevelOf } from './entitlement';
+import {
+  accessOf,
+  cycleAnchorOf,
+  isPrepaid,
+  lockReasonOf,
+  quotaWindow,
+  usageShare,
+  warningLevelOf,
+} from './entitlement';
 import { createPartnerTrial } from './partnerTrial';
 
 export interface EntitlementsDependencies {
@@ -38,6 +46,10 @@ const MESSAGES = {
     'Su suscripción no está al día. Pague para seguir emitiendo comprobantes: sus documentos y sus datos siguen disponibles.',
   canceled:
     'Canceló su suscripción y el período que pagó terminó. Suscríbase de nuevo para seguir emitiendo comprobantes: sus documentos, sus datos y las transacciones que compró siguen disponibles.',
+  overdue:
+    'Su cuenta está bloqueada porque no hemos confirmado el pago de un cobro por transferencia (la suya, o la de su proveedor). Envíenos el comprobante o escríbanos para desbloquearla: sus documentos y sus datos siguen disponibles.',
+  operator:
+    'Su cuenta (o la de su proveedor) fue bloqueada por BillingSoft. Escríbanos para resolverlo: sus documentos y sus datos siguen disponibles.',
   trialQuota: `Alcanzó los ${TRIAL_MAX_DOCUMENTS} documentos que incluye la prueba gratuita en producción. Suscríbase a un plan para seguir emitiendo.`,
   quota:
     'Usó todas las transacciones de su plan en este período. Compre más transacciones para seguir emitiendo: no vencen y se usan solo cuando su plan se agota.',
@@ -120,6 +132,12 @@ export function createEntitlements({
       const id = currentOrganizationId('Issuing a document');
       const organization = await Organization.findById(id);
       if (!organization) return NOTHING;
+      // A lock is the same whoever pays and however: nothing is issued until it is lifted.
+      const partner = organization.partnerId
+        ? await Organization.findById(organization.partnerId).select('lock')
+        : null;
+      const locked = lockReasonOf(organization, partner);
+      if (locked) throw new AppError(402, 'PAYMENT_REQUIRED', MESSAGES[locked]);
       if (!isPrepaid(organization, await issuer.organizationId())) {
         // A partner and its customers are not charged by card, but a partner's trial limits them.
         await partnerTrial.check(organization, environment);
@@ -139,7 +157,7 @@ export function createEntitlements({
 
       const terms = termsOf(organization.plan);
       if (!terms) return NOTHING;
-      const window = quotaWindow(organization.term?.anchorAt ?? organization.createdAt, instant);
+      const window = quotaWindow(cycleAnchorOf(organization, true), instant);
       const used = await EcfDocument.countDocuments(transactionsFilter(window));
 
       // The trial issues a few documents to production, whatever the plan includes; there is no

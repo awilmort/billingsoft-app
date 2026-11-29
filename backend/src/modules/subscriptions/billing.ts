@@ -1,10 +1,13 @@
 import {
-  overageAmountOf,
-  overageUnitPriceOf,
+  customAllowanceOf,
+  overageAmountFor,
+  overageUnitPriceFor,
   PARTNER_CUSTOMER_DISCOUNT,
-  planChargeOf,
+  planAllowanceOf,
+  planChargeFor,
   pricedPlanOf,
   termsOf,
+  type Allowance,
   type DgiiEnvironment,
   type MonthlyPrices,
 } from '@billingsoft/shared';
@@ -34,9 +37,10 @@ export const transactionsFilter = (period: { start: Date; end: Date }) => ({
 /**
  * What an Organization's plan comes to once it has issued `used` transactions in a month: the
  * discount on its price (an operator's, or a partner's customer's wholesale one), what one billing
- * period costs, and the transactions beyond those the plan includes with their cost. Only a custom
- * plan has no terms: nothing is included, charged or extra. The price is the one it contracted
- * (`Organization.contract`), or the price list's (`listPrices`) when it predates contracts.
+ * period costs, and the transactions beyond those the plan includes with their cost. A priced plan
+ * is charged the price it contracted (`Organization.contract`), or the price list's
+ * (`listPrices`) when it predates contracts; a custom plan is charged what its contract agreed, and
+ * has nothing included, charged or extra without one (it is quoted).
  */
 export function billingOf(
   organization: Pick<
@@ -50,18 +54,32 @@ export function billingOf(
     ? PARTNER_CUSTOMER_DISCOUNT
     : planDiscountOf(organization);
   const priced = pricedPlanOf(organization.plan);
-  const monthlyPrice = priced && (organization.contract?.monthlyPrice ?? listPrices[priced]);
-  const terms = termsOf(organization.plan);
-  const extra = terms ? Math.max(0, used - terms.transactions) : 0;
+  const contract = organization.contract;
+  const monthlyPrice = priced
+    ? (contract?.monthlyPrice ?? listPrices[priced])
+    : contract?.monthlyPrice;
+  const allowance: Allowance | undefined = priced
+    ? planAllowanceOf(priced, monthlyPrice)
+    : contract?.transactions
+      ? customAllowanceOf({
+          transactions: contract.transactions,
+          monthlyPrice: contract.monthlyPrice,
+        })
+      : undefined;
+  const terms = priced
+    ? termsOf(priced)
+    : allowance && { users: null, transactions: allowance.transactions };
+  const extra = allowance ? Math.max(0, used - allowance.transactions) : 0;
   return {
     discount,
     terms,
+    allowance,
     extra,
-    monthlyPrice,
-    charge: priced
-      ? planChargeOf(priced, organization.billingInterval, discount, monthlyPrice)
+    monthlyPrice: allowance && allowance.monthlyPrice,
+    charge: allowance
+      ? planChargeFor(allowance.monthlyPrice, organization.billingInterval, discount)
       : null,
-    overageUnitPrice: priced ? overageUnitPriceOf(priced, monthlyPrice) : null,
-    overageAmount: priced ? overageAmountOf(priced, extra, monthlyPrice) : null,
+    overageUnitPrice: allowance ? overageUnitPriceFor(allowance) : null,
+    overageAmount: allowance ? overageAmountFor(allowance, extra) : null,
   };
 }

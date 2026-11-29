@@ -6,7 +6,7 @@ import { Loader2 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { FormError } from '@/components/auth/form-parts';
-import { PAYMENT_METHOD_QUERY_KEY } from '@/components/tenant/subscription/card-collection';
+import { PAYMENT_METHOD_QUERY_KEY } from '@/components/tenant/subscription/query-keys';
 import { SUBSCRIPTION_QUERY_KEY } from '@/components/tenant/subscription-card';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';

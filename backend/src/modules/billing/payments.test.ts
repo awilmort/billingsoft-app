@@ -76,7 +76,7 @@ beforeEach(async () => {
     plan: 'pro',
     address: 'Calle El Conde 1',
     email: 'hotel@example.com',
-    // Billed by hand, in arrears: card customers pay in advance and have no monthly charge.
+    // Billed by hand: card customers pay in advance and have no charge of their own.
     billing: { manual: true },
   });
   customerId = customer._id;
@@ -84,14 +84,13 @@ beforeEach(async () => {
     { _id: customerId },
     {
       $set: {
-        createdAt: new Date('2026-09-01T12:00:00Z'),
-        'contract.startedAt': new Date('2026-09-01T12:00:00Z'),
+        createdAt: new Date('2026-11-01T12:00:00Z'),
+        'contract.startedAt': new Date('2026-11-01T12:00:00Z'),
       },
     },
   );
   const generated = await operator.post('/billing/charges/generate', {
     organizationId: String(customerId),
-    period: '2026-10',
   });
   chargeId = generateChargeResponseSchema.parse(generated.body).charge!.id;
   outbox.messages.length = 0;
@@ -129,7 +128,7 @@ describe('recording a payment', () => {
       '<RazonSocialComprador>Hotel Ejemplo, S.R.L.</RazonSocialComprador>',
     );
     // The charge's line, itemized, and the e-CF totals what the charge does.
-    expect(document.xml).toContain('Suscripción BillingSoft — plan Pro (octubre 2026)');
+    expect(document.xml).toContain('Suscripción BillingSoft — plan Pro (01/11/2026 al 30/11/2026)');
     expect(document.xml).toContain('<MontoTotal>944.00</MontoTotal>');
   });
 
@@ -151,7 +150,7 @@ describe('recording a payment', () => {
     expect(second.charge).toMatchObject({ status: 'paid', balance: 0 });
     const a = (await documentOf(first.payment.ecf!.documentId))!;
     const b = (await documentOf(second.payment.ecf!.documentId))!;
-    expect(a.xml).toContain('Pago a cuenta COB-000001 — suscripción BillingSoft octubre 2026');
+    expect(a.xml).toContain('Pago a cuenta COB-000001 — suscripción BillingSoft noviembre 2026');
     expect(a.xml).toContain('<MontoTotal>118.00</MontoTotal>');
     expect(b.xml).toContain('<MontoTotal>826.00</MontoTotal>');
     expect(a.encf).not.toBe(b.encf);
@@ -206,8 +205,8 @@ describe('recording a payment', () => {
       { _id: other._id },
       {
         $set: {
-          createdAt: new Date('2026-09-01T12:00:00Z'),
-          'contract.startedAt': new Date('2026-09-01T12:00:00Z'),
+          createdAt: new Date('2026-11-01T12:00:00Z'),
+          'contract.startedAt': new Date('2026-11-01T12:00:00Z'),
         },
       },
     );
@@ -215,7 +214,6 @@ describe('recording a payment', () => {
       (
         await operator.post('/billing/charges/generate', {
           organizationId: String(other._id),
-          period: '2026-10',
         })
       ).body,
     ).charge!;

@@ -15,7 +15,7 @@ import { CollectionMandate } from '../collections/collectionMandate.model';
 import { Organization } from '../organizations/organization.model';
 import { priceChangeNoticeOf } from '../subscriptions/priceChangeNotice';
 import { pesos } from './chargeMath';
-import { currentPrices, setPlanPrice } from './planPrices';
+import { currentPrices, pricesOf, setPlanPrice } from './planPrices';
 import {
   PriceChange as PriceChangeModel,
   scheduledPriceChange,
@@ -71,12 +71,7 @@ export function createPriceChanges({
     return {
       id: String(change._id),
       effectiveOn: change.effectiveOn,
-      prices: {
-        essential: change.prices.essential,
-        pro: change.prices.pro,
-        max: change.prices.max,
-        partner: change.prices.partner,
-      },
+      prices: pricesOf(change.prices),
       status: change.status,
       ...(change.announcedAt && { announcedAt: change.announcedAt.toISOString() }),
       ...(change.appliedAt && { appliedAt: change.appliedAt.toISOString() }),

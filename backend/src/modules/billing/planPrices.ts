@@ -20,6 +20,13 @@ export async function currentPrices(): Promise<MonthlyPrices> {
   return prices;
 }
 
+/** The price list inside `prices` (a price change's, say), without anything else it carries. */
+export const pricesOf = (prices: MonthlyPrices): MonthlyPrices =>
+  Object.fromEntries(PRICED_PLAN_IDS.map((plan) => [plan, prices[plan]])) as Record<
+    PricedPlanId,
+    number
+  >;
+
 export async function currentPrice(plan: PricedPlanId): Promise<number> {
   return (await PlanPrice.findOne({ plan }).lean())?.monthlyPrice ?? DEFAULT_MONTHLY_PRICES[plan];
 }

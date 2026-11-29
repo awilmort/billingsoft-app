@@ -137,7 +137,14 @@ export function PricingPlans({ locale, catalog }: { locale: Locale; catalog: Pla
       <div className="flex flex-col gap-4 rounded-2xl border bg-card p-6 sm:flex-row sm:items-center sm:justify-between sm:p-8">
         <div className="flex flex-col gap-1">
           <h2 className="text-xl font-semibold">{t('custom.title')}</h2>
-          <p className="max-w-2xl text-pretty text-muted-foreground">{t('custom.description')}</p>
+          <p className="max-w-2xl text-pretty text-muted-foreground">
+            {t('custom.description', {
+              max: catalog.plans.at(-1)!.transactions,
+              min: catalog.customPlan.minTransactions,
+              step: catalog.customPlan.stepTransactions,
+              stepPrice: formatPesos(catalog.customPlan.stepPrice),
+            })}
+          </p>
         </div>
         <Button asChild variant="outline" size="lg" className="h-11 shrink-0">
           <Link href={marketingPath('contact', locale)}>{t('custom.cta')}</Link>

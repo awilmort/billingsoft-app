@@ -1,5 +1,5 @@
-import type { BillingTax, MonthlyPrices, PriceChangeNotice } from '@billingsoft/shared';
-import { currentPrices } from '../billing/planPrices';
+import type { BillingTax, PriceChangeNotice } from '@billingsoft/shared';
+import { currentPrices, pricesOf } from '../billing/planPrices';
 import { scheduledPriceChange } from '../billing/priceChange.model';
 import { getBillingSettings } from '../billing/settings';
 import { planCheckout } from '../collections/checkoutPlan';
@@ -36,12 +36,7 @@ export async function priceChangeNoticeOf(
       status: { $in: ['active', 'past_due'] },
     }),
   ]);
-  const prices: MonthlyPrices = {
-    essential: change.prices.essential,
-    pro: change.prices.pro,
-    max: change.prices.max,
-    partner: change.prices.partner,
-  };
+  const prices = pricesOf(change.prices);
   const next = planCheckout(
     organization,
     { priceChange: { id: String(change._id), prices } },

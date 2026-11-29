@@ -1,4 +1,12 @@
+import { DEFAULT_MONTHLY_PRICES, type PricedPlanId } from '@billingsoft/shared';
 import { model, Schema, type InferSchemaType } from 'mongoose';
+
+const priceOf = (plan: PricedPlanId) => ({
+  type: Number,
+  required: true,
+  min: 0,
+  default: DEFAULT_MONTHLY_PRICES[plan],
+});
 
 /**
  * A change of the price list that reaches Organizations already subscribed. A card subscription's
@@ -11,14 +19,19 @@ const priceChangeSchema = new Schema(
   {
     /** `YYYY-MM-DD`, Dominican time. */
     effectiveOn: { type: String, required: true, match: /^\d{4}-\d{2}-\d{2}$/ },
-    /** Monthly price per plan, pesos before ITBIS. */
+    /**
+     * Monthly price per plan, pesos before ITBIS. A change made before a plan existed has no price
+     * for it, and reads as the plan's starting price.
+     */
     prices: {
       type: new Schema(
         {
-          essential: { type: Number, required: true, min: 0 },
-          pro: { type: Number, required: true, min: 0 },
-          max: { type: Number, required: true, min: 0 },
-          partner: { type: Number, required: true, min: 0 },
+          essential: priceOf('essential'),
+          pro: priceOf('pro'),
+          max: priceOf('max'),
+          business: priceOf('business'),
+          scale: priceOf('scale'),
+          partner: priceOf('partner'),
         },
         { _id: false },
       ),

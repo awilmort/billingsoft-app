@@ -129,6 +129,8 @@ function ScheduleForm({
         essential: Number(prices.essential),
         pro: Number(prices.pro),
         max: Number(prices.max),
+        business: Number(prices.business),
+        scale: Number(prices.scale),
         partner: Number(prices.partner),
       },
     });
@@ -143,7 +145,7 @@ function ScheduleForm({
       }}
       noValidate
     >
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {PRICED_PLAN_IDS.map((plan) => (
           <FormField
             key={plan}

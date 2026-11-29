@@ -10,7 +10,12 @@ import type { Express } from 'express';
 import { Types } from 'mongoose';
 import request from 'supertest';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { billingOrganization, billingTestApp, type BillingTestApp } from '../../../test/billing';
+import {
+  billingOrganization,
+  billingTestApp,
+  startPlanOn,
+  type BillingTestApp,
+} from '../../../test/billing';
 import { dashboardUser, type DashboardUser } from '../../../test/dashboard';
 import { useTestDatabase } from '../../../test/database';
 import { runWithTenant } from '../../tenancy/tenantContext';
@@ -37,6 +42,7 @@ beforeEach(async () => {
   partnerAdmin = partner.admin;
   customerId = partner.customerId;
   await Organization.updateOne({ _id: partnerId }, { plan: 'partner' });
+  await startPlanOn(partnerId);
   partnerKey = createdApiKeyResponseSchema.parse(
     (await partnerAdmin.post('/api-keys', { name: 'Pilloto' })).body,
   ).key;
@@ -74,6 +80,7 @@ async function customer(
     externalRef: `tenant-${n}`,
     ...organization,
   });
+  await startPlanOn(created._id);
   await seed(created._id, documents, documentFields);
   return created._id;
 }
@@ -111,18 +118,17 @@ describe('a partner’s statement', () => {
 
     expect(statement).toMatchObject({
       currency: 'DOP',
-      // October 2026, whole, in Dominican time.
+      // Its cycle began on 1 October and ends on 1 November, in Dominican time.
       period: { start: '2026-10-01T04:00:00.000Z', end: '2026-11-01T04:00:00.000Z' },
       platform: {
         plan: 'partner',
-        billingInterval: 'monthly',
         charge: { price: 1500, discountAmount: 0, total: 1500 },
         // The invoice the beforeEach issued is the partner's own transaction.
         transactions: { used: 1, included: 3000, extra: 0 },
         overageAmount: 0,
       },
       customers: [],
-      totals: { monthly: 1500, annual: 0 },
+      totals: { monthly: 1500 },
     });
   });
 
@@ -152,7 +158,7 @@ describe('a partner’s statement', () => {
       overageAmount: 0,
     });
     // 1,500 fee + 332.50 + 560 + 9.50 of extra transactions.
-    expect(statement.totals).toEqual({ monthly: 2402, annual: 0 });
+    expect(statement.totals).toEqual({ monthly: 2402 });
   });
 
   it('adds the partner’s own extra transactions: its allowance is 3,000', async () => {
@@ -167,17 +173,26 @@ describe('a partner’s statement', () => {
     expect(statement.totals.monthly).toBe(1503);
   });
 
-  it('keeps a plan paid a year up front apart: a year’s charge, not a month’s', async () => {
-    await customer('pro', 0, { billingInterval: 'annual' });
-    await customer('essential');
+  it('adds what a customer added part-way through the cycle owes for its days to the total, and shows it on its line', async () => {
+    const id = await customer('pro');
+    await Organization.updateOne(
+      { _id: id },
+      {
+        pendingProration: {
+          plan: 'pro',
+          days: 10,
+          cycleDays: 31,
+          amount: 180.65,
+          since: new Date(),
+        },
+      },
+    );
 
     const statement = await statementOf();
 
-    expect(statement.customers[0]).toMatchObject({
-      billingInterval: 'annual',
-      charge: { price: 8640, discountAmount: 2592, total: 6048 },
-    });
-    expect(statement.totals).toEqual({ monthly: 1832.5, annual: 6048 });
+    expect(statement.customers[0]).toMatchObject({ plan: 'pro', prorated: 180.65 });
+    // 1,500 fee + 560 for the plan + 180.65 for the days it already had.
+    expect(statement.totals.monthly).toBe(2240.65);
   });
 
   it('charges a customer the partner has on a custom plan nothing: it is quoted', async () => {
@@ -216,6 +231,22 @@ describe('a partner’s statement', () => {
     const statement = await statementOf();
 
     expect(statement.customers.map((line) => line.transactions.used)).toEqual([0, 0]);
+  });
+
+  it('counts every plan’s transactions in the partner’s cycle, which it names', async () => {
+    await startPlanOn(partnerId, '2026-10-15');
+    const id = await customer('essential');
+    // Before the partner's cycle began, and in it: only the second counts.
+    await seed(id, 4, { issuedOn: '2026-10-10' });
+    await seed(id, 3, { issuedOn: '2026-10-20' });
+
+    const statement = await statementOf();
+
+    expect(statement.customers[0]!.transactions.used).toBe(3);
+    expect(statement.period).toEqual({
+      start: '2026-10-15T04:00:00.000Z',
+      end: '2026-11-15T04:00:00.000Z',
+    });
   });
 
   it('leaves out a deactivated customer, which is no longer charged', async () => {

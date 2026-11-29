@@ -2,17 +2,13 @@ import {
   PAST_DUE_GRACE_DAYS,
   PARTNER_PLAN_ID,
   pricedPlanOf,
+  type AccountLockReason,
   type LockedReason,
   type PlanId,
   type SubscriptionStatus,
 } from '@billingsoft/shared';
-import {
-  addDays,
-  addMonths,
-  dominicanDate,
-  dominicanMidnight,
-  monthsBetween,
-} from '../../lib/dominicanTime';
+import { addDays, addMonths, dominicanDate, dominicanMidnight } from '../../lib/dominicanTime';
+import { cycleIndexAt, cycleWindow } from '../billing/cycles';
 
 /**
  * The pure rules of an Organization that BillingSoft charges directly, in advance, by card (shared
@@ -39,6 +35,16 @@ export function isPrepaid(
   if (organization.billing?.manual) return false;
   return !!pricedPlanOf(organization.plan) && organization.plan !== PARTNER_PLAN_ID;
 }
+
+/**
+ * Why the Organization cannot issue by hand or by the billing job's decision (`Organization.lock`),
+ * if it cannot: its own lock, or its partner's, which locks its customers with it. Whatever else
+ * is true of it: paid up, or on trial.
+ */
+export const lockReasonOf = (
+  organization: { lock?: { reason: AccountLockReason } | null },
+  partner?: { lock?: { reason: AccountLockReason } | null } | null,
+): AccountLockReason | undefined => organization.lock?.reason ?? partner?.lock?.reason;
 
 export interface Term {
   anchorAt: Date;
@@ -87,21 +93,28 @@ export function accessOf(
 }
 
 /**
- * The period its transactions are counted in: a month from one anniversary of `anchorAt` (the day
- * it first paid, or signed up while on trial) to the next, in Dominican time. An annual plan's
- * transactions are monthly too. The end is exclusive.
+ * The day an Organization's cycles start from: the day it first paid, if BillingSoft charges it by
+ * card (`prepaid`), or the day its plan, or contract, started, if it pays by transfer; the day it
+ * signed up when there is none yet (a trial).
  */
-export function quotaWindow(anchorAt: Date, now: Date): { start: Date; end: Date } {
-  const anchor = dominicanDate(anchorAt);
-  const today = dominicanDate(now);
-  let months = Math.max(0, monthsBetween(anchor.slice(0, 7), today.slice(0, 7)));
-  while (months > 0 && addMonths(anchor, months) > today) months--;
-  while (addMonths(anchor, months + 1) <= today) months++;
-  return {
-    start: dominicanMidnight(addMonths(anchor, months)),
-    end: dominicanMidnight(addMonths(anchor, months + 1)),
-  };
-}
+export const cycleAnchorOf = (
+  organization: {
+    createdAt: Date;
+    term?: { anchorAt: Date } | null;
+    contract?: { startedAt: Date } | null;
+  },
+  prepaid: boolean,
+): Date =>
+  (prepaid ? organization.term?.anchorAt : organization.contract?.startedAt) ??
+  organization.createdAt;
+
+/**
+ * The period its transactions are counted in: a month from one anniversary of `anchorAt` to the
+ * next, in Dominican time (the cycle `now` is in, `cycles.ts`). An annual plan's transactions are
+ * monthly too. The end is exclusive.
+ */
+export const quotaWindow = (anchorAt: Date, now: Date): { start: Date; end: Date } =>
+  cycleWindow(anchorAt, Math.max(0, cycleIndexAt(anchorAt, now)));
 
 /**
  * The term after a payment of `paidAt` for `periodMonths`. A payment that continues the term it

@@ -1,4 +1,5 @@
 import {
+  ACCOUNT_LOCK_REASONS,
   BILLING_INTERVALS,
   DGII_ENVIRONMENTS,
   DISCOUNT_KINDS,
@@ -8,7 +9,6 @@ import {
 } from '@billingsoft/shared';
 import { model, Schema, type InferSchemaType } from 'mongoose';
 import { pricedPlanOf } from '@billingsoft/shared';
-import { nextDominicanMidnight } from '../../lib/dominicanTime';
 import { currentPrice } from '../billing/planPrices';
 
 /** A discount on the plan's price (shared `planDiscountSchema`): a percentage or an amount in pesos. */
@@ -55,38 +55,25 @@ const organizationSchema = new Schema(
     /**
      * What it contracted: the plan's monthly price on the day it subscribed or last changed plan
      * (a later edit of the price list does not reach it), and when that plan, or its billing
-     * interval, began (the day its first month is charged from, and the anniversary of an annual
-     * plan). Kept by `save` whenever the plan, the interval or the trial changes; absent on a custom
-     * plan (quoted) and on Organizations that predate it, which are charged the list price.
+     * interval, began: the day its cycles start, charged in full that day and again on the same day
+     * of every month (a year's price on that day of every twelfth, for an annual plan). Kept by `save`
+     * whenever the plan, the interval or the trial changes; absent on a custom plan with no
+     * contract (quoted) and on Organizations that predate it, which are charged the list price. A
+     * custom plan with a contract carries the transactions it was agreed for.
      */
     contract: {
       type: new Schema(
         {
           monthlyPrice: { type: Number, required: true, min: 0 },
+          /**
+           * The monthly transactions a custom plan was agreed for (shared `plans.ts`, "Custom
+           * plans"); absent on a priced plan, whose transactions are the plan's.
+           */
+          transactions: { type: Number, min: 1 },
           startedAt: { type: Date, required: true },
         },
         { _id: false },
       ),
-    },
-    /**
-     * The contracts it had before, from the oldest: what a plan or interval change leaves behind,
-     * so the month it happened in is charged in parts, each at the plan it was on. Only contracts
-     * that were being charged (not a trial's, not a custom plan's). Appended by `save`.
-     */
-    previousContracts: {
-      type: [
-        new Schema(
-          {
-            plan: { type: String, enum: PLAN_IDS, required: true },
-            billingInterval: { type: String, enum: BILLING_INTERVALS, required: true },
-            monthlyPrice: { type: Number, required: true, min: 0 },
-            startedAt: { type: Date, required: true },
-            endedAt: { type: Date, required: true },
-          },
-          { _id: false },
-        ),
-      ],
-      default: [],
     },
     /** How BillingSoft bills it (§4.6). */
     billing: {
@@ -145,6 +132,61 @@ const organizationSchema = new Schema(
         {
           requestedAt: { type: Date, required: true },
           requestedBy: { type: Schema.Types.ObjectId, ref: 'User', required: true },
+        },
+        { _id: false },
+      ),
+    },
+    /**
+     * It asked for a custom plan of `transactions` a month (shared `plans.ts`): an operator
+     * reviews it, and answers by assigning the plan or declining. Cleared when it is answered.
+     */
+    customPlanRequest: {
+      type: new Schema(
+        {
+          transactions: { type: Number, required: true, min: 1 },
+          requestedAt: { type: Date, required: true },
+          requestedBy: { type: Schema.Types.ObjectId, ref: 'User', required: true },
+        },
+        { _id: false },
+      ),
+    },
+    /**
+     * Why it cannot issue until someone says so, when it cannot: `overdue`, a charge to pay by
+     * transfer went unpaid past its due date and the days of grace (set by the billing job, lifted
+     * when the payment is confirmed), or `operator`, an operator locked it by hand (lifted only by
+     * an operator). Its documents and its data stay available. A partner's customers are locked
+     * with their partner.
+     */
+    lock: {
+      type: new Schema(
+        {
+          reason: { type: String, enum: ACCOUNT_LOCK_REASONS, required: true },
+          at: { type: Date, required: true },
+          /** The operator who locked it; absent when the job did. */
+          by: { type: String, trim: true },
+          /** What the operator wrote: why, and what was agreed with the customer. */
+          note: { type: String, trim: true, maxlength: 500 },
+        },
+        { _id: false },
+      ),
+    },
+    /**
+     * A partner's customer was added part-way through the partner's cycle and owes the days left in
+     * it, to be put on the partner's next monthly charge (fewer than `PRORATION_MIN_DAYS` were
+     * left): the plan it was added on, the days and the amount (prorated, at the partner's price).
+     * Cleared by the charge that carries it.
+     */
+    pendingProration: {
+      type: new Schema(
+        {
+          plan: { type: String, enum: PLAN_IDS, required: true },
+          /** The monthly transactions of a custom plan, which tell one custom plan from another. */
+          transactions: { type: Number, min: 1 },
+          days: { type: Number, required: true, min: 1 },
+          cycleDays: { type: Number, required: true, min: 1 },
+          /** Pesos before ITBIS, after the partner's discount. */
+          amount: { type: Number, required: true, min: 0 },
+          since: { type: Date, required: true },
         },
         { _id: false },
       ),
@@ -211,65 +253,38 @@ const organizationSchema = new Schema(
 );
 
 /**
- * Keeps `contract` and `previousContracts` (BILLINGSOFT_ARCHITECTURE.md §4.6): a plan chosen locks
- * the list price of that day, and a new billing interval restarts the term, whoever changes it (the
- * Organization, its partner, an operator, a sign-up). The contract that was being charged is kept
- * in `previousContracts` when it ends, so the month is charged in parts, each at the plan it was on:
- * - a plan or interval change takes effect now, and the day of the change belongs to the new one;
- * - a deactivation ends it with the day, which is charged: what an Organization used that day is
- *   owed, so the term runs to the end of it;
- * - a reactivation begins a new one at the same price, from now, or from the next day if the
- *   Organization is reactivated on the day it was deactivated (a day is charged once).
- * A trial's contract is not kept, since nothing was charged; a trial that ends begins the
- * subscription that day, at the price chosen when it signed up. Updates that bypass `save` (tests)
- * leave it as it is.
+ * Keeps `contract` (BILLINGSOFT_ARCHITECTURE.md §4.6): a plan chosen locks the list price of that
+ * day, and a new plan or billing interval starts a new cycle, whoever changes it (the Organization,
+ * its partner, an operator, a sign-up): there is no credit for what was paid, the plan is charged in
+ * full from that day and its cycle begins then. A trial that ends begins the subscription that day,
+ * at the price chosen when it signed up, and an Organization reactivated begins again at the same
+ * price. Deactivating changes nothing: nothing is charged to an inactive Organization. Updates
+ * that bypass `save` (tests) leave it as it is.
  */
 organizationSchema.pre('save', async function () {
+  // A contract set on purpose (an operator's or a customer's choice, dated by the caller) is kept.
+  if (!this.isNew && this.isModified('contract')) return;
   const endsTrial = !this.isNew && this.isModified('trialEndsAt') && !this.trialEndsAt;
   const changesPlan = this.isModified('plan') || this.isModified('billingInterval');
-  const activation = !this.isNew && this.isModified('isActive');
-  const deactivates = activation && !this.isActive;
-  const reactivates = activation && this.isActive;
-  if (!this.isNew && !endsTrial && !changesPlan && !deactivates && !reactivates) return;
-
-  const now = new Date();
-  if (!this.isNew && (changesPlan || deactivates)) {
-    const before = await model('Organization')
-      .findById(this._id)
-      .session(this.$session())
-      .select('plan billingInterval contract trialEndsAt isActive createdAt')
-      .lean<
-        Pick<
-          OrganizationAttributes,
-          'plan' | 'billingInterval' | 'contract' | 'trialEndsAt' | 'isActive' | 'createdAt'
-        >
-      >();
-    const was = before && pricedPlanOf(before.plan);
-    // An inactive Organization's term was ended when it was deactivated.
-    if (before?.isActive && was && !before.trialEndsAt) {
-      this.previousContracts.push({
-        plan: before.plan,
-        billingInterval: before.billingInterval,
-        monthlyPrice: before.contract?.monthlyPrice ?? (await currentPrice(was)),
-        startedAt: before.contract?.startedAt ?? before.createdAt,
-        endedAt: deactivates ? nextDominicanMidnight(now) : now,
-      });
-    }
-  }
-  // Deactivating changes nothing of the contract it was on: it is no longer current, and
-  // reactivating begins the next.
-  if (deactivates && !changesPlan) return;
+  const reactivates = !this.isNew && this.isModified('isActive') && this.isActive;
+  if (!this.isNew && !endsTrial && !changesPlan && !reactivates) return;
 
   const priced = pricedPlanOf(this.plan);
-  if (!priced) {
+  // A custom plan keeps the contract it was given (with its transactions); with none it is quoted.
+  const customTransactions = !priced ? this.contract?.transactions : undefined;
+  if (!priced && !customTransactions) {
     this.contract = undefined;
     return;
   }
   const keepsPrice = !this.isNew && !this.isModified('plan') && this.contract;
-  const lastEnded = this.previousContracts.at(-1)?.endedAt;
   this.contract = {
-    monthlyPrice: keepsPrice ? this.contract!.monthlyPrice : await currentPrice(priced),
-    startedAt: reactivates && lastEnded && lastEnded > now ? lastEnded : now,
+    monthlyPrice: priced
+      ? keepsPrice
+        ? this.contract!.monthlyPrice
+        : await currentPrice(priced)
+      : this.contract!.monthlyPrice,
+    ...(customTransactions && { transactions: customTransactions }),
+    startedAt: new Date(),
   };
 });
 

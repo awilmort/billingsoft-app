@@ -4,7 +4,14 @@ import { fetchPlanCatalog, PLAN_CATALOG_REVALIDATE_SECONDS } from './plan-catalo
 
 const config = () => ({ apiOrigin: 'https://api.billingsoft.test', edgeSecret: 'x'.repeat(40) });
 
-const edited: PlansResponse = planCatalog({ essential: 500, pro: 1000, max: 2000, partner: 2500 });
+const edited: PlansResponse = planCatalog({
+  essential: 500,
+  pro: 1000,
+  max: 2000,
+  business: 5000,
+  scale: 12_500,
+  partner: 2500,
+});
 
 const answer = (body: unknown, status = 200) =>
   vi.fn().mockResolvedValue(new Response(JSON.stringify(body), { status }));

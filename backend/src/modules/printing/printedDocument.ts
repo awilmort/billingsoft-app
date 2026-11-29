@@ -3,6 +3,8 @@ import {
   ECF_TYPE_RULES,
   ecfTypeSchema,
   type DgiiEnvironment,
+  type PrintedDocument,
+  type PrintedLine,
 } from '@billingsoft/shared';
 import { DOMParser, type Element } from '@xmldom/xmldom';
 import Big from 'big.js';
@@ -16,47 +18,6 @@ import { timbreUrl } from './timbre';
  * signed document does not. Amounts are printed as the XML states them; only each line's ITBIS,
  * which DGII asks the print to show but the XML totals by rate, is computed.
  */
-
-export interface PrintedLine {
-  quantity: string;
-  /** Printed as "E" beside the description. */
-  exempt: boolean;
-  name: string;
-  unitPrice: string;
-  /** The line's ITBIS, for taxed lines: its amount at its rate, rounded half up. */
-  itbis?: string;
-  amount: string;
-}
-
-export interface PrintedDocument {
-  /** The type in words, as DGII requires. */
-  typeName: string;
-  encf: string;
-  /** `dd-MM-yyyy`, where the type's ranges expire. */
-  sequenceExpiresOn?: string;
-  /** What a note modifies, and why in words. */
-  reference?: { ncf: string; modification: string };
-  issuer: { tradeName?: string; razonSocial: string; rnc: string; address: string };
-  /** `dd-MM-yyyy`. */
-  issuedOn: string;
-  buyer?: { razonSocial?: string; rnc?: string; foreignId?: string };
-  lines: PrintedLine[];
-  totals: {
-    taxed?: string;
-    exempt?: string;
-    itbis?: string;
-    total: string;
-    itbisWithheld?: string;
-    isrWithheld?: string;
-  };
-  /** The legend of a document issued in contingency. */
-  contingencyLegend?: string;
-  securityCode: string;
-  /** `dd-MM-yyyy HH:mm:ss`. */
-  signedAt: string;
-  /** What the QR code holds. */
-  timbreUrl: string;
-}
 
 /** `CodigoModificacion` in words, as the printed document states it (§18.2.1). */
 const MODIFICATIONS_IN_WORDS: Record<string, string> = {
@@ -99,6 +60,8 @@ function line(item: Element): PrintedLine {
     amount,
   };
 }
+
+export type { PrintedDocument, PrintedLine };
 
 export interface PrintOptions {
   /** The DGII environment the document is checked against. */

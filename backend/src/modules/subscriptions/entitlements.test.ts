@@ -128,6 +128,69 @@ describe('an Organization with nothing paid', () => {
   });
 });
 
+describe('a lock', () => {
+  const lockedBy = (reason: 'overdue' | 'operator') => ({
+    lock: { reason, at: new Date(), by: 'ops@billingsoft.net' },
+  });
+
+  it.each([
+    ['overdue', 'no hemos confirmado el pago'],
+    ['operator', 'fue bloqueada por BillingSoft'],
+  ] as const)('stops an Organization that paid by card, locked as %s', async (reason, text) => {
+    await setup();
+    await organization({ ...PAID, ...lockedBy(reason) });
+    await issuedBefore(1);
+
+    const err = await refusal(issue());
+
+    expect(err).toMatchObject({ status: 402, code: 'PAYMENT_REQUIRED' });
+    expect(err.message).toContain(text);
+  });
+
+  it('stops an Organization that pays by transfer, which has no term to run out', async () => {
+    await setup();
+    await organization({ billing: { manual: true }, ...lockedBy('overdue') });
+
+    expect(await refusal(issue())).toMatchObject({ code: 'PAYMENT_REQUIRED' });
+    expect(await EcfDocument.collection.countDocuments()).toBe(0);
+  });
+
+  it('stops a partner’s customer when its partner is locked, not otherwise', async () => {
+    await setup();
+    const partner = await Organization.create({
+      razonSocial: 'Socio',
+      rnc: '131000777',
+      plan: 'partner',
+    });
+    await Organization.collection.updateOne(
+      { _id: organizationId },
+      { $set: { plan: 'pro', partnerId: partner._id, externalRef: 'x' } },
+    );
+    expect((await issue()).encf).toMatch(/^E31/);
+
+    await Organization.updateOne({ _id: partner._id }, lockedBy('operator'));
+
+    expect(await refusal(issue())).toMatchObject({ code: 'PAYMENT_REQUIRED' });
+  });
+
+  it('lets the Organization in again once lifted', async () => {
+    await setup();
+    await organization({ ...PAID, ...lockedBy('operator') });
+    await refusal(issue());
+
+    await Organization.updateOne({ _id: organizationId }, { $unset: { lock: 1 } });
+
+    expect((await issue()).encf).toMatch(/^E31/);
+  });
+
+  it('blocks nothing where enforcement is off', async () => {
+    await setup(false);
+    await organization({ ...PAID, ...lockedBy('operator') });
+
+    expect((await issue()).encf).toMatch(/^E31/);
+  });
+});
+
 describe('the trial’s documents', () => {
   const TRIAL = () => ({ trialEndsAt: new Date(clock.now().getTime() + 5 * DAY) });
   // The trial's period counts from the day it signed up.

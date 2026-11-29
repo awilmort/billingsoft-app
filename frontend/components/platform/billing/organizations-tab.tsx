@@ -146,8 +146,18 @@ export function OrganizationsTab() {
                     <Badge variant="success">{t('active')}</Badge>
                   )}
                   {organization.manual && <Badge>{t('manualBadge')}</Badge>}
+                  {organization.lock && (
+                    <Badge variant="destructive">{t(`lock.${organization.lock.reason}`)}</Badge>
+                  )}
                   {organization.cancellationRequestedAt && (
                     <Badge variant="warning">{t('cancellationRequested')}</Badge>
+                  )}
+                  {organization.customPlanRequest && (
+                    <Badge variant="warning">
+                      {t('customPlanRequested', {
+                        count: organization.customPlanRequest.transactions,
+                      })}
+                    </Badge>
                   )}
                 </span>
                 {organization.paidThrough && (

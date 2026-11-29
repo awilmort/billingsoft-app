@@ -7,6 +7,7 @@ import {
   apiOnboardingResponseSchema,
   createdApiKeyResponseSchema,
   documentListResponseSchema,
+  printedDocumentResponseSchema,
   sequenceListResponseSchema,
   sequenceResponseSchema,
   webhookResponseSchema,
@@ -27,6 +28,7 @@ import { ApiClient } from '../apiClients/apiClient.model';
 import { EcfDocument } from '../documents/ecfDocument.model';
 import { DOCUMENTS_PAGE_SIZE } from '../documents/documents.routes';
 import { Organization } from '../organizations/organization.model';
+import { encodeSecurityCode } from '../printing/timbre';
 import { EXAMPLES } from './operations';
 
 useTestDatabase();
@@ -287,6 +289,111 @@ describe('GET /v1/onboarding', () => {
       environment: 'ecf',
       certification: 'certified',
     });
+  });
+});
+
+describe('a point of sale', () => {
+  const ticket = (externalRef: string, key = externalRef) =>
+    api().post('/invoices', { ...EXAMPLES.invoices, externalRef }, key);
+
+  it('sends its ticket number and gets back what a receipt prints', async () => {
+    const res = await ticket('ticket-0001');
+
+    expect(res.status).toBe(201);
+    const created = apiDocumentResponseSchema.parse(res.body);
+    expect(created).toMatchObject({
+      encf: 'E310000000001',
+      externalRef: 'ticket-0001',
+      total: '2950.00',
+    });
+    expect(created.securityCode).toHaveLength(6);
+    // The QR points at DGII's timbre check, for this document and no other.
+    expect(created.qrUrl).toContain('https://ecf.dgii.gov.do/');
+    expect(created.qrUrl).toContain('ENCF=E310000000001');
+    expect(created.qrUrl).toContain('MontoTotal=2950.00');
+    // The security code is part of a base64 signature: the URL carries its reserved characters as %XX.
+    expect(created.qrUrl).toContain(`CodigoSeguridad=${encodeSecurityCode(created.securityCode)}`);
+  });
+
+  it('finds a ticket by its number, exactly, and shows it in the document and the list', async () => {
+    const created = apiDocumentResponseSchema.parse((await ticket('ticket-0001')).body);
+    await ticket('ticket-0002');
+    await ticket('ticket-00019');
+
+    const found = documentListResponseSchema.parse(
+      (await api().get('/documents?externalRef=ticket-0001')).body,
+    );
+
+    expect(found.total).toBe(1);
+    expect(found.documents[0]).toMatchObject({
+      id: created.documentId,
+      externalRef: 'ticket-0001',
+    });
+    const detail = apiDocumentDetailResponseSchema.parse(
+      (await api().get(`/documents/${created.documentId}`)).body,
+    ).document;
+    expect(detail.externalRef).toBe('ticket-0001');
+    const none = documentListResponseSchema.parse(
+      (await api().get('/documents?externalRef=ticket-9')).body,
+    );
+    expect(none.total).toBe(0);
+  });
+
+  it('is not undone by a lost answer: asking again with the same key returns the same document', async () => {
+    const first = await ticket('ticket-0001', 'uuid-1');
+    const again = await ticket('ticket-0001', 'uuid-1');
+
+    expect(again.headers['idempotent-replayed']).toBe('true');
+    expect(again.body).toEqual(first.body);
+    const found = documentListResponseSchema.parse(
+      (await api().get('/documents?externalRef=ticket-0001')).body,
+    );
+    expect(found.total).toBe(1);
+  });
+
+  it('leaves the identifier out when the sale has none, and refuses one that is too long', async () => {
+    const plain = apiDocumentResponseSchema.parse(
+      (await api().post('/invoices', EXAMPLES.invoices, 'plain')).body,
+    );
+    const tooLong = await ticket('x'.repeat(101), 'long');
+
+    expect(plain.externalRef).toBeUndefined();
+    expect(tooLong.status).toBe(400);
+    expect(apiErrorBodySchema.parse(tooLong.body).error.fields).toHaveProperty('externalRef');
+  });
+
+  it('gives the receipt as data: issuer, lines, totals, dates and the same QR the answer carried', async () => {
+    const created = apiDocumentResponseSchema.parse((await ticket('ticket-0001')).body);
+
+    const res = await api().get(`/documents/${created.documentId}/print`);
+
+    expect(res.status).toBe(200);
+    expect(res.headers['cache-control']).toBe('no-store');
+    const { print } = printedDocumentResponseSchema.parse(res.body);
+    expect(print).toMatchObject({
+      encf: 'E310000000001',
+      securityCode: created.securityCode,
+      timbreUrl: created.qrUrl,
+      totals: { total: '2950.00' },
+      buyer: { razonSocial: 'Hotel Ejemplo, S.A.', rnc: '101000002' },
+    });
+    expect(print.issuer.rnc).toBe('131000001');
+    expect(print.lines).toHaveLength(1);
+    expect(print.lines[0]).toMatchObject({
+      name: 'Suscripción mensual BillingSoft',
+      amount: '2500.00',
+    });
+    expect(print.contingencyLegend).toBeUndefined();
+  });
+
+  it('answers 404 for another Organization’s document, as if it did not exist', async () => {
+    const created = apiDocumentResponseSchema.parse((await ticket('ticket-0001')).body);
+    const other = await billingOrganization(context, '131000002');
+    const { key: otherKey } = await issueKey(other.admin);
+
+    const res = await api(otherKey).get(`/documents/${created.documentId}/print`);
+
+    expect(res.status).toBe(404);
   });
 });
 

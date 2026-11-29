@@ -31,11 +31,13 @@ describe('the plans and prices', () => {
       '1 usuario · 300 transacciones',
       '3 usuarios · 1000 transacciones',
       '5 usuarios · 3000 transacciones',
+      '10 usuarios · 10000 transacciones',
+      '20 usuarios · 25000 transacciones',
       '5 usuarios · 3000 transacciones',
     ]);
     expect(within(rows[1]!).getByText('RD$950')).toBeDefined();
-    expect(within(rows[3]!).getByText('Socio')).toBeDefined();
-    expect(within(rows[3]!).getByText(/30% menos que el precio al público/)).toBeDefined();
+    expect(within(rows[5]!).getByText('Socio')).toBeDefined();
+    expect(within(rows[5]!).getByText(/30% menos que el precio al público/)).toBeDefined();
   });
 
   it('says a price change reaches only new subscriptions, before anything is edited', async () => {
@@ -298,9 +300,25 @@ describe('the settings', () => {
       dueDays: 15,
       notifyEmail: 'contabilidad@billingsoft.net',
       paymentInstructions: 'Banco Popular, cuenta 123',
+      receiptPhone: '809-555-0100',
       cardFeePercent: 4.9,
       cardFeeFixed: 24,
     });
+  });
+
+  it('asks for the mobile number the receipt of a transfer is sent to, and saves it', async () => {
+    const fetchMock = show({
+      [`PUT ${BILLING_API}/settings`]: { status: 200, body: SETTINGS },
+    });
+    fireEvent.change(await screen.findByLabelText('Móvil para enviar el comprobante'), {
+      target: { value: '829-555-0199' },
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar' }));
+
+    await screen.findByText('Configuración guardada.');
+    const index = requestsMade(fetchMock).indexOf(`PUT ${BILLING_API}/settings`);
+    expect(sentBody(fetchMock, index)).toMatchObject({ receiptPhone: '829-555-0199' });
   });
 
   it('shows the API’s refusal next to the field', async () => {

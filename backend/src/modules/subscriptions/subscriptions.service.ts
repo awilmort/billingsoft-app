@@ -4,7 +4,7 @@ import {
   TERMS_VERSION,
   TRIAL_MAX_DOCUMENTS,
   termsOf,
-  type ChangeSubscriptionRequest,
+  upgradeRecommendationOf,
   type Subscription,
 } from '@billingsoft/shared';
 import mongoose, { type Types } from 'mongoose';
@@ -13,7 +13,6 @@ import {
   addMonths,
   dominicanDate,
   dominicanMidnight as dominicanMidnightOf,
-  dominicanMonth,
 } from '../../lib/dominicanTime';
 import { AppError } from '../../lib/errors';
 import type { Logger } from '../../lib/logger';
@@ -26,7 +25,7 @@ import { Organization } from '../organizations/organization.model';
 import type { IssuerResolver } from '../billing/issuer';
 import { currentPrices } from '../billing/planPrices';
 import { billingOf, transactionsFilter } from './billing';
-import { accessOf, isPrepaid, quotaWindow } from './entitlement';
+import { accessOf, cycleAnchorOf, isPrepaid, lockReasonOf, quotaWindow } from './entitlement';
 import { createPartnerTrial, startCustomerContracts } from './partnerTrial';
 import { priceChangeNoticeOf } from './priceChangeNotice';
 import { TermsAcceptance, type TERMS_CONTEXTS } from './termsAcceptance.model';
@@ -67,32 +66,38 @@ export function createSubscriptions({ logger, now, issuer }: SubscriptionsDepend
     if (!organization) throw new Error(`Organization ${String(organizationId())} not found`);
 
     const prepaid = isPrepaid(organization, issuerId);
-    const period = prepaid
-      ? quotaWindow(organization.term?.anchorAt ?? organization.createdAt, instant)
-      : dominicanMonth(instant);
+    // A partner's customer is charged with its partner, on its cycle, and monthly like it.
+    const partner = organization.partnerId
+      ? await Organization.findById(organization.partnerId).select('contract createdAt lock')
+      : null;
+    // Its cycle: from the day its plan, or its first payment, started, to the same day a month later.
+    const period = quotaWindow(cycleAnchorOf(partner ?? organization, prepaid), instant);
+    const billingInterval = partner ? 'monthly' : organization.billingInterval;
     const issued = await EcfDocument.countDocuments(transactionsFilter(period));
 
     const { plan, term } = organization;
     // A partner and its customers share the partner's trial, and its limits and lock.
     const trial = prepaid ? null : await partnerTrial.of(organization);
     const trialEndsAt = trial?.endsAt ?? organization.trialEndsAt;
-    const billing = billingOf(organization, issued, prices);
-    const access = prepaid
-      ? accessOf(organization, instant)
-      : trial
-        ? trial.ended
-          ? { status: 'locked' as const, lockedReason: 'trial_ended' as const }
-          : { status: 'trial' as const }
-        : {
-            status: trialEndsAt && trialEndsAt > instant ? ('trial' as const) : ('active' as const),
-          };
+    const billing = billingOf({ ...organization.toObject(), billingInterval }, issued, prices);
+    const locked = lockReasonOf(organization, partner);
+    const access = locked
+      ? { status: 'locked' as const, lockedReason: locked }
+      : prepaid
+        ? accessOf(organization, instant)
+        : trial
+          ? trial.ended
+            ? { status: 'locked' as const, lockedReason: 'trial_ended' as const }
+            : { status: 'trial' as const }
+          : {
+              status:
+                trialEndsAt && trialEndsAt > instant ? ('trial' as const) : ('active' as const),
+            };
     const trialUsage =
-      trial?.role === 'partner' && !trial.ended
-        ? await partnerTrial.usage(trial.partner)
-        : null;
+      trial?.role === 'partner' && !trial.ended ? await partnerTrial.usage(trial.partner) : null;
     return {
       plan,
-      billingInterval: organization.billingInterval,
+      billingInterval,
       status: access.status,
       prepaid,
       ...('lockedReason' in access && access.lockedReason && { lockedReason: access.lockedReason }),
@@ -112,6 +117,12 @@ export function createSubscriptions({ logger, now, issuer }: SubscriptionsDepend
       ...(organization.cancellationRequest && {
         cancellationRequestedAt: organization.cancellationRequest.requestedAt.toISOString(),
       }),
+      ...(organization.customPlanRequest && {
+        customPlanRequest: {
+          transactions: organization.customPlanRequest.transactions,
+          requestedAt: organization.customPlanRequest.requestedAt.toISOString(),
+        },
+      }),
       trialEndsAt: trialEndsAt?.toISOString(),
       ...(trial && {
         partnerTrial: {
@@ -124,6 +135,17 @@ export function createSubscriptions({ logger, now, issuer }: SubscriptionsDepend
       billedBy: organization.partnerId ? 'partner' : 'billingsoft',
       discount: billing.discount,
       charge: billing.charge,
+      // What the plan costs the Organization is what the app compares: nothing for the partner
+      // itself or an Organization with no plan to compare (quoted), which have none.
+      recommendation:
+        billing.allowance && !isPartnerPlan(plan)
+          ? upgradeRecommendationOf({
+              allowance: billing.allowance,
+              used: issued,
+              prices,
+              discount: billing.discount,
+            })
+          : null,
       period: { start: period.start.toISOString(), end: period.end.toISOString() },
       users: { used: users, limit: billing.terms?.users ?? null },
       transactions: {
@@ -223,70 +245,6 @@ export function createSubscriptions({ logger, now, issuer }: SubscriptionsDepend
           `Su plan incluye ${plural(limit, 'usuario', 'usuarios')}, y ya los está usando. Desactive a alguien o cambie de plan.`,
         );
       }
-    },
-
-    /**
-     * The Organization changes its own plan and/or billing interval, effective at once, recording
-     * what changed. Refused for an Organization whose plan its partner manages or that is on a
-     * custom or partner plan (changed through the partner or BillingSoft), and for a plan with fewer users
-     * than the Organization has active: those are deactivated first, never removed on its behalf.
-     */
-    async change(
-      changes: ChangeSubscriptionRequest,
-      actorId: Types.ObjectId,
-    ): Promise<Subscription> {
-      const organization = await Organization.findById(organizationId());
-      if (!organization) throw new Error(`Organization ${String(organizationId())} not found`);
-      if (organization.partnerId) {
-        throw new AppError(403, 'FORBIDDEN', 'Su plan lo gestiona su proveedor.');
-      }
-      if (organization.plan === 'custom') {
-        throw new AppError(
-          403,
-          'FORBIDDEN',
-          'Su plan es personalizado: escríbanos para cambiarlo.',
-        );
-      }
-      if (isPartnerPlan(organization.plan)) {
-        throw new AppError(403, 'FORBIDDEN', 'Su plan es de socio: escríbanos para cambiarlo.');
-      }
-
-      // Once an Organization has paid, a change of plan is a new subscription, charged in full from
-      // today; it is made by subscribing to the plan (card collection), not by editing the plan.
-      if (organization.term && isPrepaid(organization, await issuer?.organizationId())) {
-        throw new AppError(
-          409,
-          'CONFLICT',
-          'Para cambiar de plan, suscríbase al plan que quiere: se cobra completo desde hoy y su ciclo de pago empieza ese día.',
-        );
-      }
-
-      const newTerms = changes.plan ? termsOf(changes.plan) : undefined;
-      const used = await activeUsers();
-      if (newTerms && used > newTerms.users) {
-        const message = `Tiene ${plural(used, 'usuario activo', 'usuarios activos')} y ese plan incluye ${newTerms.users}. Desactive usuarios antes de cambiar.`;
-        throw new AppError(409, 'CONFLICT', message, { plan: message });
-      }
-
-      const diff: Record<string, { from: unknown; to: unknown }> = {};
-      for (const field of ['plan', 'billingInterval'] as const) {
-        const to = changes[field];
-        if (to !== undefined && organization[field] !== to) {
-          diff[field] = { from: organization[field], to };
-          organization.set(field, to);
-        }
-      }
-      if (Object.keys(diff).length > 0) {
-        await mongoose.connection.transaction(async (session) => {
-          await organization.save({ session });
-          await recordAudit(
-            { actor: userActor(actorId), action: 'subscription.changed', details: diff },
-            logger,
-            session,
-          );
-        });
-      }
-      return current();
     },
   };
 }

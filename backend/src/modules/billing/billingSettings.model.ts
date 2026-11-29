@@ -11,6 +11,7 @@ const billingSettingsSchema = new Schema(
     dueDays: { type: Number, default: 10, min: 0, max: 90 },
     notifyEmail: { type: String, trim: true, lowercase: true, default: '' },
     paymentInstructions: { type: String, trim: true, maxlength: 2000, default: '' },
+    receiptPhone: { type: String, trim: true, maxlength: 30, default: '' },
     cardFeePercent: { type: Number, default: 4.9, min: 0, max: 20 },
     cardFeeFixed: { type: Number, default: 24, min: 0, max: 1000 },
   },

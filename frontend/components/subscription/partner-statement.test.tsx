@@ -12,7 +12,6 @@ afterEach(() => {
 
 const line = (overrides: Partial<PartnerStatement['platform']> = {}) => ({
   plan: 'pro' as const,
-  billingInterval: 'monthly' as const,
   charge: { price: 800, discountAmount: 240, total: 560 },
   transactions: { used: 10, included: 1000, extra: 0 },
   overageAmount: 0,
@@ -21,7 +20,7 @@ const line = (overrides: Partial<PartnerStatement['platform']> = {}) => ({
 
 const STATEMENT: PartnerStatement = {
   currency: 'DOP',
-  period: { start: '2026-11-01T04:00:00.000Z', end: '2026-12-01T04:00:00.000Z' },
+  period: { start: '2026-11-13T04:00:00.000Z', end: '2026-12-13T04:00:00.000Z' },
   platform: line({
     plan: 'partner',
     charge: { price: 1500, discountAmount: 0, total: 1500 },
@@ -43,10 +42,8 @@ const STATEMENT: PartnerStatement = {
       id: 'c2',
       externalRef: 'tenant-2',
       razonSocial: 'Colmado Doña Ana',
-      ...line({
-        billingInterval: 'annual',
-        charge: { price: 8640, discountAmount: 2592, total: 6048 },
-      }),
+      prorated: 180.65,
+      ...line(),
     },
     {
       id: 'c3',
@@ -60,24 +57,38 @@ const STATEMENT: PartnerStatement = {
       }),
     },
   ],
-  totals: { monthly: 2402, annual: 6048 },
+  totals: { monthly: 2582.65 },
 };
 
 const row = (name: string) => within(screen.getByRole('row', { name: new RegExp(name) }));
 
 describe('PartnerStatementView', () => {
-  it('shows what is billed each month, with the month it is for', () => {
+  it('shows what is billed each month, and says each plan is charged in advance on its cycle', () => {
     renderWithProviders(<PartnerStatementView statement={STATEMENT} />);
 
-    expect(screen.getByText('RD$2,402')).toBeDefined();
-    expect(screen.getByText(/Lo que BillingSoft factura por noviembre de 2026/)).toBeDefined();
+    expect(screen.getByText('RD$2,582.65')).toBeDefined();
+    expect(
+      screen.getByText(/BillingSoft le hace un solo cobro por mes, por adelantado/),
+    ).toBeDefined();
   });
 
-  it('keeps plans paid a year up front apart from the monthly total', () => {
+  it('names the cycle it is for: from the day the partner’s plan started to the day before the next', () => {
     renderWithProviders(<PartnerStatementView statement={STATEMENT} />);
 
-    expect(screen.getByText(/Más RD\$6,048 por los planes pagados un año/)).toBeDefined();
-    expect(row('Colmado').getByText(/RD\$6,048/).textContent).toContain('/año');
+    expect(screen.getByText(/Ciclo en curso: del 13 nov\.? al 12 dic\.?/)).toBeDefined();
+  });
+
+  it('shows what a customer added part-way through the cycle owes for its days, on its line', () => {
+    renderWithProviders(<PartnerStatementView statement={STATEMENT} />);
+
+    expect(row('Colmado').getByText(/RD\$180\.65 por los días/)).toBeDefined();
+    expect(row('Hotel').queryByText(/por los días/)).toBeNull();
+  });
+
+  it('has no plan paid by the year: every charge is monthly', () => {
+    renderWithProviders(<PartnerStatementView statement={STATEMENT} />);
+
+    expect(screen.queryByText(/año/)).toBeNull();
   });
 
   it('lists the platform fee first, then each customer with its plan, charge and transactions', () => {
@@ -110,27 +121,28 @@ describe('PartnerStatementView', () => {
   it('says there are no customers yet, with the fee alone as the total', () => {
     renderWithProviders(
       <PartnerStatementView
-        statement={{ ...STATEMENT, customers: [], totals: { monthly: 1500, annual: 0 } }}
+        statement={{ ...STATEMENT, customers: [], totals: { monthly: 1500 } }}
       />,
     );
 
     // The total, and the fee row it is made of.
     expect(screen.getAllByText('RD$1,500')).toHaveLength(2);
     expect(screen.getByText(/Aún no hay clientes/)).toBeDefined();
-    expect(screen.queryByText(/Más RD\$/)).toBeNull();
   });
 
   it('explains the rules it is worked out by', () => {
     renderWithProviders(<PartnerStatementView statement={STATEMENT} />);
 
     expect(screen.getByText(/30% menos que el precio al público/)).toBeDefined();
-    expect(screen.getByText(/Aún no se factura nada/)).toBeDefined();
+    expect(screen.getByText(/de inmediato si quedan 15 o más/)).toBeDefined();
   });
 
   it('is a table a keyboard user can scroll, named for what it holds', () => {
     renderWithProviders(<PartnerStatementView statement={STATEMENT} />);
 
-    const region = screen.getByRole('region', { name: /Estado de cuenta de noviembre de 2026/ });
+    const region = screen.getByRole('region', {
+      name: /Estado de cuenta: la tarifa de plataforma/,
+    });
     expect(region.getAttribute('tabindex')).toBe('0');
     expect(within(region).getByRole('table')).toBeDefined();
   });
@@ -146,7 +158,7 @@ describe('PartnerStatementSection', () => {
       />,
     );
 
-    expect(await screen.findByText('RD$2,402')).toBeDefined();
+    expect(await screen.findByText('RD$2,582.65')).toBeDefined();
     expect(screen.getByRole('heading', { name: 'Estado de cuenta' })).toBeDefined();
   });
 

@@ -285,6 +285,7 @@ export function createInvoicing({
         reference,
       },
       actor,
+      externalRef: request.externalRef,
     });
   }
 

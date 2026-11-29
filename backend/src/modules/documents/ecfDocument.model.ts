@@ -38,6 +38,8 @@ const documentSchema = new Schema(
     customerId: { type: Schema.Types.ObjectId, ref: 'Customer' },
     /** The NCF of the document it modifies or replaces (`NCFModificado`), e.g. a note's. */
     referencedNcf: { type: String },
+    /** The integrator's own identifier for it (a POS ticket number), sent through the API. */
+    externalRef: { type: String, trim: true, maxlength: 100 },
     /** `MontoTotal`, DOP. */
     total: { type: Schema.Types.Decimal128, required: true },
     /** The first six characters of the signature: status lookups and the printed QR need it. */
@@ -74,6 +76,11 @@ documentSchema.index({ organizationId: 1, status: 1 });
 documentSchema.index(
   { organizationId: 1, contingencyId: 1, status: 1 },
   { partialFilterExpression: { contingencyId: { $exists: true } } },
+);
+// A document found by the integrator's own identifier (`GET /v1/documents?externalRef=`).
+documentSchema.index(
+  { organizationId: 1, externalRef: 1 },
+  { partialFilterExpression: { externalRef: { $exists: true } } },
 );
 // A customer's documents, newest first (the list's filter).
 documentSchema.index(

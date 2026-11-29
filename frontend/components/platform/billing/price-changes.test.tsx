@@ -15,7 +15,7 @@ afterEach(() => {
 const CHANGE: PriceChange = {
   id: 'pc1',
   effectiveOn: '2026-12-20',
-  prices: { essential: 500, pro: 900, max: 1600, partner: 1600 },
+  prices: { essential: 500, pro: 900, max: 1600, business: 4500, scale: 10_000, partner: 1600 },
   status: 'scheduled',
   announcedAt: '2026-11-18T15:00:00.000Z',
   createdBy: 'ops@billingsoft.net',
@@ -80,7 +80,14 @@ describe('price changes for current subscribers', () => {
     const index = requestsMade(fetchMock).indexOf(`POST ${BILLING_API}/price-changes`);
     expect(sentBody(fetchMock, index)).toEqual({
       effectiveOn: '2026-12-31',
-      prices: { essential: 475, pro: 1000, max: 1500, partner: 1500 },
+      prices: {
+        essential: 475,
+        pro: 1000,
+        max: 1500,
+        business: 4500,
+        scale: 10_000,
+        partner: 1500,
+      },
     });
   });
 

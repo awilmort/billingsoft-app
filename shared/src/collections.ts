@@ -1,5 +1,7 @@
 import { z } from 'zod';
+import { chargeKindSchema } from './billing';
 import { billingIntervalSchema } from './plans';
+import { ownTransferSchema } from './transfers';
 
 /**
  * Contracts of automatic card collection through HandyPay (docs/HANDYPAY_INTEGRATION_PLAN.md): the
@@ -20,7 +22,6 @@ export type MandateStatus = z.infer<typeof mandateStatusSchema>;
 
 /** Why an Organization cannot keep a card on file (it is not charged by BillingSoft's run). */
 export const COLLECTION_INELIGIBLE_REASONS = [
-  'manual',
   'custom',
   'partner',
   'partner_customer',
@@ -58,20 +59,25 @@ export type ProviderLinkResponse = z.infer<typeof providerLinkResponseSchema>;
 export const ownChargeSchema = z.object({
   id: z.string(),
   number: z.string(),
-  /** A month in arrears, a term paid by card, or transactions bought. */
-  kind: z.enum(['monthly', 'subscription', 'pack']),
+  /** A month in arrears or in advance, a term paid by card, or transactions bought. */
+  kind: chargeKindSchema,
   period: z.string(),
   total: z.number(),
   balance: z.number(),
   status: z.enum(['open', 'partial', 'paid', 'refunded']),
   dueDate: z.string(),
   overdue: z.boolean(),
+  /** The transfer it reported for it, if it did: waiting, confirmed or rejected. */
+  transfer: ownTransferSchema.optional(),
 });
 export type OwnCharge = z.infer<typeof ownChargeSchema>;
 
 /** `GET /api/subscription/charges`: the newest charges, voided ones left out; refunded ones shown. */
 export const ownChargesResponseSchema = z.object({
+  /** Whether it can pay a charge by card. */
   enabled: z.boolean(),
+  /** Whether it can pay by transfer: the billing settings say where to send the money. */
+  transferAvailable: z.boolean(),
   charges: z.array(ownChargeSchema),
 });
 export type OwnChargesResponse = z.infer<typeof ownChargesResponseSchema>;

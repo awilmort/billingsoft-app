@@ -10,6 +10,7 @@ import {
   type ApiDirectoryResponse,
   type ApiDocumentRequest,
   type ApiDocumentResponse,
+  type PrintedDocumentResponse,
   type ApiOnboardingResponse,
   type AnnulSequencesResponse,
   type DocumentRoute,
@@ -34,6 +35,7 @@ import {
   sendDocumentXml,
   toDetail,
 } from '../documents/documents.routes';
+import { printOf } from '../documents/documentPdf';
 import type { Invoicing } from '../documents/invoicing.service';
 import type { Onboarding } from '../onboarding/onboarding.service';
 import { currentEnvironment } from '../organizations/environment';
@@ -127,6 +129,10 @@ export function v1Router({
       status: document.status,
       trackId: submission?.trackId ?? undefined,
       dgiiError,
+      externalRef: document.externalRef ?? undefined,
+      total: document.total.toString(),
+      securityCode: document.securityCode,
+      qrUrl: printOf(document).timbreUrl,
     };
   }
 
@@ -162,6 +168,13 @@ export function v1Router({
 
   router.get('/documents/:id/xml', async (req, res) => {
     sendDocumentXml(res, await findDocument(String(req.params.id)));
+  });
+
+  router.get('/documents/:id/print', async (req, res) => {
+    const body: PrintedDocumentResponse = {
+      print: printOf(await findDocument(String(req.params.id))),
+    };
+    res.set('Cache-Control', 'no-store').json(body);
   });
 
   router.get('/documents/:id/pdf', async (req, res) => {

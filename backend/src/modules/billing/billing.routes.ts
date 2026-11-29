@@ -1,5 +1,11 @@
 import {
+  approveTransferRequestSchema,
   createPriceChangeRequestSchema,
+  lockOrganizationRequestSchema,
+  rejectTransferRequestSchema,
+  type ApproveTransferRequest,
+  type LockOrganizationRequest,
+  type RejectTransferRequest,
   grantTermRequestSchema,
   type GrantTermRequest,
   type CreatePriceChangeRequest,
@@ -18,6 +24,7 @@ import {
   voidChargeRequestSchema,
   type BillingOrganizationListResponse,
   type BillingOverview,
+  type BillingRequestsResponse,
   type BillingPlansResponse,
   type BillingSettingsResponse,
   type ChargeDetailResponse,
@@ -60,7 +67,9 @@ import type { Collections } from '../collections/collections.service';
 import type { CollectionDiagnostics } from '../collections/diagnostics';
 import type { IssuerResolver } from './issuer';
 import { listPlans, setPlanPrice } from './planPrices';
+import type { Locks } from './locks';
 import type { PriceChanges } from './priceChanges.service';
+import type { Transfers } from './transfers.service';
 import { getBillingSettings, saveBillingSettings } from './settings';
 
 export interface BillingRouterDependencies {
@@ -74,6 +83,10 @@ export interface BillingRouterDependencies {
   diagnostics: CollectionDiagnostics;
   /** Price changes for Organizations already subscribed. */
   priceChanges: PriceChanges;
+  /** Transfers Organizations say they made: confirmed or rejected here. */
+  transfers: Transfers;
+  /** Locking an Organization that does not pay, by hand. */
+  locks: Locks;
   reads: BillingReads;
   issuer: IssuerResolver;
 }
@@ -125,11 +138,66 @@ export function billingRouter({
   collections,
   diagnostics,
   priceChanges,
+  transfers,
+  locks,
   reads,
   issuer,
 }: BillingRouterDependencies): Router {
   const router = Router();
   const noStore = { 'Cache-Control': 'no-store' };
+
+  router.get('/requests', async (_req, res) => {
+    const body: BillingRequestsResponse = { requests: await reads.requests() };
+    res.set(noStore).json(body);
+  });
+
+  // A transfer an Organization says it made: found in the bank and recorded, or rejected.
+  router.post(
+    '/transfers/:id/approve',
+    validateBody(approveTransferRequestSchema),
+    async (req, res) => {
+      const operator = await operatorOf(req);
+      const { payment, charge } = await transfers.approve(
+        String(req.params.id),
+        req.body as ApproveTransferRequest,
+        operator.email,
+      );
+      await recordPlatformAudit(
+        {
+          actorId: operator._id,
+          action: 'billing.transfer_approved',
+          organizationId: payment.organizationId,
+          details: {
+            charge: charge.number,
+            amount: payment.amount,
+            ecf: payment.ecf?.encf ?? null,
+          },
+        },
+        logger,
+      );
+      res.json(await paymentResponse(payment, charge));
+    },
+  );
+
+  router.post(
+    '/transfers/:id/reject',
+    validateBody(rejectTransferRequestSchema),
+    async (req, res) => {
+      const operator = await operatorOf(req);
+      const { reason } = req.body as RejectTransferRequest;
+      const rejected = await transfers.reject(String(req.params.id), reason, operator.email);
+      await recordPlatformAudit(
+        {
+          actorId: operator._id,
+          action: 'billing.transfer_rejected',
+          organizationId: rejected.organizationId,
+          details: { amount: rejected.amount, reason },
+        },
+        logger,
+      );
+      res.status(204).end();
+    },
+  );
 
   router.get('/overview', async (_req, res) => {
     const body: BillingOverview = await reads.overview();
@@ -241,40 +309,43 @@ export function billingRouter({
   });
 
   router.post('/charges/generate', validateBody(generateChargeRequestSchema), async (req, res) => {
-    const { organizationId, period } = req.body as GenerateChargeRequest;
+    const { organizationId } = req.body as GenerateChargeRequest;
     const operator = await operatorOf(req);
     const organization = isValidObjectId(organizationId)
       ? await Organization.findById(organizationId)
       : null;
     if (!organization) throw new AppError(404, 'NOT_FOUND', 'Organización no encontrada.');
 
-    const result = await charges.generate(organization, period, {
+    const result = await charges.generate(organization, {
       actor: `platform:${String(operator._id)}`,
       issuerId: await issuer.organizationId(),
     });
-    if (result.created && result.document) {
+    if (result.created.length > 0) {
       await recordPlatformAudit(
         {
           actorId: operator._id,
           action: 'billing.charge_generated',
           organizationId: organization._id,
-          details: { number: result.document.number, period, total: result.document.total },
+          details: {
+            numbers: result.created.map((charge) => charge.number),
+            total: result.created.reduce((sum, charge) => sum + charge.total, 0),
+          },
         },
         logger,
       );
     }
-    const [charge] = result.document ? await reads.chargesOf([result.document.toObject()]) : [];
+    const [charge] = result.latest ? await reads.chargesOf([result.latest.toObject()]) : [];
     const body: GenerateChargeResponse = {
       charge: charge ?? null,
-      created: result.created,
+      created: result.created.length > 0,
       ...(result.reason && { reason: result.reason }),
     };
-    res.status(result.created ? 201 : 200).json(body);
+    res.status(result.created.length > 0 ? 201 : 200).json(body);
   });
 
   router.post('/charges/run', async (req, res) => {
     const operator = await operatorOf(req);
-    const summary: RunBillingResponse = await charges.runMonthly(
+    const summary: RunBillingResponse = await charges.run(
       `platform:${String(operator._id)}`,
       issuer.rnc,
     );
@@ -571,6 +642,45 @@ export function billingRouter({
       res.json({ organization: (await reads.billingOrganizationsOf([organization]))[0] });
     },
   );
+
+  /** An operator locks the Organization by hand, with what they found or agreed with it. */
+  router.post(
+    '/organizations/:id/lock',
+    validateBody(lockOrganizationRequestSchema),
+    async (req, res) => {
+      const operator = await operatorOf(req);
+      const { note } = req.body as LockOrganizationRequest;
+      const id = objectId(req.params.id);
+      const locked = await locks.lock(id, operator.email, note);
+      if (locked) {
+        await recordPlatformAudit(
+          {
+            actorId: operator._id,
+            action: 'billing.account_locked',
+            organizationId: id,
+            details: { note: note ?? null },
+          },
+          logger,
+        );
+      }
+      const organization = (await Organization.findById(id))!;
+      res.json({ organization: (await reads.billingOrganizationsOf([organization]))[0] });
+    },
+  );
+
+  /** An operator lifts the lock they put on it. */
+  router.delete('/organizations/:id/lock', async (req, res) => {
+    const operator = await operatorOf(req);
+    const id = objectId(req.params.id);
+    if (await locks.unlock(id)) {
+      await recordPlatformAudit(
+        { actorId: operator._id, action: 'billing.account_unlocked', organizationId: id },
+        logger,
+      );
+    }
+    const organization = (await Organization.findById(id))!;
+    res.json({ organization: (await reads.billingOrganizationsOf([organization]))[0] });
+  });
 
   /**
    * Gives an Organization time it did not pay for: its paid term is extended by `days`, from today

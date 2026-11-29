@@ -30,6 +30,7 @@ import { subscriptionRouter } from './modules/subscriptions/subscriptions.routes
 import { createPriceChanges } from './modules/billing/priceChanges.service';
 import { createEntitlements } from './modules/subscriptions/entitlements.service';
 import { createCancellationRequests } from './modules/subscriptions/cancellationRequest';
+import { createCustomPlanRequests } from './modules/subscriptions/customPlanRequest';
 import { createSubscriptions } from './modules/subscriptions/subscriptions.service';
 import { customersRouter } from './modules/customers/customers.routes';
 import { createDgiiClients } from './modules/dgii/clients';
@@ -73,6 +74,9 @@ import { createBillingReads } from './modules/billing/billing.reads';
 import { billingRouter } from './modules/billing/billing.routes';
 import { publicRouter } from './modules/billing/public.routes';
 import { createCharges } from './modules/billing/charges.service';
+import { createLocks } from './modules/billing/locks';
+import { createPartnerCustomers } from './modules/billing/partnerCustomers';
+import { createTransfers } from './modules/billing/transfers.service';
 import { createPayments } from './modules/billing/payments.service';
 import {
   collectionsRouter,
@@ -221,6 +225,14 @@ export function createApp(
     emailSender,
     appOrigin: config.APP_ORIGIN,
   });
+  // What a partner owes for a customer it adds part-way through its cycle, and telling it.
+  const partnerCustomers = createPartnerCustomers({
+    logger,
+    now,
+    emailSender,
+    appOrigin: config.APP_ORIGIN,
+    charges: billingCharges,
+  });
   const billingReads = createBillingReads({ issuer: billingIssuer, logger, now });
   const partnerStatements = createPartnerStatement({ logger, now });
   const team = createTeam({
@@ -249,6 +261,7 @@ export function createApp(
     events: webhooks,
     subscriptions,
     statements: partnerStatements,
+    endCardSubscription: (organizationId, by) => collections.cancel(organizationId, by),
   });
   const apiKeys = createApiKeys({ logger, now });
   const sequences = createSequences({ logger, now, events: webhooks });
@@ -283,6 +296,22 @@ export function createApp(
     appOrigin: config.APP_ORIGIN,
     issuer: billingIssuer,
     invoicing,
+  });
+  // Paying by bank transfer: an operator confirms it by hand; one not confirmed in time is locked.
+  const billingLocks = createLocks({
+    logger,
+    now,
+    emailSender,
+    appOrigin: config.APP_ORIGIN,
+  });
+  const billingTransfers = createTransfers({
+    logger,
+    now,
+    emailSender,
+    appOrigin: config.APP_ORIGIN,
+    charges: billingCharges,
+    payments: billingPayments,
+    endCardSubscription: (organizationId, by) => collections.cancel(organizationId, by),
   });
   // Card collection through HandyPay (docs/HANDYPAY_INTEGRATION_PLAN.md); without a provider, off.
   const collections = createCollections({
@@ -410,6 +439,8 @@ export function createApp(
             collections,
             diagnostics: collectionDiagnostics,
             priceChanges,
+            transfers: billingTransfers,
+            locks: billingLocks,
             reads: billingReads,
             issuer: billingIssuer,
           }),
@@ -499,7 +530,13 @@ export function createApp(
         tenantFromSession,
         subscriptionRouter(
           subscriptions,
-          collectionsRouter({ collections, subscriptions, logger, now }),
+          collectionsRouter({
+            collections,
+            subscriptions,
+            transfers: billingTransfers,
+            logger,
+            now,
+          }),
           createCancellationRequests({
             logger,
             now,
@@ -507,6 +544,14 @@ export function createApp(
             appOrigin: config.APP_ORIGIN,
             issuer: billingIssuer,
           }),
+          createCustomPlanRequests({
+            logger,
+            now,
+            emailSender,
+            appOrigin: config.APP_ORIGIN,
+            issuer: billingIssuer,
+          }),
+          billingTransfers,
         ),
       );
       router.use('/partner', requireAuth, tenantFromSession, partnerRouter(partnerStatements));
@@ -547,7 +592,7 @@ export function createApp(
       onboarding,
       approvals,
       webhooks,
-      partners: createPartners({ logger, auth, now }),
+      partners: createPartners({ logger, auth, billing: partnerCustomers, now }),
       statements: partnerStatements,
       subscriptions,
       now,

@@ -1,21 +1,6 @@
-import {
-  planChargeOf,
-  pricedPlanOf,
-  type BillingInterval,
-  type ChargeLine,
-  type MonthlyPrices,
-  type PlanId,
-  type PricedPlanId,
-  type RunBillingResponse,
-} from '@billingsoft/shared';
-import type { HydratedDocument, Types } from 'mongoose';
-import {
-  addDays,
-  dominicanDate,
-  dominicanPeriod,
-  periodBounds,
-  previousPeriod,
-} from '../../lib/dominicanTime';
+import { pricedPlanOf, type ChargeLine, type RunBillingResponse } from '@billingsoft/shared';
+import mongoose, { type HydratedDocument, type Types } from 'mongoose';
+import { addDays, dominicanDate } from '../../lib/dominicanTime';
 import type { EmailSender } from '../../lib/email';
 import { brandedEmail } from '../../lib/emailLayout';
 import { AppError } from '../../lib/errors';
@@ -23,224 +8,52 @@ import type { Logger } from '../../lib/logger';
 import type { OrganizationDocument } from '../../tenancy/organizationResolution';
 import { isPartnerPlan } from '../organizations/apiAccess';
 import { Organization } from '../organizations/organization.model';
-import { billingOf } from '../subscriptions/billing';
-import { isPrepaid } from '../subscriptions/entitlement';
-import { transactionsByOrganization } from '../subscriptions/usage';
+import { cycleAnchorOf, isPrepaid } from '../subscriptions/entitlement';
+import { transactionsInWindows } from '../subscriptions/usage';
 import { BillingCharge, type BillingChargeAttributes } from './billingCharge.model';
 import { BillingPayment } from './billingPayment.model';
-import {
-  annualTermStartsIn,
-  chargeTotals,
-  periodLabelEs,
-  pesos,
-  termDays,
-  termShare,
-} from './chargeMath';
+import { customerLines, planLines, prorationLines } from './chargeLines';
+import { chargeTotals, periodLabelEs, pesos } from './chargeMath';
 import { nextSequence } from './counter.model';
+import { cycleIndexAt, cycleStartDate, cycleWindow } from './cycles';
+import { releaseOverdueLock } from './locks';
+import { closeTransfers } from './transferRequest.model';
 import { currentPrices } from './planPrices';
 import { billingRecipient } from './recipient';
 import { getBillingSettings } from './settings';
 
 export type ChargeDocument = HydratedDocument<BillingChargeAttributes>;
 
-export const PLAN_NAME_ES: Record<PricedPlanId, string> = {
-  essential: 'Esencial',
-  pro: 'Pro',
-  max: 'Max',
-  partner: 'Socio',
-};
-
-/** Why the monthly run never charges an Organization, whatever else is true of it. */
+/** Why an Organization's plan is never charged to anyone by the run, whatever else is true of it. */
 export type NotChargedReason = 'trial' | 'custom' | 'partner_customer' | 'issuer';
 
 /**
- * Why `organization` is not charged by BillingSoft, if it is not: it is on a trial (nothing is
- * charged until an operator ends it), its plan is quoted, a partner provisioned it (the partner
- * pays for it), or it is BillingSoft's own Organization, which does not charge itself.
+ * Why `organization` is not charged by BillingSoft itself, if it is not: it is on a trial (nothing
+ * is charged until an operator ends it), its plan is quoted (a custom plan with no contract), a
+ * partner provisioned it (the partner pays for it), or it is BillingSoft's own Organization, which
+ * does not charge itself.
  */
 export function notChargedReason(
-  organization: Pick<OrganizationDocument, '_id' | 'plan' | 'partnerId' | 'trialEndsAt'>,
+  organization: Pick<
+    OrganizationDocument,
+    '_id' | 'plan' | 'partnerId' | 'trialEndsAt' | 'contract'
+  >,
   issuerId?: string | null,
 ): NotChargedReason | undefined {
   if (issuerId && String(organization._id) === issuerId) return 'issuer';
   if (organization.partnerId) return 'partner_customer';
   if (organization.trialEndsAt) return 'trial';
-  if (!pricedPlanOf(organization.plan)) return 'custom';
+  if (!pricedPlanOf(organization.plan) && !organization.contract?.transactions) return 'custom';
   return undefined;
 }
 
-/** Charges paid by card when they are made: outside the monthly run and its one-a-month rule. */
-const CARD_CHARGE_KINDS = ['subscription', 'pack'] as const;
+/** What identifies a charge, so that making it twice makes it once. */
+type Identity =
+  | { kind: 'monthly'; subject: OrganizationDocument; index: number }
+  | { kind: 'proration'; customerId: Types.ObjectId };
 
-const shorten = (text: string, length: number) =>
-  text.length > length ? `${text.slice(0, length - 1)}…` : text;
-
-type CustomerRef = { id: string; razonSocial: string; rnc: string };
-
-/** One stretch of an Organization's life on one plan and billing interval. */
-interface Term {
-  plan: PlanId;
-  billingInterval: BillingInterval;
-  /** What the plan cost a month under it; the price list's for an Organization that predates it. */
-  monthlyPrice?: number;
-  startedAt: Date;
-  /** Absent on the term it is on now. */
-  endedAt?: Date;
-}
-
-/**
- * The terms of `organization` that are charged, oldest first: the ones a plan or interval change,
- * or a deactivation, ended (`previousContracts`) and the one it is on, if it is active and its
- * plan has a price.
- */
-export function termsOf(organization: OrganizationDocument): Term[] {
-  const previous: Term[] = organization.previousContracts.map(
-    ({ plan, billingInterval, monthlyPrice, startedAt, endedAt }) => ({
-      plan,
-      billingInterval,
-      monthlyPrice,
-      startedAt,
-      endedAt,
-    }),
-  );
-  if (!organization.isActive || !pricedPlanOf(organization.plan)) return previous;
-  return [
-    ...previous,
-    {
-      plan: organization.plan,
-      billingInterval: organization.billingInterval,
-      monthlyPrice: organization.contract?.monthlyPrice,
-      startedAt: organization.contract?.startedAt ?? organization.createdAt,
-    },
-  ];
-}
-
-interface LineInput {
-  organization: OrganizationDocument;
-  term: Term;
-  prices: MonthlyPrices;
-  /** For a partner's customer: names it on the line, since it is the partner that is charged. */
-  customer?: CustomerRef;
-}
-
-const subjectOf = (customer?: CustomerRef) =>
-  customer ? `Cliente ${shorten(customer.razonSocial, 80)} — ` : '';
-
-/** What `organization` is billed as under `term`: its discount, with the term's plan and price. */
-const billedUnder = (organization: OrganizationDocument, term: Term) => ({
-  ...organization.toObject(),
-  plan: term.plan,
-  billingInterval: term.billingInterval,
-  contract:
-    term.monthlyPrice === undefined
-      ? undefined
-      : { monthlyPrice: term.monthlyPrice, startedAt: term.startedAt },
-});
-
-/**
- * The plan's line of the charge for `period` for one term: the days of the month the term covers
- * (all of it, but the month the plan began and the month it was changed in, which are charged in
- * parts), or a year in the month an annual term began. None when the term costs nothing in
- * `period`: it covers none of it, an annual term began in another month, or a discount covers it.
- */
-export function planLine({
-  organization,
-  term,
-  period,
-  prices,
-  customer,
-}: LineInput & { period: string }): ChargeLine | undefined {
-  const priced = pricedPlanOf(term.plan);
-  if (!priced) return undefined;
-  const billing = billingOf(billedUnder(organization, term), 0, prices);
-  const annual = term.billingInterval === 'annual';
-  const days = termDays(period, term.startedAt, term.endedAt);
-  const share = termShare(period, term.startedAt, term.endedAt);
-  const plan = annual
-    ? annualTermStartsIn(period, term.startedAt)
-      ? planChargeOf(priced, 'annual', billing.discount, billing.monthlyPrice)
-      : undefined
-    : planChargeOf(priced, 'monthly', billing.discount, billing.monthlyPrice, share);
-  if (!plan || plan.total <= 0) return undefined;
-
-  const discount = billing.discount && plan.discountAmount > 0 ? billing.discount : undefined;
-  const prorated = !annual && share < 1;
-  const product = customer
-    ? ''
-    : priced === 'partner'
-      ? 'Tarifa de plataforma BillingSoft — '
-      : 'Suscripción BillingSoft — ';
-  const label = periodLabelEs(period);
-  const description =
-    `${subjectOf(customer)}${product}plan ${PLAN_NAME_ES[priced]}` +
-    (annual ? `, pago anual (desde ${label})` : ` (${label})`) +
-    (prorated
-      ? `, proporcional ${Math.round(share * 100)}% (del ${days.from} al ${days.to})`
-      : '') +
-    (discount
-      ? `, descuento ${discount.kind === 'percent' ? `${discount.value}%` : pesos(discount.value)}`
-      : '');
-  return {
-    kind: 'plan',
-    description,
-    amount: plan.total,
-    ...(discount && { discount: { ...discount, amount: plan.discountAmount } }),
-    ...(prorated && { proration: share }),
-    ...(customer && { customer }),
-  };
-}
-
-/**
- * The line for the transactions an Organization issued in `period` beyond those the plan it ended
- * the month on includes, at that plan's price: the last of its `terms` that covers the month.
- */
-export function overageLine({
-  organization,
-  terms,
-  period,
-  used,
-  prices,
-  customer,
-}: Omit<LineInput, 'term'> & { terms: Term[]; period: string; used: number }):
-  ChargeLine | undefined {
-  const last = terms.findLast(
-    (term) => pricedPlanOf(term.plan) && termDays(period, term.startedAt, term.endedAt).count > 0,
-  );
-  if (!last) return undefined;
-  const billing = billingOf(billedUnder(organization, last), used, prices);
-  if (!(billing.extra > 0 && billing.overageAmount && billing.overageUnitPrice)) return undefined;
-  return {
-    kind: 'overage',
-    description: `${subjectOf(customer)}${billing.extra} transacciones adicionales × ${pesos(billing.overageUnitPrice)} (${periodLabelEs(period)})`,
-    amount: billing.overageAmount,
-    ...(customer && { customer }),
-  };
-}
-
-/** Every line one Organization adds to the charge for `period`: its plan terms, then its extras. */
-function linesOf(input: {
-  organization: OrganizationDocument;
-  period: string;
-  used: number;
-  prices: MonthlyPrices;
-  customer?: CustomerRef;
-}): ChargeLine[] {
-  const { organization, period, used, prices, customer } = input;
-  const terms = termsOf(organization);
-  return [
-    ...terms.map((term) => planLine({ organization, term, period, prices, customer })),
-    overageLine({ organization, terms, period, used, prices, customer }),
-  ].filter((line): line is ChargeLine => line !== undefined);
-}
-
-/**
- * Which Organizations can owe for `period`: the active ones, and those a deactivation ended a term
- * of during or after it. A deactivated Organization is still charged for the days it was active
- * and what it used in them.
- */
-const mayOweFor = (period: string) => ({
-  $or: [{ isActive: true }, { 'previousContracts.endedAt': { $gte: periodBounds(period).start } }],
-});
+/** The day the plan started, which every cycle after starts on again. */
+const anchorOf = (organization: OrganizationDocument): Date => cycleAnchorOf(organization, false);
 
 export interface ChargesDependencies {
   logger: Logger;
@@ -249,33 +62,34 @@ export interface ChargesDependencies {
   appOrigin: string;
 }
 
-/** What generating a charge came to: the charge, and whether this call made it. */
+/** What making an Organization's charges came to. */
 export interface GenerateResult {
-  /** The Organization's charge for the month, if it has one. */
-  document: ChargeDocument | null;
-  created: boolean;
-  /** Why this call made none: it already had one, it owes nothing, or it is not charged. */
+  /** The charges this call made, oldest first. */
+  created: ChargeDocument[];
+  /** The latest charge the Organization has for its current plan, if it has one. */
+  latest: ChargeDocument | null;
+  /** Why this call made none: they all existed, nothing was owed, or it is not charged. */
   reason?: 'exists' | 'nothing_to_charge' | 'not_chargeable';
 }
 
 export interface GenerateOptions {
   /** Who asked: an operator's `platform:<id>`, or `system:billing`. */
   actor: string;
-  /** Email the Organization about the new charge (default). Never fails the charge. */
+  /** Email the payer about each new charge (default). Never fails the charge. */
   notify?: boolean;
-  /** The monthly run leaves a paused Organization out; an operator generating one by hand may not. */
+  /** The run leaves a paused Organization out; an operator generating one by hand may not. */
   respectPause?: boolean;
   /** BillingSoft's own Organization, which is never charged; read when not given. */
   issuerId?: string | null;
 }
 
 /**
- * Monthly charges (BILLINGSOFT_ARCHITECTURE.md §4.6): what each Organization owes BillingSoft for a
- * month that has ended — its plan (in parts, when it began or changed plan in the month), its extra
- * transactions, and, for a partner, its customers' plans at the partner's price. Generated in
- * arrears, once per Organization and month; the run is idempotent, so running it again, or after
- * the server was down, creates only what is missing. A charge is an amount to collect; the e-CF is
- * issued when a payment is recorded.
+ * BillingSoft's own charges (BILLINGSOFT_ARCHITECTURE.md §4.6) for everything not paid by card, which
+ * charges itself: every plan is charged in advance, on the day it starts and the same day every
+ * month after (`cycles.ts`), with the extra transactions of the cycle before. The run makes each
+ * charge when its cycle has started, once (idempotent, so running again, or after the server was
+ * down, makes only what is missing); a partner is charged for its customers' plans too. A charge is
+ * an amount to collect; the e-CF is issued when a payment is recorded.
  */
 export function createCharges({ logger, now, emailSender, appOrigin }: ChargesDependencies) {
   /** The id of BillingSoft's own Organization, named by the RNC the API was told. */
@@ -291,7 +105,7 @@ export function createCharges({ logger, now, emailSender, appOrigin }: ChargesDe
     const to = organization && (await billingRecipient(organization));
     if (!organization || !to) return false;
     try {
-      const { paymentInstructions } = await getBillingSettings();
+      const { paymentInstructions, receiptPhone } = await getBillingSettings();
       await emailSender.send(
         brandedEmail(
           to,
@@ -301,10 +115,16 @@ export function createCharges({ logger, now, emailSender, appOrigin }: ChargesDe
             heading: `Cobro de ${periodLabelEs(charge.period)}`,
             paragraphs: [
               `Este es el detalle de la suscripción de ${organization.razonSocial} a BillingSoft.`,
-              ...charge.lines.map((line) => `${line.description}: ${pesos(line.amount)}`),
+              ...charge.lines.map(
+                (line) =>
+                  `${line.description}${line.quantity > 1 ? ` — cantidad: ${line.quantity}` : ''}: ${pesos(line.amount)}`,
+              ),
               `Subtotal ${pesos(charge.subtotal)}${charge.itbis > 0 ? `, ITBIS ${pesos(charge.itbis)}` : ''}. Total a pagar: ${pesos(charge.total)}.`,
               `Fecha límite de pago: ${charge.dueDate.split('-').reverse().join('/')}.`,
               ...(paymentInstructions ? [`Cómo pagar: ${paymentInstructions}`] : []),
+              ...(paymentInstructions && receiptPhone
+                ? [`Envíe el comprobante de su transferencia al ${receiptPhone}.`]
+                : []),
               'Al recibir su pago le enviaremos el comprobante fiscal electrónico (e-CF) por este medio.',
             ],
           },
@@ -320,153 +140,241 @@ export function createCharges({ logger, now, emailSender, appOrigin }: ChargesDe
   }
 
   /**
-   * Creates `organization`'s charge for the month `period` (`YYYY-MM`), which must have ended.
-   * Answers why no charge was made when none was: it already had one, it owes nothing, or it is
-   * not one BillingSoft charges.
+   * Saves `lines` as the charge `identity` names, to `payer`, and tells the payer unless told not
+   * to. Two runs at once make one: the other saved first. `settles` are the customers whose pending
+   * proration these lines carry: it is cleared with the charge, or not at all.
    */
-  async function generate(
-    organization: OrganizationDocument,
-    period: string,
+  async function persist(
+    identity: Identity,
+    payer: OrganizationDocument,
+    lines: ChargeLine[],
     options: GenerateOptions,
-  ): Promise<GenerateResult> {
-    if (period >= dominicanPeriod(now())) {
-      const message = 'El mes no ha terminado: solo se cobra un mes ya cerrado.';
-      throw new AppError(409, 'CONFLICT', message, { period: message });
-    }
-    const issuerId = options.issuerId ?? null;
-    const skip = (reason: 'nothing_to_charge' | 'not_chargeable'): GenerateResult => ({
-      document: null,
-      created: false,
-      reason,
-    });
-    // A quoted plan is not charged here, but the days an Organization spent on a priced plan
-    // before moving to it are.
-    const reason = notChargedReason(organization, issuerId);
-    const owesPricedTerms = reason === 'custom' && termsOf(organization).length > 0;
-    if ((reason && !owesPricedTerms) || (options.respectPause && organization.billing?.paused)) {
-      return skip('not_chargeable');
-    }
-    // One BillingSoft charges directly pays in advance, by card: nothing is left to charge in arrears.
-    if (isPrepaid(organization, issuerId)) return skip('not_chargeable');
-    if (dominicanPeriod(organization.createdAt) > period) return skip('nothing_to_charge');
-
-    const existing = await BillingCharge.findOne({
-      organizationId: organization._id,
-      isCurrent: true,
-      kind: { $nin: [...CARD_CHARGE_KINDS] },
-      period,
-    });
-    if (existing) return { document: existing, created: false, reason: 'exists' };
-
-    const customers = isPartnerPlan(organization.plan)
-      ? await Organization.find({ partnerId: organization._id, ...mayOweFor(period) }).sort({
-          createdAt: 1,
-          _id: 1,
-        })
-      : [];
-    const prices = await currentPrices();
-    const used = await transactionsByOrganization(
-      [organization._id, ...customers.map((customer) => customer._id)],
-      periodBounds(period),
-      { reason: 'charge an Organization for a month', actor: options.actor, logger },
-    );
-    const lines = [
-      ...linesOf({ organization, period, prices, used: used.get(String(organization._id)) ?? 0 }),
-      ...customers.flatMap((customer) =>
-        linesOf({
-          organization: customer,
-          period,
-          prices,
-          used: used.get(String(customer._id)) ?? 0,
-          customer: {
-            id: String(customer._id),
-            razonSocial: customer.razonSocial,
-            rnc: customer.rnc,
-          },
-        }),
-      ),
-    ];
-    if (lines.length === 0) return skip('nothing_to_charge');
-
+    settles: Types.ObjectId[] = [],
+  ): Promise<{ document: ChargeDocument | null; created: boolean }> {
+    if (lines.length === 0) return { document: null, created: false };
     const settings = await getBillingSettings();
     const totals = chargeTotals(
       lines.map((line) => line.amount),
       settings.tax,
     );
-    if (totals.total <= 0) return skip('nothing_to_charge');
+    if (totals.total <= 0) return { document: null, created: false };
 
+    const monthly = identity.kind === 'monthly';
+    const anchorAt = monthly ? anchorOf(identity.subject) : undefined;
+    const key = monthly
+      ? { subjectId: identity.subject._id, anchorAt, cycleIndex: identity.index }
+      : { externalKey: `proration:${String(identity.customerId)}` };
+    const start = monthly ? cycleStartDate(anchorAt!, identity.index) : dominicanDate(now());
+    const body = {
+      organizationId: payer._id,
+      number: `COB-${String(await nextSequence('billingCharge')).padStart(6, '0')}`,
+      kind: identity.kind,
+      ...key,
+      ...(monthly && { cycleStart: start }),
+      period: start.slice(0, 7),
+      lines,
+      ...totals,
+      tax: settings.tax,
+      paidAmount: 0,
+      balance: totals.total,
+      status: 'open' as const,
+      dueDate: addDays(dominicanDate(now()), settings.dueDays),
+      createdBy: options.actor,
+    };
     let document: ChargeDocument;
     try {
-      document = await BillingCharge.create({
-        organizationId: organization._id,
-        number: `COB-${String(await nextSequence('billingCharge')).padStart(6, '0')}`,
-        period,
-        lines,
-        ...totals,
-        tax: settings.tax,
-        paidAmount: 0,
-        balance: totals.total,
-        status: 'open',
-        dueDate: addDays(dominicanDate(now()), settings.dueDays),
-        createdBy: options.actor,
+      document = await mongoose.connection.transaction(async (session) => {
+        const [created] = await BillingCharge.create([body], { session });
+        if (settles.length > 0) {
+          await Organization.updateMany(
+            { _id: { $in: settles } },
+            { $unset: { pendingProration: 1 } },
+            { session },
+          );
+        }
+        return created!;
       });
     } catch (err) {
-      // Two runs at once: the other saved first.
       const raced =
         (err as { code?: number }).code === 11000 &&
-        (await BillingCharge.findOne({
-          organizationId: organization._id,
-          isCurrent: true,
-          kind: { $nin: [...CARD_CHARGE_KINDS] },
-          period,
-        }));
-      if (raced) return { document: raced, created: false, reason: 'exists' };
+        (await BillingCharge.findOne({ ...key, isCurrent: true, kind: identity.kind }));
+      if (raced) return { document: raced, created: false };
       throw err;
     }
     if (options.notify !== false) await notify(document);
     return { document, created: true };
   }
 
+  /**
+   * Makes the charges `unit`'s plan is owed for the cycles that have started and have none: the
+   * plan, and the extras of the cycle before. A partner is charged once a month for everything: its
+   * platform fee, the plan of each of its active customers (one line for each plan, with how many
+   * are on it) and what its new customers owe for the days they were added part-way through its
+   * cycle, if that was left for this charge. A customer joins the first charge that starts after it
+   * was added. Answers why none was made when none was.
+   */
+  async function generate(
+    unit: OrganizationDocument,
+    options: GenerateOptions,
+  ): Promise<GenerateResult> {
+    const nothing = (reason: NonNullable<GenerateResult['reason']>): GenerateResult => ({
+      created: [],
+      latest: null,
+      reason,
+    });
+    const issuerId = options.issuerId ?? null;
+    // What a card charges by itself, an inactive Organization, one with no price, and a partner's
+    // customer (its partner is charged) are not here.
+    if (
+      !unit.isActive ||
+      unit.partnerId ||
+      isPrepaid(unit, issuerId) ||
+      (issuerId && String(unit._id) === issuerId) ||
+      (!pricedPlanOf(unit.plan) && !unit.contract?.transactions) ||
+      unit.trialEndsAt ||
+      (options.respectPause && unit.billing?.paused)
+    ) {
+      return nothing('not_chargeable');
+    }
+
+    const anchor = anchorOf(unit);
+    const key = {
+      subjectId: unit._id,
+      anchorAt: anchor,
+      isCurrent: true,
+      kind: 'monthly' as const,
+    };
+    const last = await BillingCharge.findOne(key).sort({ cycleIndex: -1 });
+    const through = cycleIndexAt(anchor, now());
+    const first = last ? (last.cycleIndex ?? -1) + 1 : 0;
+    if (through < first)
+      return { created: [], latest: last, reason: last ? 'exists' : 'nothing_to_charge' };
+
+    const prices = await currentPrices();
+    const partner = isPartnerPlan(unit.plan);
+    const created: ChargeDocument[] = [];
+    let latest = last;
+    for (let index = first; index <= through; index++) {
+      const cycleStart = cycleWindow(anchor, index).start;
+      // Customers added before this cycle began; those added since are charged for the days of the
+      // cycle they were added in, and are in the next one.
+      const customers = partner
+        ? await Organization.find({
+            partnerId: unit._id,
+            isActive: true,
+            createdAt: { $lt: cycleStart },
+          }).sort({ createdAt: 1, _id: 1 })
+        : [];
+      const owing = partner
+        ? await Organization.find({ partnerId: unit._id, pendingProration: { $exists: true } })
+        : [];
+      // The extras of the cycle before, which is over: they are known by now.
+      const previous = index > 0 ? cycleWindow(anchor, index - 1) : null;
+      const used = previous
+        ? await transactionsInWindows(
+            [unit, ...customers].map((member) => ({ id: member._id, ...previous })),
+            { reason: 'charge an Organization for a cycle', actor: options.actor, logger },
+          )
+        : new Map<string, number>();
+      const lines = [
+        ...planLines({
+          organization: unit,
+          interval: unit.billingInterval,
+          anchor,
+          index,
+          used: previous ? [used.get(String(unit._id)) ?? 0] : [],
+          prices,
+        }),
+        ...customerLines({
+          customers: customers.map((customer) => ({
+            customer,
+            used: used.get(String(customer._id)) ?? 0,
+          })),
+          anchor,
+          index,
+          prices,
+        }),
+        ...prorationLines(owing.map((customer) => customer.pendingProration!)),
+      ];
+      const result = await persist(
+        { kind: 'monthly', subject: unit, index },
+        unit,
+        lines,
+        options,
+        owing.map((customer) => customer._id),
+      );
+      if (result.document) latest = result.document;
+      if (result.created) created.push(result.document!);
+    }
+    return {
+      created,
+      latest,
+      ...(created.length === 0 && {
+        reason: latest ? ('exists' as const) : ('nothing_to_charge' as const),
+      }),
+    };
+  }
+
+  /**
+   * Charges a partner at once for a customer it just added: the days left in the partner's cycle,
+   * prorated (`customer.pendingProration`, which this charge settles). Once per customer. Answers
+   * `null` when the partner is not charged now (a trial, paused, inactive): the customer's
+   * proration stays pending for the partner's next monthly charge.
+   */
+  async function chargeProration(
+    partner: OrganizationDocument,
+    customer: OrganizationDocument,
+    options: GenerateOptions,
+  ): Promise<ChargeDocument | null> {
+    const proration = customer.pendingProration;
+    if (!proration || !partner.isActive || partner.trialEndsAt || partner.billing?.paused) {
+      return null;
+    }
+    const { document } = await persist(
+      { kind: 'proration', customerId: customer._id },
+      partner,
+      prorationLines([proration]),
+      { ...options, notify: false },
+      [customer._id],
+    );
+    return document;
+  }
+
   return {
     generate,
+    chargeProration,
     notify,
     issuerOrganizationId,
 
     /**
-     * Generates the charge of the month that just ended for every Organization BillingSoft charges
-     * that does not have one yet. Idempotent. An Organization it fails for is left for the next run.
+     * Makes every charge that is owed: for each Organization not paid by card, the cycles that have
+     * started and have none. Idempotent. An Organization it fails for is left for the next run.
      */
-    async runMonthly(actor: string, issuerRnc?: string): Promise<RunBillingResponse> {
-      const period = previousPeriod(dominicanPeriod(now()));
-      const summary = { period, created: 0, existing: 0, skipped: 0, failed: 0 };
+    async run(actor: string, issuerRnc?: string): Promise<RunBillingResponse> {
+      const summary = { created: 0, existing: 0, skipped: 0, failed: 0 };
       const issuerId = await issuerOrganizationId(issuerRnc);
-      const organizations = await Organization.find({
-        $and: [
-          mayOweFor(period),
-          // A quoted plan has nothing to charge, unless it was a priced one earlier.
-          { $or: [{ plan: { $ne: 'custom' } }, { 'previousContracts.0': { $exists: true } }] },
-        ],
-        partnerId: null,
+      // Everything a card does not charge by itself: partners, their customers, Organizations an
+      // operator bills by transfer, and custom contracts.
+      const units = await Organization.find({
+        isActive: true,
         trialEndsAt: null,
         'billing.paused': { $ne: true },
+        $or: [
+          { plan: 'partner' },
+          { 'billing.manual': true },
+          { 'contract.transactions': { $exists: true } },
+        ],
         ...(issuerId && { _id: { $ne: issuerId } }),
       }).sort({ createdAt: 1, _id: 1 });
-      for (const organization of organizations) {
+      for (const unit of units) {
         try {
-          const result = await generate(organization, period, {
-            actor,
-            respectPause: true,
-            issuerId,
-          });
-          if (result.created) summary.created++;
+          const result = await generate(unit, { actor, respectPause: true, issuerId });
+          if (result.created.length > 0) summary.created += result.created.length;
           else if (result.reason === 'exists') summary.existing++;
           else summary.skipped++;
         } catch (err) {
           summary.failed++;
-          logger.warn(
-            { err, organizationId: String(organization._id), period },
-            'Could not charge',
-          );
+          logger.warn({ err, organizationId: String(unit._id) }, 'Could not charge');
         }
       }
       return summary;
@@ -498,6 +406,9 @@ export function createCharges({ logger, now, emailSender, appOrigin }: ChargesDe
         { returnDocument: 'after' },
       );
       if (!voided) throw new AppError(409, 'CONFLICT', 'El cobro cambió: vuelva a cargarlo.');
+      // An Organization locked for this charge is let in again if nothing else is overdue.
+      await closeTransfers(voided._id, now());
+      await releaseOverdueLock(voided.organizationId, now());
       return voided;
     },
   };

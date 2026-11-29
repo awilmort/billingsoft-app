@@ -17,6 +17,17 @@ import { rncSchema } from './platform';
 
 /** Mandatory on every request that creates a document (BILLINGSOFT_ARCHITECTURE.md §6.1). */
 export const IDEMPOTENCY_KEY_HEADER = 'Idempotency-Key';
+
+/**
+ * The integrator's own identifier for a document (a POS ticket or order number): kept with it,
+ * returned with it, and searchable (`GET /v1/documents?externalRef=`), so a ticket whose answer was
+ * lost is found without issuing it twice.
+ */
+export const documentExternalRefSchema = z
+  .string()
+  .trim()
+  .min(1, 'Indique el identificador.')
+  .max(100, 'El identificador no puede pasar de 100 caracteres.');
 export const idempotencyKeySchema = z
   .string()
   .trim()
@@ -69,6 +80,8 @@ export function apiDocumentRequestSchema(route: DocumentRoute) {
       type: defaultType ? typeSchema.default(defaultType) : typeSchema,
       buyer: apiBuyerSchema.optional(),
       reference: apiReferenceSchema.optional(),
+      /** Your identifier for it (the POS ticket number): see `GET /v1/documents?externalRef=`. */
+      externalRef: blankToAbsent(documentExternalRefSchema),
       ...documentFields,
     })
     .superRefine((document, ctx) => {
@@ -88,7 +101,10 @@ export function apiDocumentRequestSchema(route: DocumentRoute) {
 }
 export type ApiDocumentRequest = z.output<ReturnType<typeof apiDocumentRequestSchema>>;
 
-/** 201, and 200 when an `Idempotency-Key` repeats: the document is issued and signed at once. */
+/**
+ * 201: the document is issued and signed at once. A repeated `Idempotency-Key` answers the original
+ * status and body, with an `Idempotent-Replayed: true` header.
+ */
 export const apiDocumentResponseSchema = z.object({
   documentId: z.string(),
   encf: z.string(),
@@ -98,6 +114,17 @@ export const apiDocumentResponseSchema = z.object({
   trackId: z.string().optional(),
   /** Why DGII did not take it yet; the document stays `signed` and is sent again. */
   dgiiError: z.string().optional(),
+  /** What you sent as `externalRef`. */
+  externalRef: z.string().optional(),
+  /** `MontoTotal`, DOP. */
+  total: z.string(),
+  /** Printed under the QR code. */
+  securityCode: z.string(),
+  /**
+   * What the QR code holds. With `encf`, `total` and `securityCode` it is all a receipt needs; the
+   * rest of what a print shows is `GET /v1/documents/{id}/print`.
+   */
+  qrUrl: z.string(),
 });
 export type ApiDocumentResponse = z.infer<typeof apiDocumentResponseSchema>;
 

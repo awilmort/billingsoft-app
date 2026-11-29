@@ -1,8 +1,14 @@
 import { z } from 'zod';
 import { emailSchema } from './auth';
+import { accountLockSchema } from './billing';
 import { dgiiEnvironmentSchema } from './dgii';
 import { ecfTextSchema } from './ecf';
-import { billingIntervalSchema, planDiscountSchema, planIdSchema } from './plans';
+import {
+  billingIntervalSchema,
+  customTransactionsSchema,
+  planDiscountSchema,
+  planIdSchema,
+} from './plans';
 
 /**
  * Contracts of the platform console's API, `/api/platform/*` (BILLINGSOFT_ARCHITECTURE.md §5.4):
@@ -54,6 +60,20 @@ export const platformOrganizationSchema = z.object({
   trialEndsAt: z.iso.datetime().optional(),
   /** The discount on its plan's price an operator granted; absent when it has none. */
   discount: planDiscountSchema.optional(),
+  /** What a custom plan was agreed for: its monthly transactions and price, and from when. */
+  contract: z
+    .object({
+      transactions: z.number().int(),
+      monthlyPrice: z.number(),
+      startedAt: z.iso.datetime(),
+    })
+    .optional(),
+  /** Why it cannot issue, if it is locked: an unconfirmed transfer, or an operator's decision. */
+  lock: accountLockSchema.optional(),
+  /** The custom plan it asked for, until an operator answers. */
+  customPlanRequest: z
+    .object({ transactions: z.number().int(), requestedAt: z.iso.datetime() })
+    .optional(),
   /** Absent on Organizations provisioned before it was asked for; they cannot issue until set. */
   address: z.string().optional(),
   ambiente: dgiiEnvironmentSchema,
@@ -92,18 +112,23 @@ export type PlatformOrganizationResponse = z.infer<typeof platformOrganizationRe
  * its default roles, and its first admin (a new user is emailed a link to choose a password; an
  * existing one simply gains the membership).
  */
-export const createOrganizationRequestSchema = z.object({
-  razonSocial: razonSocialSchema,
-  rnc: rncSchema,
-  plan: planIdSchema,
-  billingInterval: billingIntervalSchema.default('monthly'),
-  address: addressSchema,
-  ambiente: dgiiEnvironmentSchema.default('testecf'),
-  admin: z.object({
-    name: z.string().trim().min(1, 'Ingrese el nombre.').max(120),
-    email: emailSchema,
-  }),
-});
+export const createOrganizationRequestSchema = z
+  .object({
+    razonSocial: razonSocialSchema,
+    rnc: rncSchema,
+    plan: planIdSchema,
+    billingInterval: billingIntervalSchema.default('monthly'),
+    address: addressSchema,
+    ambiente: dgiiEnvironmentSchema.default('testecf'),
+    admin: z.object({
+      name: z.string().trim().min(1, 'Ingrese el nombre.').max(120),
+      email: emailSchema,
+    }),
+  })
+  .refine(({ plan, billingInterval }) => !(plan === 'partner' && billingInterval !== 'monthly'), {
+    path: ['billingInterval'],
+    message: 'Un socio solo puede pagar mensualmente.',
+  });
 export type CreateOrganizationRequest = z.input<typeof createOrganizationRequestSchema>;
 
 /** 201. `invited`: a new user was created and emailed a link to choose their password. */
@@ -129,8 +154,32 @@ export const updateOrganizationRequestSchema = z
     address: addressSchema,
     ambiente: dgiiEnvironmentSchema,
     isActive: z.boolean(),
+    /**
+     * Puts it on a custom plan of `transactions` a month (or resizes the one it is on), from now.
+     * `monthlyPrice` is what it costs; left out, the price list's for that many. It answers a
+     * request for one, if the Organization made it.
+     */
+    customContract: z
+      .object({
+        transactions: customTransactionsSchema,
+        monthlyPrice: z
+          .number()
+          .min(0)
+          .refine(
+            (price) => Math.round(price * 100) / 100 === price,
+            'Use a lo sumo dos decimales.',
+          )
+          .optional(),
+      })
+      .strict(),
+    /** `null` declines the custom plan the Organization asked for. */
+    customPlanRequest: z.null(),
   })
   .partial()
   .strict()
-  .refine((update) => Object.keys(update).length > 0, 'Indique al menos un cambio.');
+  .refine((update) => Object.keys(update).length > 0, 'Indique al menos un cambio.')
+  .refine(
+    (update) => !(update.customContract && update.plan),
+    'Un contrato personalizado ya pone la organización en el plan personalizado: no envíe también el plan.',
+  );
 export type UpdateOrganizationRequest = z.infer<typeof updateOrganizationRequestSchema>;

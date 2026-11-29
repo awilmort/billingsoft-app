@@ -58,6 +58,7 @@ export function toSummary(document: ListedDocument): DocumentSummary {
     buyerRnc: document.buyerRnc ?? undefined,
     buyerForeignId: document.buyerForeignId ?? undefined,
     referencedNcf: document.referencedNcf ?? undefined,
+    externalRef: document.externalRef ?? undefined,
     total: document.total.toString(),
     status: document.status,
     createdAt: document.createdAt.toISOString(),
@@ -139,13 +140,14 @@ export async function sendDocumentPdf(res: Response, document: StoredDocument): 
 }
 
 /** The query of the documents `filters` select (the tenant's own, by its plugin). */
-function documentQuery({ type, status, customerId, from, to, q }: DocumentFilters) {
+function documentQuery({ type, status, customerId, from, to, q, externalRef }: DocumentFilters) {
   return {
     ...(type && { documentType: type }),
     ...(status && { status }),
     ...(customerId && { customerId: new Types.ObjectId(customerId) }),
     ...((from ?? to) && { issuedOn: { ...(from && { $gte: from }), ...(to && { $lte: to }) } }),
     ...(q && { encf: containsPattern(q) }),
+    ...(externalRef && { externalRef }),
   };
 }
 

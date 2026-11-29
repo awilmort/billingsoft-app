@@ -20,6 +20,10 @@ export const PLATFORM_AUDIT_ACTIONS = [
   'billing.term_granted',
   'billing.collection_event_reviewed',
   'billing.price_change_canceled',
+  'billing.account_locked',
+  'billing.account_unlocked',
+  'billing.transfer_approved',
+  'billing.transfer_rejected',
 ] as const;
 
 export type PlatformAuditAction = (typeof PLATFORM_AUDIT_ACTIONS)[number];

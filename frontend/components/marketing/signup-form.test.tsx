@@ -62,13 +62,24 @@ describe('SignupForm in the marketing site', () => {
 
 describe('SignupForm', () => {
   it('names each plan and period with the price it costs now: an operator’s edit', () => {
-    render(planCatalog({ essential: 500, pro: 1000, max: 2000, partner: 2500 }));
+    render(
+      planCatalog({
+        essential: 500,
+        pro: 1000,
+        max: 2000,
+        business: 5000,
+        scale: 12_500,
+        partner: 2500,
+      }),
+    );
 
     const plans = within(screen.getByLabelText('Plan')).getAllByRole('option');
     expect(plans.map((option) => option.textContent)).toEqual([
       'Esencial · RD$500/mes',
       'Pro · RD$1,000/mes',
       'Max · RD$2,000/mes',
+      'Business · RD$5,000/mes',
+      'Scale · RD$12,500/mes',
     ]);
     fireEvent.change(screen.getByLabelText('Plan'), { target: { value: 'pro' } });
     const periods = within(screen.getByLabelText(/Pago al terminar/)).getAllByRole('option');
@@ -106,7 +117,13 @@ describe('SignupForm', () => {
     const plans = Array.from((screen.getByLabelText('Plan') as HTMLSelectElement).options).map(
       (option) => option.text,
     );
-    expect(plans).toEqual(['Esencial · RD$475/mes', 'Pro · RD$800/mes', 'Max · RD$1,500/mes']);
+    expect(plans).toEqual([
+      'Esencial · RD$475/mes',
+      'Pro · RD$800/mes',
+      'Max · RD$1,500/mes',
+      'Business · RD$4,500/mes',
+      'Scale · RD$10,000/mes',
+    ]);
     const intervals = Array.from(
       (screen.getByLabelText(/Pago al terminar/) as HTMLSelectElement).options,
     ).map((option) => option.text);

@@ -15,12 +15,21 @@ const NOW = new Date('2026-11-13T15:00:00Z');
 
 describe('the price list', () => {
   it('starts from the prices PLAN_TERMS publishes, with no history', async () => {
-    expect(await currentPrices()).toEqual({ essential: 475, pro: 800, max: 1500, partner: 1500 });
+    expect(await currentPrices()).toEqual({
+      essential: 475,
+      pro: 800,
+      max: 1500,
+      business: 4500,
+      scale: 10_000,
+      partner: 1500,
+    });
     expect((await listPlans()).map((plan) => [plan.plan, plan.monthlyPrice, plan.history])).toEqual(
       [
         ['essential', 475, []],
         ['pro', 800, []],
         ['max', 1500, []],
+        ['business', 4500, []],
+        ['scale', 10_000, []],
         ['partner', 1500, []],
       ],
     );
@@ -62,7 +71,14 @@ describe('the price list', () => {
   it('prices only the plan it names', async () => {
     await setPlanPrice('essential', 500, 'ops@billingsoft.net', NOW);
 
-    expect(await currentPrices()).toEqual({ essential: 500, pro: 800, max: 1500, partner: 1500 });
+    expect(await currentPrices()).toEqual({
+      essential: 500,
+      pro: 800,
+      max: 1500,
+      business: 4500,
+      scale: 10_000,
+      partner: 1500,
+    });
   });
 });
 
@@ -131,7 +147,7 @@ describe('what an Organization contracts', () => {
     expect((await contractOf(org._id))!.startedAt.getTime()).toBeGreaterThan(first.getTime());
   });
 
-  describe('what a change leaves behind', () => {
+  describe('what a change starts', () => {
     afterEach(() => {
       vi.useRealTimers();
     });
@@ -147,81 +163,52 @@ describe('what an Organization contracts', () => {
         address: 'Calle 1',
         ...fields,
       });
-    const previousOf = async (id: unknown) =>
-      (await Organization.findById(id).lean())!.previousContracts;
 
-    it('keeps the contract a plan change or an interval change ends, ended that day', async () => {
+    it('a plan change starts a new cycle that day, at the price of that day', async () => {
       on('2026-11-01T14:00:00Z');
       const org = await subscribe();
+      await setPlanPrice('pro', 900, 'ops@billingsoft.net', NOW);
       on('2026-11-16T14:00:00Z');
 
       const changed = (await Organization.findById(org._id))!;
       changed.plan = 'pro';
       await changed.save();
+
+      expect(await contractOf(org._id)).toMatchObject({
+        monthlyPrice: 900,
+        startedAt: new Date('2026-11-16T14:00:00Z'),
+      });
+    });
+
+    it('an interval change starts a new cycle that day, at the price it had', async () => {
+      on('2026-11-01T14:00:00Z');
+      const org = await subscribe();
+      await setPlanPrice('essential', 600, 'ops@billingsoft.net', NOW);
       on('2026-12-02T14:00:00Z');
+
       const annual = (await Organization.findById(org._id))!;
       annual.billingInterval = 'annual';
       await annual.save();
 
-      expect(await previousOf(org._id)).toEqual([
-        {
-          plan: 'essential',
-          billingInterval: 'monthly',
-          monthlyPrice: 475,
-          startedAt: new Date('2026-11-01T14:00:00Z'),
-          endedAt: new Date('2026-11-16T14:00:00Z'),
-        },
-        {
-          plan: 'pro',
-          billingInterval: 'monthly',
-          monthlyPrice: 800,
-          startedAt: new Date('2026-11-16T14:00:00Z'),
-          endedAt: new Date('2026-12-02T14:00:00Z'),
-        },
-      ]);
-      expect((await contractOf(org._id))!.startedAt).toEqual(new Date('2026-12-02T14:00:00Z'));
+      expect(await contractOf(org._id)).toMatchObject({
+        monthlyPrice: 475,
+        startedAt: new Date('2026-12-02T14:00:00Z'),
+      });
     });
 
-    it('keeps the price a term contracted, whatever the list says by then', async () => {
+    it('changes nothing when something else changes', async () => {
       on('2026-11-01T14:00:00Z');
       const org = await subscribe();
-      await setPlanPrice('essential', 600, 'ops@billingsoft.net', NOW);
       on('2026-11-16T14:00:00Z');
-
-      const changed = (await Organization.findById(org._id))!;
-      changed.plan = 'pro';
-      await changed.save();
-
-      expect((await previousOf(org._id))[0]!.monthlyPrice).toBe(475);
-    });
-
-    it('keeps nothing when something else changes', async () => {
-      const org = await subscribe();
 
       const renamed = (await Organization.findById(org._id))!;
       renamed.razonSocial = 'Hotel Nuevo';
       await renamed.save();
 
-      expect(await previousOf(org._id)).toEqual([]);
+      expect((await contractOf(org._id))!.startedAt).toEqual(new Date('2026-11-01T14:00:00Z'));
     });
 
-    it('keeps the term of a plan that moves to a custom one, and nothing of a custom one', async () => {
-      on('2026-11-01T14:00:00Z');
-      const org = await subscribe();
-      on('2026-11-10T14:00:00Z');
-      const custom = (await Organization.findById(org._id))!;
-      custom.plan = 'custom';
-      await custom.save();
-      expect(await previousOf(org._id)).toHaveLength(1);
-
-      const priced = (await Organization.findById(org._id))!;
-      priced.plan = 'pro';
-      await priced.save();
-      // The custom plan was quoted, not charged: there is nothing to keep of it.
-      expect(await previousOf(org._id)).toHaveLength(1);
-    });
-
-    it('keeps nothing of a trial, which is not charged, and begins the subscription when it ends', async () => {
+    it('begins the subscription the day a trial ends, at the price chosen when it signed up', async () => {
       on('2026-11-01T14:00:00Z');
       const org = await subscribe({ trialEndsAt: new Date('2026-11-16T14:00:00Z') });
       await setPlanPrice('essential', 600, 'ops@billingsoft.net', NOW);
@@ -229,18 +216,56 @@ describe('what an Organization contracts', () => {
       const choosing = (await Organization.findById(org._id))!;
       choosing.plan = 'pro';
       await choosing.save();
-      expect(await previousOf(org._id)).toEqual([]);
 
       on('2026-11-14T14:00:00Z');
       const ending = (await Organization.findById(org._id))!;
       ending.set('trialEndsAt', undefined);
       await ending.save();
 
-      expect(await previousOf(org._id)).toEqual([]);
       // The price it chose on 5 November, and billing from the day the trial ended.
       expect(await contractOf(org._id)).toMatchObject({
         monthlyPrice: 800,
         startedAt: new Date('2026-11-14T14:00:00Z'),
+      });
+    });
+
+    it('begins again, at the same price, an Organization that is reactivated; deactivating changes nothing', async () => {
+      on('2026-11-01T14:00:00Z');
+      const org = await subscribe();
+      on('2026-11-05T14:00:00Z');
+      const deactivated = (await Organization.findById(org._id))!;
+      deactivated.isActive = false;
+      await deactivated.save();
+      expect((await contractOf(org._id))!.startedAt).toEqual(new Date('2026-11-01T14:00:00Z'));
+
+      on('2026-12-10T14:00:00Z');
+      const reactivated = (await Organization.findById(org._id))!;
+      reactivated.isActive = true;
+      await reactivated.save();
+
+      expect(await contractOf(org._id)).toMatchObject({
+        monthlyPrice: 475,
+        startedAt: new Date('2026-12-10T14:00:00Z'),
+      });
+    });
+
+    it('keeps a custom contract, with its transactions, and starts it again with the Organization', async () => {
+      on('2026-11-01T14:00:00Z');
+      const org = await subscribe({
+        plan: 'custom',
+        contract: { transactions: 30_000, monthlyPrice: 12_000, startedAt: new Date() },
+      });
+      on('2026-12-10T14:00:00Z');
+      const off = (await Organization.findById(org._id))!;
+      off.isActive = false;
+      await off.save();
+      off.isActive = true;
+      await off.save();
+
+      expect(await contractOf(org._id)).toMatchObject({
+        transactions: 30_000,
+        monthlyPrice: 12_000,
+        startedAt: new Date('2026-12-10T14:00:00Z'),
       });
     });
   });
@@ -284,6 +309,8 @@ describe('/api/platform/billing/plans', () => {
       ['essential', 475, 1, 300],
       ['pro', 800, 3, 1000],
       ['max', 1500, 5, 3000],
+      ['business', 4500, 10, 10_000],
+      ['scale', 10_000, 20, 25_000],
       ['partner', 1500, 5, 3000],
     ]);
     expect(res.headers['cache-control']).toBe('no-store');

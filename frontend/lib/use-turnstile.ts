@@ -11,6 +11,7 @@ interface TurnstileApi {
     options: {
       sitekey: string;
       action: string;
+      appearance: 'interaction-only';
       callback: (token: string) => void;
       'expired-callback': () => void;
       'error-callback': () => void;
@@ -78,6 +79,8 @@ export function useTurnstile(action: TurnstileAction) {
         rendered = window.turnstile.render(container, {
           sitekey: SITE_KEY,
           action,
+          // Shown only when Cloudflare cannot decide on its own and needs the person to act.
+          appearance: 'interaction-only',
           callback: setToken,
           'expired-callback': () => setToken(undefined),
           'error-callback': () => setToken(undefined),

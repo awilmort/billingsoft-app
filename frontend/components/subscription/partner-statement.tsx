@@ -20,15 +20,35 @@ function ChargeCell({ line }: { line: Line }) {
   return (
     <>
       {formatPesos(line.charge.total)}
-      <span className="text-muted-foreground">
-        {' '}
-        {line.billingInterval === 'annual' ? t('perYear') : t('perMonth')}
-      </span>
+      <span className="text-muted-foreground"> {t('perMonth')}</span>
     </>
   );
 }
 
-function Row({ name, detail, line }: { name: string; detail?: string; line: Line }) {
+/** The cycle every line is in: from the day the partner's plan started this month, to the day before the next. */
+function cycleOf(period: PartnerStatement['period'], format: ReturnType<typeof useFormatter>) {
+  const day = (iso: string, offset = 0) =>
+    format.dateTime(new Date(new Date(iso).getTime() + offset), {
+      day: 'numeric',
+      month: 'short',
+      timeZone: DOMINICAN_TIME_ZONE,
+    });
+  return { from: day(period.start), to: day(period.end, -1) };
+}
+
+function Row({
+  name,
+  detail,
+  line,
+  prorated,
+}: {
+  name: string;
+  detail?: string;
+  line: Line;
+  /** What a customer added part-way through the previous cycle owes for those days. */
+  prorated?: number;
+}) {
+  const t = useTranslations('partnerStatement');
   const tNames = useTranslations('plans.names');
   const { transactions, overageAmount } = line;
   return (
@@ -42,6 +62,11 @@ function Row({ name, detail, line }: { name: string; detail?: string; line: Line
       <td className="px-4 py-3">{tNames(line.plan)}</td>
       <td className="px-4 py-3 text-right tabular-nums">
         <ChargeCell line={line} />
+        {prorated !== undefined && (
+          <span className="block text-xs text-muted-foreground">
+            {t('prorated', { amount: formatPesos(prorated) })}
+          </span>
+        )}
       </td>
       <td className="px-4 py-3 text-right tabular-nums">
         {transactions.included === null
@@ -56,45 +81,38 @@ function Row({ name, detail, line }: { name: string; detail?: string; line: Line
 }
 
 /**
- * What a partner owes BillingSoft this month: its platform fee and each active customer's plan at
- * the partner's price, with the extra transactions so far. The same for the partner, who is billed
- * it, and for the operator who bills it. Nothing invoices it yet.
+ * What a partner is charged: its platform fee and each active customer's plan at the partner's
+ * price, in one charge in advance on the day its cycle starts, with the extra transactions of the
+ * cycle so far, which go on the next charge, and what customers added part-way through the cycle
+ * owe for the days they had. The same for the partner, who is billed it, and for the operator who
+ * bills it.
  */
 export function PartnerStatementView({ statement }: { statement: PartnerStatement }) {
   const t = useTranslations('partnerStatement');
   const format = useFormatter();
-  const month = format.dateTime(new Date(statement.period.start), {
-    month: 'long',
-    year: 'numeric',
-    timeZone: DOMINICAN_TIME_ZONE,
-  });
 
   return (
     <div className="flex flex-col gap-4 text-sm">
       <div className="flex flex-col gap-1">
-        <p className="text-muted-foreground">{t('lead', { month })}</p>
+        <p className="text-muted-foreground">{t('lead')}</p>
+        <p className="text-muted-foreground">{t('cycle', cycleOf(statement.period, format))}</p>
         <p className="flex items-baseline gap-2">
           <span className="text-3xl font-semibold tracking-tight tabular-nums">
             {formatPesos(statement.totals.monthly)}
           </span>
           <span className="text-muted-foreground">{t('perMonth')}</span>
         </p>
-        {statement.totals.annual > 0 && (
-          <p className="text-muted-foreground">
-            {t('annualTotal', { amount: formatPesos(statement.totals.annual) })}
-          </p>
-        )}
       </div>
 
       {/* Keyboard users can scroll it when the table is wider than the page. */}
       <div
         className="overflow-x-auto rounded-xl border"
         role="region"
-        aria-label={t('caption', { month })}
+        aria-label={t('caption')}
         tabIndex={0}
       >
         <table className="w-full min-w-xl text-left">
-          <caption className="sr-only">{t('caption', { month })}</caption>
+          <caption className="sr-only">{t('caption')}</caption>
           <thead className="border-b text-muted-foreground">
             <tr>
               <th scope="col" className="px-4 py-3 font-medium">
@@ -122,6 +140,7 @@ export function PartnerStatementView({ statement }: { statement: PartnerStatemen
                 name={customer.razonSocial}
                 detail={customer.externalRef}
                 line={customer}
+                prorated={customer.prorated}
               />
             ))}
           </tbody>

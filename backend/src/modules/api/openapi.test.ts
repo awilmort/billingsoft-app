@@ -79,4 +79,21 @@ describe('the published API documentation', () => {
     expect(page.text).toContain('POST /v1/invoices');
     expect(page.text).not.toContain('<script');
   });
+
+  it('carries the integration guides, in the document and on the page, and they name real routes', async () => {
+    const { app } = billingTestApp();
+    const spec = buildOpenApi() as { 'x-guides': { title: string; paragraphs: string[] }[] };
+
+    const page = await request(app).get('/v1/docs');
+
+    expect(spec['x-guides'].map((guide) => guide.title)).toContain('Integrating a point of sale');
+    expect(page.text).toContain('Integrating a point of sale');
+    expect(page.text).toContain('When DGII is down');
+    // Every `METHOD /path` a guide mentions is an operation of the API.
+    const known = new Set(OPERATIONS.map((operation) => `${operation.method} ${operation.path}`));
+    const text = spec['x-guides'].flatMap((guide) => guide.paragraphs).join(' ');
+    for (const [, method, path] of text.matchAll(/`(GET|POST|PUT) (\/[a-z{}/-]+)/g)) {
+      expect(known.has(`${method!.toLowerCase()} ${path}`), `${method} ${path}`).toBe(true);
+    }
+  });
 });

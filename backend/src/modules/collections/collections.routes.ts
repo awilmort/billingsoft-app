@@ -21,6 +21,7 @@ import { AppError } from '../../lib/errors';
 import type { Logger } from '../../lib/logger';
 import { currentOrganizationId } from '../../tenancy/tenantContext';
 import { recordAudit } from '../audit/audit';
+import type { Transfers } from '../billing/transfers.service';
 import type { Collections } from './collections.service';
 import { eventEnvelopeSchema } from './events';
 import { SIGNATURE_HEADER, verifySignature } from './signature';
@@ -93,11 +94,14 @@ const objectId = (id: unknown): Types.ObjectId => {
 export function collectionsRouter({
   collections,
   subscriptions,
+  transfers,
   logger,
   now,
 }: {
   collections: Collections;
   subscriptions: Pick<Subscriptions, 'acceptTerms'>;
+  /** The transfers reported for the charges listed, and whether transfers are offered. */
+  transfers: Pick<Transfers, 'instructions' | 'latestOf'>;
   logger: Logger;
   now: () => Date;
 }): Router {
@@ -213,9 +217,15 @@ export function collectionsRouter({
   });
 
   router.get('/charges', async (_req, res) => {
+    const charges = await collections.ownCharges(organizationId(), dominicanDate(now()));
+    const reported = await transfers.latestOf(charges.map((charge) => charge.id));
     const body: OwnChargesResponse = {
       enabled: collections.enabled(),
-      charges: await collections.ownCharges(organizationId(), dominicanDate(now())),
+      transferAvailable: (await transfers.instructions()).available,
+      charges: charges.map((charge) => ({
+        ...charge,
+        ...(reported.has(charge.id) && { transfer: reported.get(charge.id) }),
+      })),
     };
     res.set('Cache-Control', 'no-store').json(body);
   });

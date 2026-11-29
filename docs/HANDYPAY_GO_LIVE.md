@@ -80,29 +80,14 @@ npm run plans:snapshot-contracts            # dry run: Organizations without a p
 - Apply (`-- --apply`) only the ones that list something. `snapshot-contracts` freezes each
   Organization's current price, so a price change later does not reach it by surprise.
 
-## Step 4: Keep the customers you already bill (this is the one that loses money if skipped)
+## Step 4: Nobody is billed by hand today
 
-```
-npm run billing:mark-existing-manual
-```
-
-Dry run. It prints three lists:
-
-- **Billed monthly before**: will be marked "billed by hand" (their monthly charge continues exactly as
-  before).
-- **On a running trial**: left alone; they subscribe by card when it ends.
-- **Never billed, no trial** (old tests, internal ones): left alone. Decide each, then pass
-  `--include-unbilled` to mark them too.
-
-Then:
-
-```
-npm run billing:mark-existing-manual -- --apply --except <RNC-of-the-Organization-you-will-test-with>
-```
-
-`--except` takes a comma-separated list of RNCs. The Organization you use for the real-card test
-(step 8) must **not** be marked, or card billing is never offered to it. Afterwards, check a few in
-the console → Facturación → Organizaciones: the badge **"A mano"** shows (the setting is "Cobrar a mano").
+There are no paying customers yet, so there is nothing to carry over. Everything BillingSoft charges
+is charged in advance, on the day its plan starts and the same day every month after: by card
+(Organizations that subscribe, HandyPay) or by transfer (custom contracts, partners and their
+customers, and any Organization an operator marks "billed by hand"), where the billing job makes the
+charge when each cycle starts. Run `npm run billing:migrate-indexes` once on a database that already
+has charges.
 
 ## Step 5: BillingSoft console settings (admin.billingsoft.net → Facturación)
 
@@ -183,7 +168,7 @@ producto ignorados") and they do not count as BillingSoft's own traffic.
 
 ## Step 8: The real-card pilot (you, with a real card)
 
-Use an Organization that is **not** marked manual (step 4's `--except`). It must have a real RNC: the
+Use an Organization that is **not** marked "billed by hand" (or card billing is never offered to it). It must have a real RNC: the
 e-CF issued for each payment is a **real fiscal document** sent to DGII.
 
 1. As that Organization: Suscripción → pick the cheapest plan → accept the terms → pay with a real card.

@@ -28,6 +28,8 @@ export interface IssueRequest {
   actor: string;
   /** The customer it is issued to, when issued to one of the Organization's customers. */
   customerId?: Types.ObjectId;
+  /** The integrator's own identifier for it, when it came through the API with one. */
+  externalRef?: string;
 }
 
 export interface IssuingDependencies {
@@ -53,7 +55,7 @@ export function createIssuing({
    * reference DGII would refuse) or custody's `SigningRefusedError`, in which case nothing is
    * stored and no number consumed.
    */
-  async function issue({ draft, actor, customerId }: IssueRequest) {
+  async function issue({ draft, actor, customerId, externalRef }: IssueRequest) {
     const organizationId = currentOrganizationId('Issuing a document');
     const environment = await currentEnvironment();
     // Refused before a number is allocated; a transaction taken for it is given back if it fails.
@@ -87,6 +89,7 @@ export function createIssuing({
           buyerName: draft.buyer?.razonSocial,
           customerId,
           referencedNcf: draft.reference?.ncf,
+          externalRef,
           total: new mongoose.Types.Decimal128(facts.total.toFixed(2)),
           securityCode: securityCode(signed.xml),
           fileName: signed.fileName,

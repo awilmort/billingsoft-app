@@ -196,7 +196,6 @@ beforeEach(async () => {
   );
   const generated = await operator.post('/billing/charges/generate', {
     organizationId: String(partnerId),
-    period: '2026-10',
   });
   chargeId = generateChargeResponseSchema.parse(generated.body).charge!.id;
   outbox.messages.length = 0;
@@ -802,6 +801,48 @@ describe('changing plan', () => {
     });
 
     expect(res.status).toBe(409);
+  });
+});
+
+describe('an Organization that pays by transfer subscribing by card', () => {
+  it('leaves the transfers: the card is charged, the charge it had yet to pay is cancelled, and what locked it is lifted', async () => {
+    // It was paying by transfer, and did not pay: its charge is overdue and it is locked for it.
+    const owed = await BillingCharge.create({
+      organizationId: customerId,
+      number: 'COB-000900',
+      kind: 'monthly',
+      period: '2026-10',
+      lines: [{ kind: 'plan', description: 'Plan', amount: 800 }],
+      subtotal: 800,
+      tax: 'exempt',
+      itbis: 0,
+      total: 800,
+      balance: 800,
+      status: 'open',
+      dueDate: '2026-11-01',
+      createdBy: 'test',
+    });
+    await Organization.updateOne(
+      { _id: customerId },
+      { billing: { manual: true }, lock: { reason: 'overdue', at: new Date() } },
+    );
+    expect((await customer.get('/subscription/payment-method')).body).toMatchObject({
+      enabled: true,
+      ineligible: null,
+    });
+
+    await subscribe();
+    await deliver('invoice.paid', invoicePaid(PRO_CENTS));
+
+    const org = await organization();
+    expect(org.billing?.manual).toBeUndefined();
+    expect(org.lock).toBeUndefined();
+    expect(org.term).toMatchObject({ periods: 1 });
+    expect(await BillingCharge.findById(owed._id)).toMatchObject({
+      status: 'void',
+      isCurrent: false,
+      voidReason: 'Pasó a pagar con tarjeta.',
+    });
   });
 });
 
@@ -1437,7 +1478,14 @@ const changeOf = (res: { body: unknown }) =>
   z.object({ change: priceChangeSchema }).parse(res.body).change;
 
 describe('a price change', () => {
-  const PRICES = { essential: 500, pro: 900, max: 1600, partner: 1600 };
+  const PRICES = {
+    essential: 500,
+    pro: 900,
+    max: 1600,
+    business: 4500,
+    scale: 10_000,
+    partner: 1600,
+  };
   const NEW_PRO = cardQuote({ kind: 'plan', description: 'Plan Pro', amount: 900 }, 'itbis18', FEE);
   const NEW_CENTS = Math.round(NEW_PRO.total * 100);
 

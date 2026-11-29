@@ -1,9 +1,10 @@
 /** @vitest-environment jsdom */
 import type { PlatformOrganization, Subscription } from '@billingsoft/shared';
-import { fireEvent, screen, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { requestsMade, sentBody, stubApi, UNAUTHENTICATED } from '@/test/api-stub';
 import { renderWithProviders } from '@/test/render';
+import { PLANS } from './billing/fixtures';
 import { CreateOrganizationForm } from './create-organization-form';
 import { OrganizationDetail } from './organization-detail';
 import { OrganizationsList } from './organizations-list';
@@ -37,6 +38,7 @@ const SUBSCRIPTION: Subscription = {
   termsAccepted: true,
   priceChange: null,
   charge: { price: 475, discountAmount: 0, total: 475 },
+  recommendation: null,
   period: { start: '2026-11-01T04:00:00.000Z', end: '2026-12-01T04:00:00.000Z' },
   users: { used: 1, limit: 1 },
   transactions: {
@@ -271,6 +273,102 @@ describe('CreateOrganizationForm', () => {
 });
 
 describe('OrganizationDetail', () => {
+  describe('locking', () => {
+    const LOCK_PATH = '/api/platform/billing/organizations';
+    const open = () =>
+      stubApi({
+        ...SUBSCRIPTION_ROUTE,
+        [ORGANIZATION_PATH]: { status: 200, body: { organization: ORGANIZATION } },
+        [`POST ${LOCK_PATH}/${ORGANIZATION.id}/lock`]: { status: 200, body: {} },
+        [`DELETE ${LOCK_PATH}/${ORGANIZATION.id}/lock`]: { status: 200, body: {} },
+      });
+
+    it('locks the Organization with what the operator found, which only they can read', async () => {
+      const fetchMock = open();
+      renderWithProviders(<OrganizationDetail id={ORGANIZATION.id} />);
+
+      await screen.findByRole('heading', { name: 'Hotel Ejemplo SRL' });
+      expect(screen.getByText(/Esta organización puede emitir/)).toBeDefined();
+      type('Motivo y lo acordado con el cliente', 'La transferencia no existe.');
+      fireEvent.click(screen.getByRole('button', { name: 'Bloquear la cuenta' }));
+
+      await waitFor(() =>
+        expect(requestsMade(fetchMock)).toContain(`POST ${LOCK_PATH}/${ORGANIZATION.id}/lock`),
+      );
+      const index = requestsMade(fetchMock).indexOf(`POST ${LOCK_PATH}/${ORGANIZATION.id}/lock`);
+      expect(sentBody(fetchMock, index)).toEqual({ note: 'La transferencia no existe.' });
+    });
+
+    it('lifts a lock an operator put, and shows who put it and why', async () => {
+      const fetchMock = stubApi({
+        ...SUBSCRIPTION_ROUTE,
+        [ORGANIZATION_PATH]: {
+          status: 200,
+          body: {
+            organization: {
+              ...ORGANIZATION,
+              lock: {
+                reason: 'operator',
+                at: '2026-11-20T15:00:00.000Z',
+                by: 'ops@billingsoft.net',
+                note: 'Habló con el contador.',
+              },
+            },
+          },
+        },
+        [`DELETE ${LOCK_PATH}/${ORGANIZATION.id}/lock`]: { status: 200, body: {} },
+      });
+      renderWithProviders(<OrganizationDetail id={ORGANIZATION.id} />);
+
+      expect(await screen.findByText(/Bloqueada por un operador el/)).toBeDefined();
+      expect(screen.getByText('Por ops@billingsoft.net')).toBeDefined();
+      expect(screen.getByText('Habló con el contador.')).toBeDefined();
+      expect(screen.queryByRole('button', { name: 'Bloquear la cuenta' })).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: 'Desbloquear' }));
+
+      await waitFor(() =>
+        expect(requestsMade(fetchMock)).toContain(`DELETE ${LOCK_PATH}/${ORGANIZATION.id}/lock`),
+      );
+    });
+
+    it('does not offer to lift the lock the billing job put: the payment lifts it', async () => {
+      stubApi({
+        ...SUBSCRIPTION_ROUTE,
+        [ORGANIZATION_PATH]: {
+          status: 200,
+          body: {
+            organization: {
+              ...ORGANIZATION,
+              lock: { reason: 'overdue', at: '2026-11-20T15:00:00.000Z' },
+            },
+          },
+        },
+      });
+      renderWithProviders(<OrganizationDetail id={ORGANIZATION.id} />);
+
+      expect(
+        await screen.findByText(/un cobro por transferencia venció sin confirmarse/),
+      ).toBeDefined();
+      expect(screen.getByText(/Se desbloquea sola al confirmar el pago/)).toBeDefined();
+      expect(screen.queryByRole('button', { name: 'Desbloquear' })).toBeNull();
+    });
+  });
+
+  it('offers a partner only monthly payment: it is charged for its customers too, who pay monthly', async () => {
+    stubApi({
+      ...SUBSCRIPTION_ROUTE,
+      [ORGANIZATION_PATH]: { status: 200, body: { organization: ORGANIZATION } },
+    });
+    renderWithProviders(<OrganizationDetail id={ORGANIZATION.id} />);
+    await screen.findByRole('heading', { name: 'Hotel Ejemplo SRL' });
+    const interval = () => screen.getByLabelText('Periodo de pago') as HTMLSelectElement;
+    expect([...interval().options].map((option) => option.value)).toEqual(['monthly', 'annual']);
+
+    type('Plan', 'partner');
+
+    expect([...interval().options].map((option) => option.value)).toEqual(['monthly']);
+  });
+
   it('saves only the fields that changed', async () => {
     const fetchMock = stubApi({
       ...SUBSCRIPTION_ROUTE,
@@ -387,14 +485,12 @@ describe('OrganizationDetail', () => {
         period: SUBSCRIPTION.period,
         platform: {
           plan: 'partner',
-          billingInterval: 'monthly',
           charge: { price: 1500, discountAmount: 0, total: 1500 },
           transactions: { used: 0, included: 3000, extra: 0 },
           overageAmount: 0,
-          packs: 0,
         },
         customers: [],
-        totals: { monthly: 1500, annual: 0 },
+        totals: { monthly: 1500 },
       };
       const fetchMock = stubApi({
         ...SUBSCRIPTION_ROUTE,
@@ -477,6 +573,119 @@ describe('OrganizationDetail', () => {
     await vi.waitFor(() => expect(requestsMade(fetchMock)).toContain(`PATCH ${ORGANIZATION_PATH}`));
     const index = requestsMade(fetchMock).indexOf(`PATCH ${ORGANIZATION_PATH}`);
     expect(sentBody(fetchMock, index)).toEqual({ trialEndsAt: null });
+  });
+
+  describe('custom contract', () => {
+    const REQUESTED: PlatformOrganization = {
+      ...ORGANIZATION,
+      plan: 'scale',
+      customPlanRequest: { transactions: 35_000, requestedAt: '2026-11-20T15:00:00.000Z' },
+    };
+    const open = (organization: PlatformOrganization = REQUESTED) => {
+      const fetchMock = stubApi({
+        ...SUBSCRIPTION_ROUTE,
+        '/api/platform/billing/plans': { status: 200, body: { plans: PLANS } },
+        [ORGANIZATION_PATH]: { status: 200, body: { organization } },
+        [`PATCH ${ORGANIZATION_PATH}`]: { status: 200, body: { organization } },
+      });
+      renderWithProviders(<OrganizationDetail id={ORGANIZATION.id} />);
+      return fetchMock;
+    };
+    const lastPatch = (fetchMock: ReturnType<typeof open>) =>
+      sentBody(fetchMock, requestsMade(fetchMock).indexOf(`PATCH ${ORGANIZATION_PATH}`));
+    const section = async () =>
+      (await screen.findByRole('heading', { name: 'Plan personalizado' })).closest('section')!;
+
+    it('shows what the Organization asked for and starts from it, with the price the list gives', async () => {
+      open();
+
+      const custom = await section();
+      expect(within(custom).getByText(/Pidió un plan personalizado de 35[.,]000/)).toBeDefined();
+      expect(
+        (within(custom).getByLabelText('Transacciones al mes') as HTMLInputElement).value,
+      ).toBe('35000');
+      // 7 steps of RD$2,000.
+      expect(within(custom).getByText(/Vacío: el de la lista, RD\$14,000/)).toBeDefined();
+    });
+
+    it('assigns the plan at the size, at the list’s price unless another is agreed', async () => {
+      const fetchMock = open();
+      const custom = await section();
+
+      fireEvent.click(within(custom).getByRole('button', { name: 'Asignar plan personalizado' }));
+      await vi.waitFor(() =>
+        expect(requestsMade(fetchMock)).toContain(`PATCH ${ORGANIZATION_PATH}`),
+      );
+      expect(lastPatch(fetchMock)).toEqual({ customContract: { transactions: 35_000 } });
+    });
+
+    it('sends the price an operator agrees', async () => {
+      const fetchMock = open();
+      const custom = await section();
+
+      fireEvent.change(within(custom).getByLabelText('Precio al mes (opcional)'), {
+        target: { value: '13500.50' },
+      });
+      fireEvent.click(within(custom).getByRole('button', { name: 'Asignar plan personalizado' }));
+
+      await vi.waitFor(() =>
+        expect(requestsMade(fetchMock)).toContain(`PATCH ${ORGANIZATION_PATH}`),
+      );
+      expect(lastPatch(fetchMock)).toEqual({
+        customContract: { transactions: 35_000, monthlyPrice: 13_500.5 },
+      });
+    });
+
+    it('names a size that is not a step on its field, and sends nothing', async () => {
+      const fetchMock = open();
+      const custom = await section();
+
+      fireEvent.change(within(custom).getByLabelText('Transacciones al mes'), {
+        target: { value: '32000' },
+      });
+      fireEvent.click(within(custom).getByRole('button', { name: 'Asignar plan personalizado' }));
+
+      expect(await within(custom).findByText(/múltiplos de 5000/)).toBeDefined();
+      expect(requestsMade(fetchMock)).not.toContain(`PATCH ${ORGANIZATION_PATH}`);
+    });
+
+    it('declines the request', async () => {
+      const fetchMock = open();
+      const custom = await section();
+
+      fireEvent.click(within(custom).getByRole('button', { name: 'Rechazar solicitud' }));
+
+      await vi.waitFor(() =>
+        expect(requestsMade(fetchMock)).toContain(`PATCH ${ORGANIZATION_PATH}`),
+      );
+      expect(lastPatch(fetchMock)).toEqual({ customPlanRequest: null });
+    });
+
+    it('shows the contract it has, and offers to change it', async () => {
+      open({
+        ...ORGANIZATION,
+        plan: 'custom',
+        contract: {
+          transactions: 40_000,
+          monthlyPrice: 16_000,
+          startedAt: '2026-11-01T04:00:00.000Z',
+        },
+      });
+
+      const custom = await section();
+      expect(
+        within(custom).getByText(/40[.,]000 transacciones al mes por RD\$16,000/),
+      ).toBeDefined();
+      expect(within(custom).queryByRole('button', { name: 'Rechazar solicitud' })).toBeNull();
+      expect(within(custom).getByRole('button', { name: 'Cambiar el contrato' })).toBeDefined();
+    });
+
+    it('is not offered to a partner', async () => {
+      open({ ...ORGANIZATION, plan: 'partner' });
+
+      await screen.findByRole('heading', { name: 'Descuento' });
+      expect(screen.queryByRole('heading', { name: 'Plan personalizado' })).toBeNull();
+    });
   });
 
   describe('discount', () => {
@@ -584,7 +793,11 @@ describe('OrganizationDetail', () => {
     });
 
     it.each([
-      ['a custom plan', { ...ORGANIZATION, plan: 'custom' }, /plan personalizado/],
+      [
+        'a custom plan',
+        { ...ORGANIZATION, plan: 'custom' },
+        /no tiene precio publicado que descontar/,
+      ],
       [
         'a partner’s customer',
         { ...ORGANIZATION, partnerId: 'a'.repeat(24) },

@@ -1,15 +1,8 @@
 import type { BillingTax } from '@billingsoft/shared';
-import {
-  dominicanDate,
-  dominicanPeriod,
-  monthsBetween,
-  periodBounds,
-} from '../../lib/dominicanTime';
-
 /**
- * Pure pieces of BillingSoft's own billing: the share of a month a plan is charged for, the
- * periods an annual plan is charged in, and the ITBIS of a charge. No I/O, so each is tested
- * directly. Money is handled in integer centavos so 0.1 + 0.2 never shows on a charge.
+ * Pure pieces of BillingSoft's own billing: the ITBIS of a charge, and how it is written. No I/O,
+ * so each is tested directly. Money is handled in integer centavos so 0.1 + 0.2 never shows on a
+ * charge.
  */
 
 export const toCents = (amount: number): number => Math.round((amount + Number.EPSILON) * 100);
@@ -18,47 +11,6 @@ export const round2 = (amount: number): number => fromCents(toCents(amount));
 
 /** Round-half-up integer division, like an e-CF line's ITBIS is rounded. */
 const divRound = (n: number, d: number) => Math.floor((n * 2 + d) / (d * 2));
-
-/**
- * The days of `period` a term of a plan covers, in Dominican time: `from` and `to` are day numbers
- * (inclusive) out of the month's `of` days, and `count` how many of them. The day a term began is
- * its first day, and the day it ended (a plan change takes effect that day) is the first day of the
- * next one, so consecutive terms never share a day. A term that began after the period, or ended
- * before it, covers none.
- */
-export function termDays(
-  period: string,
-  startedAt: Date,
-  endedAt?: Date,
-): { from: number; to: number; of: number; count: number } {
-  const of = Number(dominicanDate(new Date(periodBounds(period).end.getTime() - 1)).slice(8));
-  const dayIn = (instant: Date, before: number, after: number) => {
-    const month = dominicanPeriod(instant);
-    return month < period
-      ? before
-      : month > period
-        ? after
-        : Number(dominicanDate(instant).slice(8));
-  };
-  const from = dayIn(startedAt, 1, of + 1);
-  const to = endedAt ? dayIn(endedAt, 1, of + 1) - 1 : of;
-  return { from, to, of, count: Math.max(0, to - from + 1) };
-}
-
-/** The share of `period` a term covers (`termDays`), to four decimals. */
-export function termShare(period: string, startedAt: Date, endedAt?: Date): number {
-  const { count, of } = termDays(period, startedAt, endedAt);
-  return Math.round((count / of) * 10_000) / 10_000;
-}
-
-/**
- * Whether an annual plan whose term began at `startedAt` is charged in `period`: the month the term
- * began, and every twelfth month after it. A month before it began is not.
- */
-export function annualTermStartsIn(period: string, startedAt: Date): boolean {
-  const months = monthsBetween(dominicanPeriod(startedAt), period);
-  return months >= 0 && months % 12 === 0;
-}
 
 /** The percent ITBIS a line is charged at. */
 export const taxRateOf = (tax: BillingTax): number =>
@@ -125,3 +77,6 @@ export function periodLabelEs(period: string): string {
 /** Pesos as the documents BillingSoft sends write them. */
 export const pesos = (amount: number): string =>
   new Intl.NumberFormat('es-DO', { style: 'currency', currency: 'DOP' }).format(amount);
+
+/** `2026-11-13` → `13/11/2026`, as the documents BillingSoft sends write a day. */
+export const dayEs = (date: string): string => date.split('-').reverse().join('/');

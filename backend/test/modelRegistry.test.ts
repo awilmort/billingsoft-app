@@ -36,6 +36,7 @@ const GLOBAL_MODELS = new Set([
   'BillingSettings',
   'BillingCharge',
   'BillingPayment',
+  'TransferRequest',
   'Counter',
   // Card collection through HandyPay: the platform's own books (§4.6), naming the Organization.
   'CollectionMandate',

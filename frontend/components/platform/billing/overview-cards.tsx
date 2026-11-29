@@ -8,7 +8,7 @@ import { formatPesos } from '@/lib/money';
 import { usePeriodLabel } from './billing-ui';
 
 export type BillingTab =
-  'charges' | 'payments' | 'organizations' | 'plans' | 'settings' | 'diagnostics';
+  'charges' | 'payments' | 'requests' | 'organizations' | 'plans' | 'settings' | 'diagnostics';
 
 function Notice({
   tone,
@@ -93,6 +93,11 @@ export function OverviewCards({
       {overview.issuer.state !== 'ready' && (
         <Notice tone="warning" action={t('setUp')} onAction={() => onNavigate('settings')}>
           {t('issuerNotReady')}
+        </Notice>
+      )}
+      {overview.requests > 0 && (
+        <Notice tone="warning" action={t('answer')} onAction={() => onNavigate('requests')}>
+          {t('requests', { count: overview.requests })}
         </Notice>
       )}
       {overview.ecf.notIssued > 0 && (

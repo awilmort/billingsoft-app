@@ -154,6 +154,32 @@ export function SubscriptionSummary({
         )
       )}
 
+      {showAmounts && transactions.included !== null && (
+        <p className="text-muted-foreground">
+          {t('remaining', { count: Math.max(0, transactions.included - transactions.used) })}
+          {transactions.overageUnitPrice !== null &&
+            ` ${t('addMorePrice', { unit: formatPesos(transactions.overageUnitPrice) })}`}
+        </p>
+      )}
+      {showAmounts && subscription.recommendation && (
+        <p role="status" className="rounded-lg border border-primary/40 bg-primary/5 p-3">
+          {t(
+            subscription.recommendation.plan === 'custom'
+              ? 'recommendationCustom'
+              : 'recommendation',
+            {
+              current: formatPesos(subscription.recommendation.currentMonthTotal),
+              price: formatPesos(subscription.recommendation.monthlyPrice),
+              count: subscription.recommendation.transactions,
+              plan:
+                subscription.recommendation.plan === 'custom'
+                  ? ''
+                  : tNames(subscription.recommendation.plan),
+            },
+          )}
+        </p>
+      )}
+
       <p className="text-muted-foreground">
         {t('resets', { date: moment(subscription.period.end) })}
       </p>

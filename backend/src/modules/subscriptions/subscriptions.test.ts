@@ -10,11 +10,15 @@ import type { Express } from 'express';
 import { Types } from 'mongoose';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { browserHeaders } from '../../../test/app';
-import { billingOrganization, billingTestApp, type BillingTestApp } from '../../../test/billing';
+import {
+  billingOrganization,
+  billingTestApp,
+  startPlanOn,
+  type BillingTestApp,
+} from '../../../test/billing';
 import { dashboardUser, type DashboardUser } from '../../../test/dashboard';
 import { useTestDatabase } from '../../../test/database';
 import { addMembership, createRole, createUser } from '../../../test/fixtures';
-import { AuditEvent } from '../audit/auditEvent.model';
 import { EcfDocument } from '../documents/ecfDocument.model';
 import { OrganizationMembership } from '../memberships/membership.model';
 import { Organization } from '../organizations/organization.model';
@@ -36,12 +40,14 @@ beforeEach(async () => {
 });
 
 /**
- * Puts the Organization on `plan`, billed by hand in arrears (what most of this file is about: a
- * calendar month, extras issued and charged afterwards). An Organization BillingSoft charges by
- * card, in advance, is `prepaid` (its own describe, below).
+ * Puts the Organization on `plan`, billed by hand (what most of this file is about: transactions
+ * counted from the day its plan started, October's here, and extras charged on the next cycle).
+ * An Organization BillingSoft charges by card is `prepaid` (its own describe, below).
  */
-const setPlan = (plan: PlanId, extra: Record<string, unknown> = {}) =>
-  Organization.updateOne({ _id: organizationId }, { plan, 'billing.manual': true, ...extra });
+const setPlan = async (plan: PlanId, extra: Record<string, unknown> = {}) => {
+  await Organization.updateOne({ _id: organizationId }, { plan, 'billing.manual': true, ...extra });
+  await startPlanOn(organizationId);
+};
 
 /** The Organization on `plan`, charged by card in advance. */
 const setPrepaid = (plan: PlanId, extra: Record<string, unknown> = {}) =>
@@ -157,13 +163,11 @@ describe('GET /api/subscription', () => {
     });
   });
 
-  it('keeps the discount when the Organization changes its own plan', async () => {
+  it('keeps the discount when the Organization changes plan', async () => {
     await setPlan('essential', { discount: { kind: 'percent', value: 10 } });
+    await setPlan('pro');
 
-    const res = await admin.patch('/subscription', { plan: 'pro' });
-
-    expect(res.status).toBe(200);
-    expect(subscriptionResponseSchema.parse(res.body).subscription).toMatchObject({
+    expect(await subscription()).toMatchObject({
       plan: 'pro',
       discount: { kind: 'percent', value: 10 },
       charge: { price: 800, discountAmount: 80, total: 720 },
@@ -288,6 +292,10 @@ describe('GET /api/subscription', () => {
         { plan, partnerId: partner.organizationId, externalRef: 't1', ...extra },
         { overwriteImmutable: true },
       );
+      // It is charged with its partner, on the partner's cycle.
+      await startPlanOn(partner.organizationId);
+      await Organization.updateOne({ _id: partner.organizationId }, { plan: 'partner' });
+      return partner.organizationId;
     };
 
     it.each([
@@ -304,13 +312,12 @@ describe('GET /api/subscription', () => {
       });
     });
 
-    it('takes the 30% off the year, the annual saving already taken', async () => {
+    it('is charged monthly, like its partner: a customer never pays by the year', async () => {
       await provisionedBy('pro', { billingInterval: 'annual' });
 
-      expect((await subscription()).charge).toEqual({
-        price: 8640,
-        discountAmount: 2592,
-        total: 6048,
+      expect(await subscription()).toMatchObject({
+        billingInterval: 'monthly',
+        charge: { price: 800, discountAmount: 240, total: 560 },
       });
     });
 
@@ -574,155 +581,6 @@ describe('API access', () => {
   });
 });
 
-describe('PATCH /api/subscription', () => {
-  const change = (body: object, as = admin) => as.patch('/subscription', body);
-
-  beforeEach(async () => {
-    await setPlan('essential');
-    // A first admin and nobody else: the plan's one user.
-  });
-
-  it('changes the plan at once and answers the subscription with it', async () => {
-    const res = await change({ plan: 'max' });
-
-    expect(res.status).toBe(200);
-    expect(subscriptionResponseSchema.parse(res.body).subscription).toMatchObject({
-      plan: 'max',
-      users: { used: 1, limit: 5 },
-      transactions: { included: 3000, overageUnitPrice: 1.5 },
-    });
-    expect((await Organization.findById(organizationId))!.plan).toBe('max');
-  });
-
-  it('changes the billing interval, alone or with the plan', async () => {
-    expect(
-      subscriptionResponseSchema.parse((await change({ billingInterval: 'annual' })).body)
-        .subscription,
-    ).toMatchObject({ plan: 'essential', billingInterval: 'annual' });
-
-    const both = await change({ plan: 'pro', billingInterval: 'monthly' });
-    expect(subscriptionResponseSchema.parse(both.body).subscription).toMatchObject({
-      plan: 'pro',
-      billingInterval: 'monthly',
-    });
-  });
-
-  it('records who changed what, and nothing when nothing changed', async () => {
-    await change({ plan: 'pro', billingInterval: 'annual' });
-    await change({ plan: 'pro' });
-
-    const events = await runWithTenant(organizationId, () =>
-      AuditEvent.find({ action: 'subscription.changed' }).lean(),
-    );
-    expect(events).toHaveLength(1);
-    expect(events[0]).toMatchObject({
-      actor: `user:${admin.userId}`,
-      details: {
-        plan: { from: 'essential', to: 'pro' },
-        billingInterval: { from: 'monthly', to: 'annual' },
-      },
-    });
-  });
-
-  it('keeps a trial running when the plan changes', async () => {
-    await setPlan('essential', { trialEndsAt: new Date('2026-11-06T14:05:09.000Z') });
-
-    const res = await change({ plan: 'pro' });
-
-    expect(subscriptionResponseSchema.parse(res.body).subscription).toMatchObject({
-      plan: 'pro',
-      status: 'trial',
-    });
-  });
-
-  it('refuses a plan with fewer users than the Organization has active, changing nothing', async () => {
-    await setPlan('max');
-    for (const n of [1, 2, 3]) {
-      const userId = await createUser(`colega${n}@example.com`);
-      await addMembership(userId, organizationId, await createRole(organizationId, `r${n}`, []));
-    }
-
-    const res = await change({ plan: 'pro' });
-
-    expect(res.status).toBe(409);
-    const error = apiErrorBodySchema.parse(res.body).error;
-    expect(error.message).toBe(
-      'Tiene 4 usuarios activos y ese plan incluye 3. Desactive usuarios antes de cambiar.',
-    );
-    expect(error.fields).toHaveProperty('plan');
-    expect((await Organization.findById(organizationId))!.plan).toBe('max');
-  });
-
-  it('lets the interval change even when the plan’s users are over', async () => {
-    await setPlan('essential');
-    await addMembership(
-      await createUser('otro@example.com'),
-      organizationId,
-      await createRole(organizationId, 'otro', []),
-    );
-
-    expect((await change({ billingInterval: 'annual' })).status).toBe(200);
-  });
-
-  it('is not for an Organization whose plan its partner manages', async () => {
-    const partner = await billingOrganization(context, '131000002');
-    await Organization.updateOne(
-      { _id: organizationId },
-      { partnerId: partner.organizationId, externalRef: 't1' },
-      { overwriteImmutable: true },
-    );
-
-    const res = await change({ plan: 'max' });
-
-    expect(res.status).toBe(403);
-    expect(apiErrorBodySchema.parse(res.body).error.message).toBe(
-      'Su plan lo gestiona su proveedor.',
-    );
-    expect((await Organization.findById(organizationId))!.plan).toBe('essential');
-  });
-
-  it('is not for a custom plan, which is negotiated', async () => {
-    await setPlan('custom');
-
-    const res = await change({ plan: 'pro' });
-
-    expect(res.status).toBe(403);
-    expect((await Organization.findById(organizationId))!.plan).toBe('custom');
-  });
-
-  it('is not for the partner plan, which BillingSoft assigns', async () => {
-    await setPlan('partner');
-
-    const res = await change({ plan: 'pro' });
-
-    expect(res.status).toBe(403);
-    expect(apiErrorBodySchema.parse(res.body).error.message).toBe(
-      'Su plan es de socio: escríbanos para cambiarlo.',
-    );
-    expect((await Organization.findById(organizationId))!.plan).toBe('partner');
-  });
-
-  it.each([
-    ['custom, which cannot be chosen', { plan: 'custom' }],
-    ['the partner plan, which cannot be chosen', { plan: 'partner' }],
-    ['a plan outside the catalog', { plan: 'standard' }],
-    ['an unknown interval', { billingInterval: 'weekly' }],
-    ['an empty change', {}],
-    ['a field it may not change', { plan: 'pro', trialEndsAt: null }],
-  ])('refuses %s', async (_case, body) => {
-    expect((await change(body)).status).toBe(400);
-    expect((await Organization.findById(organizationId))!.plan).toBe('essential');
-  });
-
-  it('needs the permission to manage the subscription', async () => {
-    const settingsOnly = await dashboardUser(app, organizationId, ['billing.settings.manage']);
-
-    expect((await change({ plan: 'pro' }, settingsOnly)).status).toBe(403);
-    expect((await settingsOnly.get('/subscription')).status).toBe(403);
-    expect((await Organization.findById(organizationId))!.plan).toBe('essential');
-  });
-});
-
 describe('GET /api/subscription of an Organization charged by card, in advance', () => {
   const TERM = {
     anchorAt: new Date('2026-10-10T04:00:00Z'),
@@ -807,23 +665,5 @@ describe('GET /api/subscription of an Organization charged by card, in advance',
     expect((await subscription()).prepaid).toBe(false);
     await setPlan('pro');
     expect((await subscription()).prepaid).toBe(false);
-  });
-
-  it('does not let it change plan once it has paid: it subscribes to the new one', async () => {
-    await setPrepaid('pro', { term: TERM });
-
-    const res = await admin.patch('/subscription', { plan: 'max' });
-
-    expect(res.status).toBe(409);
-    expect(apiErrorBodySchema.parse(res.body).error.message).toContain('suscríbase al plan');
-  });
-
-  it('lets it change plan freely before it has paid', async () => {
-    await setPrepaid('pro', { trialEndsAt: new Date('2026-11-06T14:05:09.000Z') });
-
-    const res = await admin.patch('/subscription', { plan: 'max' });
-
-    expect(res.status).toBe(200);
-    expect((await subscription()).plan).toBe('max');
   });
 });

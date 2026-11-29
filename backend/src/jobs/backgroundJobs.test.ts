@@ -62,7 +62,7 @@ describe('startBackgroundJobs', () => {
     );
   });
 
-  it('charges the month that ended when told monthly billing runs here, and not otherwise', async () => {
+  it('charges the cycles that have started when told billing runs here, and not otherwise', async () => {
     const outbox = new TestOutbox();
     const hotel = await Organization.create({
       razonSocial: 'Hotel',
@@ -70,15 +70,15 @@ describe('startBackgroundJobs', () => {
       plan: 'pro',
       address: 'Calle 1',
       email: 'hotel@example.com',
-      // Billed by hand, in arrears: card customers pay in advance and have no monthly charge.
+      // Billed by hand: card customers pay in advance and have no charge of their own.
       billing: { manual: true },
     });
     await Organization.collection.updateOne(
       { _id: hotel._id },
       {
         $set: {
-          createdAt: new Date('2026-08-01T12:00:00Z'),
-          'contract.startedAt': new Date('2026-08-01T12:00:00Z'),
+          createdAt: new Date('2026-10-01T12:00:00Z'),
+          'contract.startedAt': new Date('2026-10-01T12:00:00Z'),
         },
       },
     );
@@ -100,8 +100,52 @@ describe('startBackgroundJobs', () => {
     await vi.waitFor(async () => expect(await BillingCharge.countDocuments()).toBe(1));
     await stop();
 
-    expect((await BillingCharge.findOne())!.period).toBe('2026-09');
+    expect((await BillingCharge.findOne())!.cycleStart).toBe('2026-10-01');
     expect(outbox.messages.map((message) => message.to)).toEqual(['hotel@example.com']);
+  });
+});
+
+describe('the billing job and unpaid transfers', () => {
+  it('locks an Organization whose charge is unpaid past its due date and the days of grace', async () => {
+    const hotel = await Organization.create({
+      razonSocial: 'Hotel',
+      rnc: '131000500',
+      plan: 'pro',
+      email: 'hotel@example.com',
+      billing: { manual: true },
+    });
+    await BillingCharge.create({
+      organizationId: hotel._id,
+      number: 'COB-000001',
+      kind: 'monthly',
+      period: '2026-09',
+      lines: [{ kind: 'plan', description: 'Plan', amount: 800 }],
+      subtotal: 800,
+      tax: 'exempt',
+      itbis: 0,
+      total: 800,
+      balance: 800,
+      status: 'open',
+      // Twelve days before the job’s clock.
+      dueDate: '2026-10-10',
+      createdBy: 'test',
+    });
+
+    const stop = startBackgroundJobs(
+      { DGII_ENVIRONMENT: 'testecf', TOTP_ENCRYPTION_KEY: TEST_TOTP_KEY },
+      logger,
+      {
+        emailSender: new TestOutbox(),
+        dataKeys: new LocalDataKeys(),
+        now,
+        fetch: new FakeDgii().fetch,
+        billing: { appOrigin: 'http://app.test' },
+      },
+    );
+    await vi.waitFor(async () =>
+      expect((await Organization.findById(hotel._id))!.lock).toMatchObject({ reason: 'overdue' }),
+    );
+    await stop();
   });
 });
 

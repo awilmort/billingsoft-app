@@ -10,7 +10,7 @@ import { z } from 'zod';
  */
 
 /** The plans a customer picks, and a partner sends for its own customers. */
-export const OFFERED_PLAN_IDS = ['essential', 'pro', 'max'] as const;
+export const OFFERED_PLAN_IDS = ['essential', 'pro', 'max', 'business', 'scale'] as const;
 export const offeredPlanIdSchema = z.enum(OFFERED_PLAN_IDS);
 export type OfferedPlanId = z.infer<typeof offeredPlanIdSchema>;
 
@@ -28,7 +28,14 @@ export const PARTNER_PLAN_ID = 'partner';
  * not until it is chosen. Whether an Organization may use it also depends on who provisioned it
  * (a partner's customers never hold keys: the partner acts for them).
  */
-export const PLANS_WITH_API = ['pro', 'max', PARTNER_PLAN_ID, 'custom'] as const;
+export const PLANS_WITH_API = [
+  'pro',
+  'max',
+  'business',
+  'scale',
+  PARTNER_PLAN_ID,
+  'custom',
+] as const;
 export const planIncludesApi = (plan: string): boolean =>
   (PLANS_WITH_API as readonly string[]).includes(plan);
 
@@ -53,6 +60,19 @@ export const ANNUAL_DISCOUNT_PERCENT = 10;
 /** How long a self-service sign-up may try BillingSoft before subscribing; no payment method asked. */
 export const TRIAL_DAYS = 15;
 
+/**
+ * A transaction beyond a plan costs this many times one of the plan's own: for the plans up to Max
+ * it is a lever to move the customer to the plan that fits.
+ */
+const STANDARD_OVERAGE_MULTIPLIER = 3;
+
+/**
+ * The same for the plans of 10,000 transactions or more and for custom contracts: a customer that
+ * large chose a size that covers its needs, so going over is the exception and is charged close to
+ * what its own transactions cost.
+ */
+export const VOLUME_OVERAGE_MULTIPLIER = 1.25;
+
 export interface PlanTerms {
   /** Active users (members of the Organization) the plan includes. */
   users: number;
@@ -60,17 +80,51 @@ export interface PlanTerms {
   transactions: number;
   /** Per month, DOP. */
   monthlyPrice: number;
+  /** What an extra transaction costs, in times what one of the plan's own does. */
+  overageMultiplier: number;
 }
 
 export const PLAN_TERMS = {
-  essential: { users: 1, transactions: 300, monthlyPrice: 475 },
-  pro: { users: 3, transactions: 1000, monthlyPrice: 800 },
-  max: { users: 5, transactions: 3000, monthlyPrice: 1500 },
+  essential: {
+    users: 1,
+    transactions: 300,
+    monthlyPrice: 475,
+    overageMultiplier: STANDARD_OVERAGE_MULTIPLIER,
+  },
+  pro: {
+    users: 3,
+    transactions: 1000,
+    monthlyPrice: 800,
+    overageMultiplier: STANDARD_OVERAGE_MULTIPLIER,
+  },
+  max: {
+    users: 5,
+    transactions: 3000,
+    monthlyPrice: 1500,
+    overageMultiplier: STANDARD_OVERAGE_MULTIPLIER,
+  },
+  business: {
+    users: 10,
+    transactions: 10_000,
+    monthlyPrice: 4500,
+    overageMultiplier: VOLUME_OVERAGE_MULTIPLIER,
+  },
+  scale: {
+    users: 20,
+    transactions: 25_000,
+    monthlyPrice: 10_000,
+    overageMultiplier: VOLUME_OVERAGE_MULTIPLIER,
+  },
   /**
    * The partner's platform fee, and what its own Organization (its team, and the documents it
    * issues itself) gets with it: the size of Max. Its customers are charged separately.
    */
-  partner: { users: 5, transactions: 3000, monthlyPrice: 1500 },
+  partner: {
+    users: 5,
+    transactions: 3000,
+    monthlyPrice: 1500,
+    overageMultiplier: STANDARD_OVERAGE_MULTIPLIER,
+  },
 } as const satisfies Record<PricedPlanId, PlanTerms>;
 
 /** The plan if it has published terms; `undefined` for `custom`, which is negotiated. */
@@ -96,6 +150,16 @@ export const DEFAULT_MONTHLY_PRICES: MonthlyPrices = Object.fromEntries(
 ) as Record<PricedPlanId, number>;
 
 /**
+ * What a monthly price comes to for one `interval`: a month, or twelve months less the annual
+ * discount.
+ */
+export function priceForInterval(monthlyPrice: number, interval: BillingInterval): number {
+  return interval === 'monthly'
+    ? monthlyPrice
+    : toCentavos(monthlyPrice * 12 * (1 - ANNUAL_DISCOUNT_PERCENT / 100));
+}
+
+/**
  * What the plan costs for one `interval`: a month, or twelve months less the annual discount.
  * `monthlyPrice` is the price it is charged at: the list's, or what an Organization contracted.
  */
@@ -104,30 +168,125 @@ export function priceOf(
   interval: BillingInterval,
   monthlyPrice: number = PLAN_TERMS[plan].monthlyPrice,
 ): number {
-  return interval === 'monthly'
-    ? monthlyPrice
-    : toCentavos(monthlyPrice * 12 * (1 - ANNUAL_DISCOUNT_PERCENT / 100));
+  return priceForInterval(monthlyPrice, interval);
 }
-
-/** A transaction beyond the plan costs this many times what one of its own transactions does. */
-export const OVERAGE_MULTIPLIER = 3;
 
 /**
- * What one transaction beyond the plan's costs: the monthly price spread over the transactions it
- * includes, times `OVERAGE_MULTIPLIER`, to the centavo. The same whichever interval is paid.
+ * What a plan, or a custom contract, gives for its monthly price: the transactions it includes and
+ * how dear the ones beyond them are. Everything an extra transaction costs follows from it.
  */
-export function overageUnitPriceOf(
-  plan: PricedPlanId,
-  monthlyPrice: number = PLAN_TERMS[plan].monthlyPrice,
-): number {
-  return toCentavos((monthlyPrice * OVERAGE_MULTIPLIER) / PLAN_TERMS[plan].transactions);
-}
+export type Allowance = Pick<PlanTerms, 'transactions' | 'monthlyPrice' | 'overageMultiplier'>;
+
+/**
+ * What one transaction beyond the allowance costs: the monthly price spread over the transactions
+ * it includes, times its multiplier, to the centavo. The same whichever interval is paid.
+ */
+export const overageUnitPriceFor = ({
+  monthlyPrice,
+  transactions,
+  overageMultiplier,
+}: Allowance): number => toCentavos((monthlyPrice * overageMultiplier) / transactions);
+
+export const overageAmountFor = (allowance: Allowance, extraTransactions: number): number =>
+  toCentavos(extraTransactions * overageUnitPriceFor(allowance));
+
+/**
+ * What a plan gives for its price. `monthlyPrice` is the price it is charged at: the list's, or
+ * what an Organization contracted.
+ */
+export const planAllowanceOf = (plan: PricedPlanId, monthlyPrice?: number): Allowance => ({
+  ...PLAN_TERMS[plan],
+  ...(monthlyPrice !== undefined && { monthlyPrice }),
+});
+
+/** What one transaction beyond the plan's costs; see `overageUnitPriceFor`. */
+export const overageUnitPriceOf = (plan: PricedPlanId, monthlyPrice?: number): number =>
+  overageUnitPriceFor(planAllowanceOf(plan, monthlyPrice));
 
 export const overageAmountOf = (
   plan: PricedPlanId,
   extraTransactions: number,
   monthlyPrice?: number,
-): number => toCentavos(extraTransactions * overageUnitPriceOf(plan, monthlyPrice));
+): number => overageAmountFor(planAllowanceOf(plan, monthlyPrice), extraTransactions);
+
+/**
+ * Custom plans: for a business whose volume is more than the largest plan includes. What it is
+ * sized to, and what it costs, is agreed in a contract (`Organization.contract`): the monthly
+ * transactions, in steps of `CUSTOM_PLAN_STEP` from the largest plan on, at the price of one step
+ * the price list sets by that plan (so the price per transaction is the same at any size). Its
+ * extra transactions cost what `VOLUME_OVERAGE_MULTIPLIER` says. Customers ask for one, a partner
+ * offers it to its customers, and an operator assigns it; BillingSoft charges it in advance, and
+ * the extras of a month on the next charge, and never blocks issuing.
+ */
+export const CUSTOM_PLAN_STEP = 5000;
+export const CUSTOM_PLAN_MIN_TRANSACTIONS = PLAN_TERMS.scale.transactions + CUSTOM_PLAN_STEP;
+export const CUSTOM_PLAN_MAX_TRANSACTIONS = 1_000_000;
+
+/** The monthly transactions of a custom contract: a whole number of steps, within the limits. */
+export const customTransactionsSchema = z
+  .number('Indique las transacciones mensuales del plan personalizado.')
+  .int('Use un número entero.')
+  .min(
+    CUSTOM_PLAN_MIN_TRANSACTIONS,
+    `El plan personalizado empieza en ${CUSTOM_PLAN_MIN_TRANSACTIONS} transacciones al mes: por debajo hay un plan que cubre lo que necesita.`,
+  )
+  .max(
+    CUSTOM_PLAN_MAX_TRANSACTIONS,
+    `Para más de ${CUSTOM_PLAN_MAX_TRANSACTIONS} transacciones al mes escríbanos.`,
+  )
+  .refine(
+    (transactions) => transactions % CUSTOM_PLAN_STEP === 0,
+    `Use múltiplos de ${CUSTOM_PLAN_STEP} transacciones.`,
+  );
+
+/**
+ * `POST /api/subscription/custom-plan-request` — an Organization asks for a custom plan of
+ * `transactions` a month. An operator reviews it and answers by assigning the plan or declining.
+ */
+export const customPlanRequestSchema = z
+  .object({ transactions: customTransactionsSchema })
+  .strict();
+export type CustomPlanRequest = z.infer<typeof customPlanRequestSchema>;
+
+/**
+ * What a plan chosen for a customer must say about a custom plan: its monthly transactions, and
+ * only then. Used by the requests that choose a plan for a customer (a partner's, an operator's).
+ */
+export function checkCustomPlanChoice(
+  choice: { plan?: string; customTransactions?: number },
+  ctx: z.RefinementCtx,
+): void {
+  if (choice.plan === 'custom' && choice.customTransactions === undefined) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['customTransactions'],
+      message: 'Indique las transacciones mensuales del plan personalizado.',
+    });
+  }
+  if (choice.plan !== 'custom' && choice.customTransactions !== undefined) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['customTransactions'],
+      message: 'Solo el plan personalizado lleva transacciones: elija `plan: custom`.',
+    });
+  }
+}
+
+/** What each step of a custom contract adds to its monthly price, by the price list's largest plan. */
+export const customStepPriceOf = (prices: MonthlyPrices = DEFAULT_MONTHLY_PRICES): number =>
+  toCentavos((prices.scale * CUSTOM_PLAN_STEP) / PLAN_TERMS.scale.transactions);
+
+/** The monthly price of a custom contract of `transactions` (valid: see `customTransactionsSchema`). */
+export const customMonthlyPriceOf = (
+  transactions: number,
+  prices: MonthlyPrices = DEFAULT_MONTHLY_PRICES,
+): number => toCentavos((transactions / CUSTOM_PLAN_STEP) * customStepPriceOf(prices));
+
+/** What a custom contract gives: its transactions for its price, extras at the volume multiplier. */
+export const customAllowanceOf = (contract: {
+  transactions: number;
+  monthlyPrice: number;
+}): Allowance => ({ ...contract, overageMultiplier: VOLUME_OVERAGE_MULTIPLIER });
 
 /** The sum of amounts in pesos, to the centavo: floating-point sums of centavos drift. */
 export const sumPesos = (amounts: readonly number[]): number =>
@@ -182,19 +341,18 @@ export const planChargeSchema = z.object({
 export type PlanCharge = z.infer<typeof planChargeSchema>;
 
 /**
- * What the plan charges for one `interval` once `discount` is taken off its price (the annual
- * saving already included). `share` is the part of the period charged, in the first month of a
- * plan: the price and a discount in pesos both take that share of themselves. A discount in pesos
- * never takes more than the price: the charge is then nothing, not negative.
+ * What a monthly price charges for one `interval` once `discount` is taken off (the annual saving
+ * already included). `share` is the part of the period charged, in the first month of a plan: the
+ * price and a discount in pesos both take that share of themselves. A discount in pesos never
+ * takes more than the price: the charge is then nothing, not negative.
  */
-export function planChargeOf(
-  plan: PricedPlanId,
+export function planChargeFor(
+  monthlyPrice: number,
   interval: BillingInterval,
   discount?: PlanDiscount,
-  monthlyPrice?: number,
   share = 1,
 ): PlanCharge {
-  const price = toCentavos(priceOf(plan, interval, monthlyPrice) * share);
+  const price = toCentavos(priceForInterval(monthlyPrice, interval) * share);
   const wanted = !discount
     ? 0
     : discount.kind === 'percent'
@@ -202,6 +360,69 @@ export function planChargeOf(
       : toCentavos(discount.value * share);
   const discountAmount = Math.min(price, wanted);
   return { price, discountAmount, total: toCentavos(price - discountAmount) };
+}
+
+/** What the plan charges for one `interval` once `discount` is taken off its price; see `planChargeFor`. */
+export const planChargeOf = (
+  plan: PricedPlanId,
+  interval: BillingInterval,
+  discount?: PlanDiscount,
+  monthlyPrice: number = PLAN_TERMS[plan].monthlyPrice,
+  share = 1,
+): PlanCharge => planChargeFor(monthlyPrice, interval, discount, share);
+
+/**
+ * A plan that would have cost the Organization less this month than the one it is on, the extra
+ * transactions included: what the app suggests when it has gone over what it contracted.
+ */
+export const upgradeRecommendationSchema = z.object({
+  plan: z.union([offeredPlanIdSchema, z.literal('custom')]),
+  /** What the plan includes per month; for `custom`, what to ask for. */
+  transactions: z.number().int(),
+  /** What it costs per month, with the Organization's discount. */
+  monthlyPrice: z.number(),
+  /** What the current plan has cost this month: its price and the extra transactions. */
+  currentMonthTotal: z.number(),
+});
+export type UpgradeRecommendation = z.infer<typeof upgradeRecommendationSchema>;
+
+/**
+ * The smallest plan that covers what `used` this month and costs less than staying on `allowance`
+ * with its extras, or a custom contract when `used` is beyond the largest plan; none when staying
+ * is the cheapest, or `used` is within the allowance. Compared at what the Organization pays: its
+ * `discount` is taken off every plan's price, never off the extras.
+ */
+export function upgradeRecommendationOf(input: {
+  allowance: Allowance;
+  used: number;
+  prices: MonthlyPrices;
+  discount?: PlanDiscount;
+}): UpgradeRecommendation | null {
+  const { allowance, used, prices, discount } = input;
+  if (used <= allowance.transactions) return null;
+  const monthly = (monthlyPrice: number) => planChargeFor(monthlyPrice, 'monthly', discount).total;
+  const currentMonthTotal = toCentavos(
+    monthly(allowance.monthlyPrice) + overageAmountFor(allowance, used - allowance.transactions),
+  );
+
+  const plan = OFFERED_PLAN_IDS.find(
+    (id) =>
+      PLAN_TERMS[id].transactions >= used && PLAN_TERMS[id].transactions > allowance.transactions,
+  );
+  if (plan) {
+    const monthlyPrice = monthly(prices[plan]);
+    return monthlyPrice < currentMonthTotal
+      ? { plan, transactions: PLAN_TERMS[plan].transactions, monthlyPrice, currentMonthTotal }
+      : null;
+  }
+  const transactions = Math.max(
+    CUSTOM_PLAN_MIN_TRANSACTIONS,
+    Math.ceil(used / CUSTOM_PLAN_STEP) * CUSTOM_PLAN_STEP,
+  );
+  const monthlyPrice = monthly(customMonthlyPriceOf(transactions, prices));
+  return transactions > allowance.transactions && monthlyPrice < currentMonthTotal
+    ? { plan: 'custom', transactions, monthlyPrice, currentMonthTotal }
+    : null;
 }
 
 /**
@@ -218,6 +439,19 @@ export const plansResponseSchema = z.object({
     users: z.number(),
     transactions: z.number(),
     price: z.object({ monthly: z.number(), annual: z.number() }),
+  }),
+  /**
+   * The custom plan, for a volume the largest plan does not cover: its size is `transactions` per
+   * month, a whole number of `stepTransactions` from `minTransactions` to `maxTransactions`, and
+   * it costs `stepPrice` per month for each step (a partner pays that less `partnerDiscountPercent`).
+   */
+  customPlan: z.object({
+    minTransactions: z.number().int(),
+    maxTransactions: z.number().int(),
+    stepTransactions: z.number().int(),
+    stepPrice: z.number(),
+    /** What each transaction beyond those the contract includes costs. */
+    overageUnitPrice: z.number(),
   }),
   plans: z.array(
     z.object({
@@ -251,6 +485,18 @@ export function planCatalog(prices: MonthlyPrices = DEFAULT_MONTHLY_PRICES): Pla
         annual: priceOf('partner', 'annual', prices.partner),
       },
     },
+    customPlan: {
+      minTransactions: CUSTOM_PLAN_MIN_TRANSACTIONS,
+      maxTransactions: CUSTOM_PLAN_MAX_TRANSACTIONS,
+      stepTransactions: CUSTOM_PLAN_STEP,
+      stepPrice: customStepPriceOf(prices),
+      overageUnitPrice: overageUnitPriceFor(
+        customAllowanceOf({
+          transactions: CUSTOM_PLAN_MIN_TRANSACTIONS,
+          monthlyPrice: customMonthlyPriceOf(CUSTOM_PLAN_MIN_TRANSACTIONS, prices),
+        }),
+      ),
+    },
     plans: OFFERED_PLAN_IDS.map((id) => ({
       id,
       users: PLAN_TERMS[id].users,
@@ -273,14 +519,29 @@ export function planCatalog(prices: MonthlyPrices = DEFAULT_MONTHLY_PRICES): Pla
  * - `trial`: the free trial has not ended;
  * - `active`: a term it paid for is running;
  * - `grace`: the term ended without a payment; it still works while the payment is retried;
- * - `locked`: nothing is paid for: BillingSoft does not issue for it until it pays.
- * Only an Organization BillingSoft charges directly (`prepaid`) is ever `grace` or `locked`.
+ * - `locked`: nothing is paid for, or an operator or the billing job locked it for a transfer that
+ *   was not confirmed: BillingSoft does not issue for it until that is settled.
+ * Only an Organization BillingSoft charges directly (`prepaid`) is ever `grace`.
  */
 export const SUBSCRIPTION_STATUSES = ['trial', 'active', 'grace', 'locked'] as const;
 export const subscriptionStatusSchema = z.enum(SUBSCRIPTION_STATUSES);
 export type SubscriptionStatus = z.infer<typeof subscriptionStatusSchema>;
 
-export const LOCKED_REASONS = ['trial_ended', 'payment_required', 'canceled'] as const;
+/**
+ * Why an Organization is locked by hand or by the billing job (`Organization.lock`): a charge to pay
+ * by transfer went unpaid past its due date and the grace days (`overdue`), or an operator locked
+ * it (`operator`).
+ */
+export const ACCOUNT_LOCK_REASONS = ['overdue', 'operator'] as const;
+export const accountLockReasonSchema = z.enum(ACCOUNT_LOCK_REASONS);
+export type AccountLockReason = z.infer<typeof accountLockReasonSchema>;
+
+export const LOCKED_REASONS = [
+  'trial_ended',
+  'payment_required',
+  'canceled',
+  ...ACCOUNT_LOCK_REASONS,
+] as const;
 export const lockedReasonSchema = z.enum(LOCKED_REASONS);
 export type LockedReason = z.infer<typeof lockedReasonSchema>;
 
@@ -298,13 +559,14 @@ export const priceChangeNoticeSchema = z.object({
 export type PriceChangeNotice = z.infer<typeof priceChangeNoticeSchema>;
 
 /**
- * An Organization's subscription and what it has used of it in its current period (Dominican time).
+ * An Organization's subscription and what it has used of it in its current cycle (Dominican time).
  * One BillingSoft charges directly (`prepaid`) pays in advance, by card, from the day it
- * subscribed: its period runs from one monthly anniversary of that day to the next, and the
- * transactions it issues beyond those its plan includes come out of the packs it bought. Any other
- * Organization is charged in arrears for the calendar month and is never blocked: transactions
- * beyond those included are issued, and charged at `overageUnitPrice` each. `null` limits belong
- * to `custom` plans.
+ * subscribed: its cycle runs from one monthly anniversary of that day to the next, and the
+ * transactions it issues beyond those its plan includes come out of the packs it bought. One that
+ * pays by bank transfer (a custom contract, a partner, one that chose it) is charged in advance on
+ * the same cycle, and the transactions beyond those it includes, which are never blocked, on the
+ * next charge at `overageUnitPrice` each; it is locked when a charge goes unpaid. `null` limits
+ * belong to `custom` plans with no contract (quoted, nothing enforced).
  */
 export const subscriptionSchema = z.object({
   plan: planIdSchema,
@@ -328,6 +590,10 @@ export const subscriptionSchema = z.object({
     .nullable(),
   /** When it asked to cancel, if BillingSoft bills it by hand and an operator is to end its plan. */
   cancellationRequestedAt: z.iso.datetime().optional(),
+  /** The custom plan it asked for, until an operator answers: what it asked for and when. */
+  customPlanRequest: z
+    .object({ transactions: z.number().int(), requestedAt: z.iso.datetime() })
+    .optional(),
   /** When the trial ends or ended; absent once subscribed. */
   trialEndsAt: z.iso.datetime().optional(),
   /**
@@ -362,6 +628,11 @@ export const subscriptionSchema = z.object({
    * plan (negotiated, so no price to work out).
    */
   charge: planChargeSchema.nullable(),
+  /**
+   * A plan that would have cost it less this month than its own, extra transactions included:
+   * what to suggest it when it has gone over. `null` when it has not, or its own is the cheapest.
+   */
+  recommendation: upgradeRecommendationSchema.nullable(),
   period: z.object({ start: z.iso.datetime(), end: z.iso.datetime() }),
   users: z.object({ used: z.number(), limit: z.number().nullable() }),
   transactions: z.object({
@@ -381,15 +652,3 @@ export type Subscription = z.infer<typeof subscriptionSchema>;
 /** `GET /api/subscription` and `GET /v1/subscription`. */
 export const subscriptionResponseSchema = z.object({ subscription: subscriptionSchema });
 export type SubscriptionResponse = z.infer<typeof subscriptionResponseSchema>;
-
-/**
- * `PATCH /api/subscription` — an Organization changes its own plan and/or billing interval, to
- * one of the offered plans, effective at once. A custom or partner plan, and an Organization whose
- * plan its partner manages, change through BillingSoft or the partner instead.
- */
-export const changeSubscriptionRequestSchema = z
-  .object({ plan: offeredPlanIdSchema, billingInterval: billingIntervalSchema })
-  .partial()
-  .strict()
-  .refine((changes) => Object.keys(changes).length > 0, 'Indique al menos un cambio.');
-export type ChangeSubscriptionRequest = z.infer<typeof changeSubscriptionRequestSchema>;

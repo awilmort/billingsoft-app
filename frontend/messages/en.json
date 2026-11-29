@@ -1133,6 +1133,17 @@
       "trialTitle": "Free trial",
       "trialHint": "Once the organization subscribes, mark the trial as ended.",
       "endTrial": "Mark as subscribed",
+      "customTitle": "Custom plan",
+      "customHint": "A contract for a volume the largest plan does not cover: charged in advance, by bank transfer, with the extra transactions of the month on the next charge. If the organization asked for one, this answers it. If it pays by card, its automatic charge is stopped.",
+      "customCurrent": "Current contract: {count, number} transactions a month for {price}, since {date}.",
+      "customRequested": "It asked for a custom plan of {count, number} transactions a month on {date}.",
+      "customDecline": "Decline request",
+      "customTransactions": "Transactions per month",
+      "customTransactionsHint": "From {min, number}, in steps of {step, number}.",
+      "customPrice": "Price per month (optional)",
+      "customPriceHint": "Empty: the list's, {price}.",
+      "customAssign": "Assign custom plan",
+      "customResize": "Change the contract",
       "discountTitle": "Discount",
       "discountHint": "Taken off the plan's price on every charge, until removed. It does not change the price of extra transactions.",
       "discountKind": "Discount type",
@@ -1144,7 +1155,21 @@
       "saveDiscount": "Save discount",
       "removeDiscount": "Remove discount",
       "discountCustom": "A custom plan has no published price to discount.",
-      "discountPartner": "This customer of a partner already has the partner’s wholesale price: no other discount applies."
+      "discountPartner": "This customer of a partner already has the partner’s wholesale price: no other discount applies.",
+      "lock": {
+        "title": "Lock",
+        "open": "This organization can issue. Lock it if the payment of a transfer was not what the customer said: it will not be able to issue until you unlock it, and its documents and data remain available.",
+        "reason": {
+          "overdue": "Locked on {date}: a transfer charge became overdue unconfirmed",
+          "operator": "Locked by an operator on {date}"
+        },
+        "by": "By {by}",
+        "overdueHelp": "It unlocks by itself when the charge’s payment is confirmed (Billing → Requests) or it is cancelled.",
+        "unlock": "Unlock",
+        "note": "Reason and what was agreed with the customer",
+        "noteHelp": "Kept in the record. The customer does not see it.",
+        "lock": "Lock the account"
+      }
     },
     "ambientes": {
       "testecf": "Testing (testecf)",
@@ -1212,6 +1237,7 @@
       "tabs": {
         "charges": "Charges",
         "payments": "Payments",
+        "requests": "Requests",
         "organizations": "Organizations",
         "plans": "Plans & prices",
         "settings": "Settings",
@@ -1239,6 +1265,8 @@
         "collectedHint": "{month} · {count, plural, one {1 payment} other {# payments}}",
         "ecf": "e-CF to review",
         "ecfHint": "Not issued, rejected or unconfirmed",
+        "requests": "{count, plural, one {1 request is waiting for an answer} other {# requests are waiting for an answer}}: a custom plan, a cancellation or a transfer to confirm.",
+        "answer": "See requests",
         "issuerNotReady": "BillingSoft’s own issuing Organization is not ready. Payments are recorded, but their e-CF waits until it is.",
         "setUp": "See settings",
         "notIssued": "{count, plural, one {1 payment has no e-CF.} other {# payments have no e-CF.}}",
@@ -1270,24 +1298,58 @@
         "overdue": "Overdue",
         "empty": "No charges match.",
         "pay": "Record payment",
-        "run": "Run monthly billing",
-        "runTitle": "Run monthly billing?",
-        "runBody": "This creates the charge of {month} for every organization that does not have one yet, and emails each its details. It is safe to repeat: it never duplicates charges.",
+        "run": "Run billing",
+        "runTitle": "Run billing?",
+        "runBody": "This creates the charges of every plan whose cycle has started and does not have one yet, and emails each its details. It runs by itself every hour; it is safe to repeat: it never duplicates charges.",
         "runConfirm": "Run now",
-        "runDone": "{month}: {created} charged, {existing} already had one, {skipped} with nothing to charge, {failed} failed.",
+        "runDone": "{created} charges created, {existing} already had one, {skipped} with nothing to charge, {failed} failed.",
         "generate": "Generate a charge"
+      },
+      "requests": {
+        "description": "What organizations have asked BillingSoft that is waiting for an answer: a custom plan (assign it a size and a price, or decline it), to cancel a plan that is not paid by card (end it) or a transfer they say they made (find it in the bank: confirm it or reject it). Answering takes it off the list.",
+        "caption": "Requests waiting for an answer",
+        "loading": "Loading…",
+        "empty": "No requests are waiting for an answer.",
+        "columns": {
+          "organization": "Organization",
+          "request": "Request",
+          "date": "Date"
+        },
+        "customPlan": "Custom plan of {count, number} transactions a month",
+        "cancellation": "Cancel its plan",
+        "answer": "Answer",
+        "transfer": "Transfer of {amount} for charge {number}, due {date}",
+        "open": "Open organization",
+        "approve": {
+          "action": "Confirm",
+          "title": "Confirm the transfer",
+          "description": "{organization} says it transferred {amount} for charge {number}. Confirm it only if you see it in the bank.",
+          "reference": "Bank reference",
+          "referenceHelp": "The transfer’s number, as it appears in the bank.",
+          "date": "Day it arrived",
+          "notes": "Notes",
+          "willRecord": "The payment is recorded against the charge and its e-CF is issued. If the account was locked for this charge, it is unlocked.",
+          "confirm": "Confirm and record the payment"
+        },
+        "reject": {
+          "action": "Reject",
+          "title": "Reject the transfer",
+          "description": "You do not see the transfer of {amount} from {organization} for charge {number} in the bank. The organization receives the reason.",
+          "reason": "Reason",
+          "reasonHelp": "For example: it did not reach the account, the amount does not match. The charge stays pending; if needed, talk to the customer and, if you decide to, lock the account from its page.",
+          "confirm": "Reject"
+        }
       },
       "generate": {
         "title": "Generate a charge",
-        "description": "Creates the charge of a month that has ended for one organization. If it already has one, no other is created.",
+        "description": "Creates the charges an organization owes for the cycles of its plan that have started. If it already has them, no other is created.",
         "organization": "Organization",
         "choose": "Choose an organization",
-        "month": "Month",
         "submit": "Generate charge",
         "created": "Charge {number} created.",
-        "existed": "That month was already charged ({number}).",
-        "notChargeable": "BillingSoft does not charge that organization: it is on a trial, on a custom plan, a partner’s customer or BillingSoft itself.",
-        "nothing": "There is nothing to charge it for that month."
+        "existed": "It was already charged ({number}).",
+        "notChargeable": "BillingSoft does not charge that organization: it is on a trial, pays by card, has a quoted plan, is a partner’s customer (its partner pays) or is BillingSoft itself.",
+        "nothing": "There is nothing to charge it yet: its next cycle has not started."
       },
       "charge": {
         "title": "Charge {number}",
@@ -1312,10 +1374,10 @@
         "voided": "Charge voided.",
         "voidedWhy": "Voided: {reason}",
         "discount": "Discount {amount}",
-        "customer": "Customer: {name}",
         "payLink": "Send payment link",
         "payLinkSent": "Payment link emailed.",
-        "payLinkNoEmail": "The payment link was created, but the organization has no email to send it to."
+        "payLinkNoEmail": "The payment link was created, but the organization has no email to send it to.",
+        "quantity": "{count, number} × {unit}"
       },
       "record": {
         "title": "Record payment",
@@ -1421,13 +1483,18 @@
         "packs": "{count} transactions bought",
         "manualBadge": "By hand",
         "cancellationRequested": "Asked to cancel",
+        "customPlanRequested": "Asked for a custom plan of {count, number}",
         "manual": "Bill by hand",
-        "manualHelp": "An operator bills it each month (transfer, deposit) and records its payments. It pays no card and is not locked for not paying. For the few customers not on card.",
+        "manualHelp": "Pays by transfer: an operator confirms its charges by hand (the customer chose it, or an operator set it). If a charge is overdue and not confirmed, it is locked.",
         "grantTitle": "Give time",
         "grantHelp": "Extends what it has paid for, at no charge: a courtesy, a payment received some other way or a mistake made right. Kept with the reason.",
         "grantDays": "Days",
         "grantReason": "Reason",
-        "grantAction": "Give time"
+        "grantAction": "Give time",
+        "lock": {
+          "overdue": "Locked: transfer not confirmed",
+          "operator": "Locked by an operator"
+        }
       },
       "plans": {
         "help": "Monthly prices in Dominican pesos, before ITBIS. A price change only reaches organizations that subscribe or change plan from now on: each keeps the price it contracted.",
@@ -1453,7 +1520,7 @@
         "notifyEmail": "Email for e-CF notices",
         "notifyHelp": "Told when a payment’s e-CF cannot be issued or DGII rejects it. Empty: nobody.",
         "instructions": "How to pay (included in the charge email)",
-        "instructionsHelp": "Bank, account number, the reference to quote…",
+        "instructionsHelp": "Bank, account type and number, account name, the reference to quote… It is what they see in the charge email and when choosing to pay by transfer. Empty: transfers are not offered.",
         "saved": "Settings saved.",
         "ecfNote": "The e-CF is issued when a payment is recorded, never on a schedule.",
         "issuer": {
@@ -1502,7 +1569,9 @@
         },
         "cardFeePercent": "Processor fee (%)",
         "cardFeeFixed": "Processor fixed fee (RD$)",
-        "cardFeeHelp": "What the payment processor charges for each card payment (HandyPay: 4.9% + US$0.40, about RD$24 at today’s rate: check it). The customer pays it: it is added as a line to the charge and the e-CF, so BillingSoft receives the plan’s full price."
+        "cardFeeHelp": "What the payment processor charges for each card payment (HandyPay: 4.9% + US$0.40, about RD$24 at today’s rate: check it). The customer pays it: it is added as a line to the charge and the e-CF, so BillingSoft receives the plan’s full price.",
+        "receiptPhone": "Mobile number to send the receipt to",
+        "receiptPhoneHelp": "Shown to whoever pays by transfer: they send the receipt to this number so it can be confirmed."
       },
       "priceChanges": {
         "title": "Price changes for current subscribers",
@@ -2004,6 +2073,12 @@
         },
         "max": {
           "description": "For a business with more users and more volume."
+        },
+        "business": {
+          "description": "For a business that issues thousands of documents a month."
+        },
+        "scale": {
+          "description": "For a high-volume business, with several tills or branches."
         }
       },
       "perMonth": "/month",
@@ -2023,8 +2098,8 @@
       },
       "custom": {
         "title": "Custom",
-        "description": "Need more users or more transactions, or to connect other systems? We prepare a proposal for you.",
-        "cta": "Request a proposal"
+        "description": "Issuing more than {max, number} transactions a month? From {min, number}, in steps of {step, number}, at {stepPrice} a month per step. Paid by bank transfer, in advance, and issuing is never blocked: extra transactions are charged on the next invoice.",
+        "cta": "Request a custom plan"
       },
       "extra": {
         "title": "Need more? We have more",
@@ -2352,6 +2427,8 @@
       "essential": "Essential",
       "pro": "Pro",
       "max": "Max",
+      "business": "Business",
+      "scale": "Scale",
       "partner": "Partner",
       "custom": "Custom"
     },
@@ -2374,6 +2451,19 @@
     "extra": "{count, plural, one {1 extra transaction} other {# extra transactions}}: {amount} ({unit} each).",
     "extraNoAmount": "{count, plural, one {1 extra transaction} other {# extra transactions}}.",
     "usersFull": "Your plan has no users left.",
+    "remaining": "{count, plural, =0 {You have no included transactions left this period.} one {You have 1 included transaction left this period.} other {You have # included transactions left this period.}}",
+    "addMorePrice": "Each extra transaction costs {unit}.",
+    "recommendation": "This period your plan has cost you {current}. On the {plan} plan ({count, number} transactions a month) you would have paid {price}: it pays to switch.",
+    "recommendationCustom": "This period your plan has cost you {current}. On a custom plan of {count, number} transactions a month you would have paid {price}: it pays to ask for one.",
+    "customRequest": {
+      "title": "Custom plan",
+      "lead": "Issuing more than {max, number} transactions a month? Ask for a plan that fits: tell us how many you need and a person at BillingSoft confirms the price and the start date. Paid by bank transfer, in advance, and issuing is never blocked.",
+      "label": "Transactions per month",
+      "hint": "From {min, number}, in steps of {step, number}. It would cost {price} a month.",
+      "submit": "Request a custom plan",
+      "requested": "You asked for a custom plan of {count, number} transactions a month on {date}. A person at BillingSoft will write to you with the price and the start date. Your current plan keeps working.",
+      "withdraw": "Withdraw request"
+    },
     "billedByPartner": "Your plan is charged by your provider; BillingSoft does not bill you.",
     "discounted": "With your {discount} discount (−{amount} off {price}), the plan is charged at {total} {interval, select, annual {per year} other {per month}}.",
     "page": {
@@ -2450,7 +2540,13 @@
       "pay": "Pay by card",
       "kind": {
         "subscription": "Subscription",
-        "pack": "Extra transactions"
+        "pack": "Extra transactions",
+        "proration": "Added customers (prorated)"
+      },
+      "transfer": {
+        "report": "I paid by transfer",
+        "pending": "Transfer under review",
+        "rejected": "We could not confirm your transfer: {reason}"
       }
     },
     "graceShort": "We could not charge your renewal. You can keep issuing for a few days while it is retried.",
@@ -2475,7 +2571,7 @@
       "locked": {
         "trial_ended": {
           "title": "Your free trial has ended",
-          "body": "To keep issuing documents, choose a plan and pay by card. Your documents and data remain available."
+          "body": "To keep issuing documents, choose a plan and pay. Your documents and data remain available."
         },
         "payment_required": {
           "title": "BillingSoft is paused for your organization",
@@ -2484,6 +2580,14 @@
         "canceled": {
           "title": "You cancelled your subscription",
           "body": "Your subscription was cancelled and the period you paid for has ended. To keep issuing documents, subscribe again. Your documents, your data and the transactions you bought remain available."
+        },
+        "overdue": {
+          "title": "Your account is locked",
+          "body": "We could not confirm the payment of a transfer charge that is already due. Send us the receipt or write to us: we unlock it as soon as we confirm it. Your documents and data remain available."
+        },
+        "operator": {
+          "title": "Your account is locked",
+          "body": "BillingSoft locked your account. Write to us to resolve it. Your documents and data remain available."
         }
       }
     },
@@ -2497,7 +2601,7 @@
     "subscribe": {
       "title": "Subscribe to the {plan} plan",
       "titlePriceChange": "Confirm the new price",
-      "description": "Review what you will pay. {interval} payment, by card.",
+      "description": "Review what you will pay. {interval} payment.",
       "chargedToday": "{amount} is charged today, when you enter your card.",
       "notToday": "Nothing is charged today: what you already paid remains valid. The first charge of this subscription is on {date}.",
       "renews": "{interval, select, annual {It renews automatically every year, on the same day, for the same amount.} other {It renews automatically on day {day} of every month, for the same amount.}}",
@@ -2507,7 +2611,19 @@
       "cancel": "Cancel",
       "confirm": "Confirm the new price",
       "pay": "Pay {amount} by card",
-      "close": "Close"
+      "close": "Close",
+      "noMethod": "No payment method is available right now. Write to us and we will help.",
+      "method": {
+        "label": "Payment method",
+        "card": {
+          "title": "Card",
+          "help": "Charged by itself every cycle. The processor charges a fee, which is added to the total."
+        },
+        "transfer": {
+          "title": "Bank transfer",
+          "help": "No fee. You transfer every cycle and we confirm the payment."
+        }
+      }
     },
     "quote": {
       "itbis": "ITBIS",
@@ -2595,16 +2711,31 @@
       "startConfirm": "Yes, start paying",
       "cancel": "Not now",
       "close": "Close"
+    },
+    "transfer": {
+      "where": "Where to transfer",
+      "receipt": "Send the receipt of the transfer to {phone}.",
+      "startsToday": "The plan starts today and is charged in full. You can use BillingSoft right away, without waiting for the confirmation.",
+      "everyCycle": "{interval, select, annual {Every year, on the same day, we will send you the plan’s charge so you can transfer again.} other {Every month, on the same day, we will send you the plan’s charge so you can transfer again.}}",
+      "lockWarning": "We confirm each transfer by hand. If a few days pass after a charge is due and we cannot confirm your payment, your account is locked until it is confirmed: your documents and data remain available.",
+      "changeNote": "Changing plan is charged in full today and its cycle starts today. It is not prorated: what you did not use of the previous plan is not returned. If you paid by card, that subscription is cancelled.",
+      "termsLabel": "I accept the terms and conditions, including the plan’s charge every cycle and the account being locked if the payment is not confirmed.",
+      "cancel": "Cancel",
+      "sent": "I already transferred {amount}",
+      "done": "Thank you. We will confirm your transfer as soon as we see it in the bank. Meanwhile, you can already use BillingSoft.",
+      "close": "Close",
+      "reportTitle": "Report your transfer",
+      "reportHelp": "Transfer {amount} for charge {number}, send the receipt and press “Done”. We will confirm the payment.",
+      "reportDone": "Done, I transferred"
     }
   },
   "partnerStatement": {
+    "cycle": "Current cycle: {from} to {to}.",
     "title": "Statement",
-    "lead": "What BillingSoft bills for {month}, so far.",
+    "lead": "BillingSoft makes you one charge per month, in advance, with the platform fee and each customer’s plan (one line per plan, with how many customers use it), plus the extra transactions of the cycle before. Here, the current cycle.",
     "perMonth": "/month",
-    "perYear": "/year",
     "quoted": "Quoted",
-    "annualTotal": "Plus {amount} for plans paid a year up front, due when each year starts.",
-    "caption": "Statement of {month}: the platform fee and each customer’s plan",
+    "caption": "Statement: the platform fee and each customer’s plan",
     "columns": {
       "name": "Item",
       "plan": "Plan",
@@ -2615,7 +2746,8 @@
     "platform": "Platform fee",
     "platformDetail": "The partner’s own Organization",
     "noCustomers": "No customers yet: the statement is the platform fee alone.",
-    "note": "Each customer’s plan is charged at {discount}% below retail, and extra transactions cost their usual price. A deactivated customer is no longer charged. Nothing is invoiced yet: this is the figure BillingSoft bills."
+    "note": "Each customer’s plan is charged at {discount}% below retail, and extra transactions cost their usual price. A customer you add part-way through the cycle pays for the days left: at once if 15 or more are left, and in your next charge if fewer. A deactivated customer is no longer charged.",
+    "prorated": "Plus {amount} for the days of this cycle you already had this customer"
   },
   "invitation": {
     "title": "Invitation to an organization",

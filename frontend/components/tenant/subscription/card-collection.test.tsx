@@ -46,6 +46,7 @@ const SUBSCRIPTION: Subscription = {
   priceChange: null,
   billedBy: 'billingsoft',
   charge: { price: 800, discountAmount: 0, total: 800 },
+  recommendation: null,
   period: { start: '2026-11-13T04:00:00.000Z', end: '2026-12-13T04:00:00.000Z' },
   users: { used: 1, limit: 3 },
   transactions: {
@@ -63,7 +64,7 @@ describe('CardCollection', () => {
     ['HandyPay is off', status({ enabled: false })],
     ['it is a partner’s customer', status({ ineligible: 'partner_customer' })],
     ['its plan is custom', status({ ineligible: 'custom' })],
-    ['an operator bills it by hand', status({ ineligible: 'manual' })],
+    ['it is BillingSoft’s own', status({ ineligible: 'issuer' })],
   ])('is not shown when %s', async (_case, answer) => {
     const fetchMock = stubApi({ [METHOD]: answer });
     const { container } = renderAsTenantPage(<CardCollection subscription={SUBSCRIPTION} />);
@@ -143,6 +144,7 @@ describe('CardCollection', () => {
 describe('OwnCharges', () => {
   const CHARGES: OwnChargesResponse = {
     enabled: true,
+    transferAvailable: false,
     charges: [
       {
         id: 'c2',
@@ -193,6 +195,7 @@ describe('OwnCharges', () => {
         status: 200,
         body: {
           enabled: true,
+          transferAvailable: true,
           charges: [
             {
               id: 'c9',
@@ -215,6 +218,7 @@ describe('OwnCharges', () => {
     expect(screen.getByText('Reembolsado')).toBeDefined();
     expect(screen.getByText(/Se le devolvió este pago/)).toBeDefined();
     expect(screen.queryByRole('button', { name: 'Pagar con tarjeta' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Ya pagué por transferencia' })).toBeNull();
     expect(screen.queryByText('Por pagar')).toBeNull();
   });
 
@@ -232,5 +236,125 @@ describe('OwnCharges', () => {
     renderAsTenantPage(<OwnCharges />);
 
     expect(await screen.findByText(/Estamos confirmando su pago/)).toBeDefined();
+  });
+});
+
+describe('OwnCharges, paying by transfer', () => {
+  const OWED = {
+    id: 'c2',
+    number: 'COB-000002',
+    kind: 'monthly' as const,
+    period: '2026-11',
+    total: 944,
+    balance: 944,
+    status: 'open' as const,
+    dueDate: '2026-11-23',
+    overdue: false,
+  };
+  const charges = (body: Partial<OwnChargesResponse>, ...list: OwnChargesResponse['charges']) => ({
+    status: 200,
+    body: { enabled: false, transferAvailable: true, charges: list, ...body },
+  });
+  const INSTRUCTIONS = {
+    '/api/subscription/transfer': {
+      status: 200,
+      body: {
+        available: true,
+        instructions: 'Banco Popular, cuenta 123456',
+        receiptPhone: '809-555-0100',
+      },
+    },
+  };
+
+  it('offers to report a transfer for what is owed, and shows where to send it and the receipt', async () => {
+    const fetchMock = stubApi({
+      '/api/subscription/charges': charges({}, OWED),
+      ...INSTRUCTIONS,
+      'POST /api/subscription/charges/c2/transfer': {
+        status: 201,
+        body: { transfer: { status: 'pending', requestedAt: '2026-11-14T12:00:00.000Z' } },
+      },
+    });
+    renderAsTenantPage(<OwnCharges />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Ya pagué por transferencia' }));
+
+    expect(await screen.findByText('Banco Popular, cuenta 123456')).toBeDefined();
+    expect(
+      screen.getByText(/Envíe el comprobante de la transferencia al 809-555-0100/),
+    ).toBeDefined();
+    fireEvent.click(screen.getByRole('button', { name: 'Listo, ya transferí' }));
+
+    await waitFor(() =>
+      expect(requestsMade(fetchMock)).toContain('POST /api/subscription/charges/c2/transfer'),
+    );
+  });
+
+  it('says a reported transfer is under review, and offers nothing more for that charge', async () => {
+    stubApi({
+      '/api/subscription/charges': charges(
+        {},
+        { ...OWED, transfer: { status: 'pending', requestedAt: '2026-11-14T12:00:00.000Z' } },
+      ),
+    });
+    renderAsTenantPage(<OwnCharges />);
+
+    expect(await screen.findByText('Transferencia en revisión')).toBeDefined();
+    expect(screen.queryByRole('button', { name: 'Ya pagué por transferencia' })).toBeNull();
+  });
+
+  it('says why a transfer was rejected, and lets it be reported again', async () => {
+    stubApi({
+      '/api/subscription/charges': charges(
+        {},
+        {
+          ...OWED,
+          transfer: {
+            status: 'rejected',
+            requestedAt: '2026-11-14T12:00:00.000Z',
+            reason: 'No llegó a la cuenta.',
+          },
+        },
+      ),
+    });
+    renderAsTenantPage(<OwnCharges />);
+
+    expect((await screen.findByRole('alert')).textContent).toContain('No llegó a la cuenta.');
+    expect(screen.getByRole('button', { name: 'Ya pagué por transferencia' })).toBeDefined();
+  });
+
+  it('is not offered where the settings do not say where to pay, nor for a charge paid by card', async () => {
+    stubApi({
+      '/api/subscription/charges': charges({ transferAvailable: false }, OWED, {
+        ...OWED,
+        id: 'c3',
+        number: 'COB-000003',
+        kind: 'subscription',
+      }),
+    });
+    renderAsTenantPage(<OwnCharges />);
+
+    await screen.findByText(/COB-000002/);
+    expect(screen.queryByRole('button', { name: 'Ya pagué por transferencia' })).toBeNull();
+  });
+
+  it('does not offer a card charge to be paid by transfer even where transfers are on', async () => {
+    stubApi({
+      '/api/subscription/charges': charges(
+        {},
+        { ...OWED, id: 'c3', number: 'COB-000003', kind: 'subscription' },
+      ),
+    });
+    renderAsTenantPage(<OwnCharges />);
+
+    await screen.findByText(/COB-000003/);
+    expect(screen.queryByRole('button', { name: 'Ya pagué por transferencia' })).toBeNull();
+  });
+
+  it('names a partner’s prorated charge for what it is', async () => {
+    stubApi({ '/api/subscription/charges': charges({}, { ...OWED, kind: 'proration' }) });
+    renderAsTenantPage(<OwnCharges />);
+
+    expect(await screen.findByText(/Clientes agregados \(prorrateo\)/)).toBeDefined();
   });
 });

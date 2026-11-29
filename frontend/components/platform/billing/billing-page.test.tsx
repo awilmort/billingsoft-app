@@ -1,10 +1,10 @@
 /** @vitest-environment jsdom */
-import { fireEvent, screen, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { stubApi } from '@/test/api-stub';
+import { requestsMade, sentBody, stubApi } from '@/test/api-stub';
 import { renderWithProviders } from '@/test/render';
 import { BillingPage } from './billing-page';
-import { BILLING_API, CHARGE, OVERVIEW, pageOf } from './fixtures';
+import { BILLING_API, CHARGE, OVERVIEW, PAYMENT, pageOf } from './fixtures';
 
 const router = { push: vi.fn(), replace: vi.fn() };
 let tab: string | null = null;
@@ -28,6 +28,33 @@ const routes = (overview = OVERVIEW) => ({
   [`${BILLING_API}/payments?page=1`]: { status: 200, body: pageOf([]) },
 });
 
+const REQUESTS = {
+  requests: [
+    {
+      kind: 'custom_plan',
+      organization: { id: 'o1', razonSocial: 'Panadería La Esquina', rnc: '131000301' },
+      requestedAt: '2026-11-20T15:00:00.000Z',
+      transactions: 35_000,
+    },
+    {
+      kind: 'cancellation',
+      organization: { id: 'o2', razonSocial: 'Hotel Ejemplo SRL', rnc: '131000302' },
+      requestedAt: '2026-11-21T15:00:00.000Z',
+    },
+  ],
+};
+
+const TRANSFER_REQUEST = {
+  kind: 'transfer',
+  organization: { id: 'o3', razonSocial: 'Colmado Doña Ana', rnc: '131000303' },
+  requestedAt: '2026-11-22T15:00:00.000Z',
+  transfer: {
+    id: 't1',
+    amount: 944,
+    charge: { id: 'c9', number: 'COB-000009', dueDate: '2026-11-23' },
+  },
+};
+
 describe('BillingPage', () => {
   it('shows how collection is going: what is owed, what is overdue and what came in', async () => {
     stubApi(routes());
@@ -45,7 +72,7 @@ describe('BillingPage', () => {
     expect(screen.queryByRole('status')).toBeNull();
   });
 
-  it('opens on the charges, and offers the other five sections as tabs', async () => {
+  it('opens on the charges, and offers the other six sections as tabs', async () => {
     stubApi(routes());
     renderWithProviders(<BillingPage />);
 
@@ -53,6 +80,7 @@ describe('BillingPage', () => {
     expect(tabs.map((item) => item.textContent)).toEqual([
       'Cobros',
       'Pagos',
+      'Solicitudes',
       'Organizaciones',
       'Planes y precios',
       'Configuración',
@@ -126,6 +154,139 @@ describe('BillingPage', () => {
     renderWithProviders(<BillingPage />);
 
     expect(await screen.findByRole('alert')).toBeDefined();
-    expect(screen.getAllByRole('tab')).toHaveLength(6);
+    expect(screen.getAllByRole('tab')).toHaveLength(7);
+  });
+
+  it('says when requests are waiting, and goes to them', async () => {
+    stubApi({
+      ...routes({ ...OVERVIEW, requests: 2 }),
+      [`${BILLING_API}/requests`]: { status: 200, body: REQUESTS },
+    });
+    renderWithProviders(<BillingPage />);
+
+    expect(await screen.findByText(/Hay 2 solicitudes esperando respuesta/)).toBeDefined();
+    fireEvent.click(screen.getByRole('button', { name: 'Ver solicitudes' }));
+
+    expect(router.push).toHaveBeenCalledWith('/facturacion?tab=requests');
+  });
+
+  it('lists what Organizations asked for, oldest first, each opening the Organization to answer it', async () => {
+    tab = 'requests';
+    stubApi({
+      ...routes({ ...OVERVIEW, requests: 2 }),
+      [`${BILLING_API}/requests`]: { status: 200, body: REQUESTS },
+    });
+    renderWithProviders(<BillingPage />);
+
+    expect(await screen.findByText('Panadería La Esquina')).toBeDefined();
+    const rows = screen.getAllByRole('row').slice(1);
+    expect(rows).toHaveLength(2);
+    expect(within(rows[0]!).getByText('Panadería La Esquina')).toBeDefined();
+    expect(
+      within(rows[0]!).getByText(/Plan personalizado de 35[.,]000 transacciones al mes/),
+    ).toBeDefined();
+    expect(within(rows[1]!).getByText('Cancelar su plan')).toBeDefined();
+    expect(
+      within(rows[0]!).getByRole('link', { name: 'Responder' }).getAttribute('href'),
+    ).toContain('/o1');
+  });
+
+  it('says so when nothing is waiting', async () => {
+    tab = 'requests';
+    stubApi({ ...routes(), [`${BILLING_API}/requests`]: { status: 200, body: { requests: [] } } });
+    renderWithProviders(<BillingPage />);
+
+    expect(await screen.findByText('No hay solicitudes esperando respuesta.')).toBeDefined();
+  });
+
+  describe('a transfer to confirm', () => {
+    const show = () => {
+      tab = 'requests';
+      return stubApi({
+        ...routes({ ...OVERVIEW, requests: 1 }),
+        [`${BILLING_API}/requests`]: { status: 200, body: { requests: [TRANSFER_REQUEST] } },
+        [`POST ${BILLING_API}/transfers/t1/approve`]: {
+          status: 200,
+          body: { payment: PAYMENT, charge: CHARGE },
+        },
+        [`POST ${BILLING_API}/transfers/t1/reject`]: { status: 204, body: null },
+      });
+    };
+
+    it('shows the amount, the charge and its due date, with what to do about it', async () => {
+      show();
+      renderWithProviders(<BillingPage />);
+
+      const row = within((await screen.findByText('Colmado Doña Ana')).closest('tr')!);
+      expect(
+        row.getByText(
+          /Transferencia de RD\$944 para el cobro COB-000009, que vence el 23\/11\/2026/,
+        ),
+      ).toBeDefined();
+      expect(row.getByRole('button', { name: 'Confirmar' })).toBeDefined();
+      expect(row.getByRole('button', { name: 'Rechazar' })).toBeDefined();
+      expect(row.getByRole('link', { name: 'Abrir organización' }).getAttribute('href')).toContain(
+        '/o3',
+      );
+    });
+
+    it('records the payment when it is found in the bank: the reference is what it needs', async () => {
+      const fetchMock = show();
+      renderWithProviders(<BillingPage />);
+
+      fireEvent.click(await screen.findByRole('button', { name: 'Confirmar' }));
+      const dialog = await screen.findByRole('dialog');
+      expect(
+        within(dialog).getByText(/dice haber transferido RD\$944 para el cobro COB-000009/),
+      ).toBeDefined();
+      fireEvent.click(
+        within(dialog).getByRole('button', { name: 'Confirmar y registrar el pago' }),
+      );
+      expect(await within(dialog).findByText('Indique la referencia.')).toBeDefined();
+      expect(requestsMade(fetchMock)).not.toContain(`POST ${BILLING_API}/transfers/t1/approve`);
+
+      fireEvent.change(within(dialog).getByLabelText(/Referencia del banco/), {
+        target: { value: 'TRF-889123' },
+      });
+      fireEvent.click(
+        within(dialog).getByRole('button', { name: 'Confirmar y registrar el pago' }),
+      );
+
+      await waitFor(() =>
+        expect(requestsMade(fetchMock)).toContain(`POST ${BILLING_API}/transfers/t1/approve`),
+      );
+      const index = requestsMade(fetchMock).indexOf(`POST ${BILLING_API}/transfers/t1/approve`);
+      expect(sentBody(fetchMock, index)).toMatchObject({ reference: 'TRF-889123' });
+    });
+
+    it('rejects it with the reason the customer is told', async () => {
+      const fetchMock = show();
+      renderWithProviders(<BillingPage />);
+
+      fireEvent.click(await screen.findByRole('button', { name: 'Rechazar' }));
+      const dialog = await screen.findByRole('dialog');
+      fireEvent.change(within(dialog).getByLabelText(/Motivo/), {
+        target: { value: 'No llegó a la cuenta.' },
+      });
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Rechazar' }));
+
+      await waitFor(() =>
+        expect(requestsMade(fetchMock)).toContain(`POST ${BILLING_API}/transfers/t1/reject`),
+      );
+      const index = requestsMade(fetchMock).indexOf(`POST ${BILLING_API}/transfers/t1/reject`);
+      expect(sentBody(fetchMock, index)).toEqual({ reason: 'No llegó a la cuenta.' });
+    });
+
+    it('needs a reason to reject, and sends nothing without it', async () => {
+      const fetchMock = show();
+      renderWithProviders(<BillingPage />);
+
+      fireEvent.click(await screen.findByRole('button', { name: 'Rechazar' }));
+      const dialog = await screen.findByRole('dialog');
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Rechazar' }));
+
+      expect(await within(dialog).findByText('Indique el motivo.')).toBeDefined();
+      expect(requestsMade(fetchMock)).not.toContain(`POST ${BILLING_API}/transfers/t1/reject`);
+    });
   });
 });

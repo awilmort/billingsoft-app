@@ -2,6 +2,7 @@ import {
   CHARGE_STATUSES,
   type BillingOrganization,
   type BillingOverview,
+  type BillingRequest,
   type Charge,
   type ChargeStatus,
   type Payment,
@@ -18,6 +19,8 @@ import { Organization } from '../organizations/organization.model';
 import { planDiscountOf } from '../organizations/planDiscount';
 import { BillingCharge, type BillingChargeAttributes } from './billingCharge.model';
 import { BillingPayment, type BillingPaymentAttributes } from './billingPayment.model';
+import { toAccountLock } from './locks';
+import { TransferRequest } from './transferRequest.model';
 import { accessOf, isPrepaid } from '../subscriptions/entitlement';
 import { ownerEmails } from './recipient';
 import { DgiiSubmission } from '../transmission/dgiiSubmission.model';
@@ -99,6 +102,40 @@ export function createBillingReads({ issuer, logger, now }: BillingReadsDependen
     return new Map(organizations.map((organization) => [String(organization._id), organization]));
   }
 
+  /** The transfers Organizations say they made, waiting for an operator to find them in the bank. */
+  async function transferRequests(): Promise<BillingRequest[]> {
+    const pending = await TransferRequest.find({ status: 'pending' });
+    const [organizations, chargeDocuments] = await Promise.all([
+      organizationRefs(pending.map((request) => request.organizationId)),
+      BillingCharge.find({ _id: { $in: pending.map((request) => request.chargeId) } }).select(
+        'number dueDate',
+      ),
+    ]);
+    const chargeOf = new Map(chargeDocuments.map((charge) => [String(charge._id), charge]));
+    return pending.flatMap((request) => {
+      const organization = organizations.get(String(request.organizationId));
+      const charge = chargeOf.get(String(request.chargeId));
+      return organization && charge
+        ? [
+            {
+              kind: 'transfer' as const,
+              organization: {
+                id: String(organization._id),
+                razonSocial: organization.razonSocial,
+                rnc: organization.rnc,
+              },
+              requestedAt: request.createdAt.toISOString(),
+              transfer: {
+                id: String(request._id),
+                amount: request.amount,
+                charge: { id: String(charge._id), number: charge.number, dueDate: charge.dueDate },
+              },
+            },
+          ]
+        : [];
+    });
+  }
+
   const isOverdue = (charge: Pick<BillingChargeAttributes, 'status' | 'dueDate' | 'balance'>) =>
     OWING.includes(charge.status) && charge.balance > 0 && charge.dueDate < today();
 
@@ -116,23 +153,18 @@ export function createBillingReads({ issuer, logger, now }: BillingReadsDependen
           rnc: organization?.rnc ?? '',
         },
         period: charge.period,
+        ...(charge.cycleStart && { cycleStart: charge.cycleStart }),
         lines: charge.lines.map((line) => ({
           kind: line.kind,
           description: line.description,
+          // Lines stored before charges had quantities are of one.
+          quantity: line.quantity ?? 1,
           amount: line.amount,
           ...(line.discount && {
             discount: {
               kind: line.discount.kind,
               value: line.discount.value,
               amount: line.discount.amount,
-            },
-          }),
-          ...(typeof line.proration === 'number' && { proration: line.proration }),
-          ...(line.customer && {
-            customer: {
-              id: String(line.customer.id),
-              razonSocial: line.customer.razonSocial,
-              rnc: line.customer.rnc,
             },
           }),
         })),
@@ -255,6 +287,7 @@ export function createBillingReads({ issuer, logger, now }: BillingReadsDependen
         }),
         paused: !!organization.billing?.paused,
         manual: !!organization.billing?.manual,
+        ...toAccountLock(organization),
         isActive: organization.isActive,
         ...(notCharged && { notCharged }),
         ...(prepaid && { access: accessOf(organization, now()).status }),
@@ -262,6 +295,12 @@ export function createBillingReads({ issuer, logger, now }: BillingReadsDependen
           organization.term && { paidThrough: organization.term.paidThrough.toISOString() }),
         ...(organization.cancellationRequest && {
           cancellationRequestedAt: organization.cancellationRequest.requestedAt.toISOString(),
+        }),
+        ...(organization.customPlanRequest && {
+          customPlanRequest: {
+            transactions: organization.customPlanRequest.transactions,
+            requestedAt: organization.customPlanRequest.requestedAt.toISOString(),
+          },
         }),
         packs: organization.packBalance ?? 0,
         balance: Math.round((balances.get(String(organization._id)) ?? 0) * 100) / 100,
@@ -333,6 +372,42 @@ export function createBillingReads({ issuer, logger, now }: BillingReadsDependen
       };
     },
 
+    /** What Organizations asked for that an operator has to answer, oldest first. */
+    async requests(): Promise<BillingRequest[]> {
+      const organizations = await Organization.find({
+        $or: [{ customPlanRequest: { $exists: true } }, { cancellationRequest: { $exists: true } }],
+      }).select('razonSocial rnc customPlanRequest cancellationRequest');
+      const ref = (organization: (typeof organizations)[number]) => ({
+        id: String(organization._id),
+        razonSocial: organization.razonSocial,
+        rnc: organization.rnc,
+      });
+      return organizations
+        .flatMap((organization): BillingRequest[] => [
+          ...(organization.customPlanRequest
+            ? [
+                {
+                  kind: 'custom_plan' as const,
+                  organization: ref(organization),
+                  requestedAt: organization.customPlanRequest.requestedAt.toISOString(),
+                  transactions: organization.customPlanRequest.transactions,
+                },
+              ]
+            : []),
+          ...(organization.cancellationRequest
+            ? [
+                {
+                  kind: 'cancellation' as const,
+                  organization: ref(organization),
+                  requestedAt: organization.cancellationRequest.requestedAt.toISOString(),
+                },
+              ]
+            : []),
+        ])
+        .concat(await transferRequests())
+        .sort((a, b) => a.requestedAt.localeCompare(b.requestedAt));
+    },
+
     async overview(): Promise<BillingOverview> {
       const period = dominicanPeriod(now());
       const bounds = periodBounds(period);
@@ -342,7 +417,17 @@ export function createBillingReads({ issuer, logger, now }: BillingReadsDependen
           { $match: filter },
           { $group: { _id: null, balance: { $sum: '$balance' }, count: { $sum: 1 } } },
         ]);
-      const [outstanding, overdue, collected, notIssued, withEcf, resolved] = await Promise.all([
+      const [
+        outstanding,
+        overdue,
+        collected,
+        notIssued,
+        withEcf,
+        resolved,
+        customPlans,
+        cancellations,
+        transfers,
+      ] = await Promise.all([
         sums(owed),
         sums({ ...owed, dueDate: { $lt: today() } }),
         BillingPayment.aggregate<{ _id: null; amount: number; count: number }>([
@@ -354,6 +439,9 @@ export function createBillingReads({ issuer, logger, now }: BillingReadsDependen
           .select('ecf')
           .lean(),
         issuer.resolve(),
+        Organization.countDocuments({ customPlanRequest: { $exists: true } }),
+        Organization.countDocuments({ cancellationRequest: { $exists: true } }),
+        TransferRequest.countDocuments({ status: 'pending' }),
       ]);
       const statuses = await documentStatuses(withEcf.map((payment) => payment.ecf!.documentId));
       const round = (amount = 0) => Math.round(amount * 100) / 100;
@@ -371,6 +459,7 @@ export function createBillingReads({ issuer, logger, now }: BillingReadsDependen
             ['rejected', 'unresolved'].includes(status),
           ).length,
         },
+        requests: customPlans + cancellations + transfers,
         issuer: resolved.issuer,
       };
     },

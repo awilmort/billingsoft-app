@@ -1,5 +1,7 @@
 import { customerResponseSchema, ECF_TYPE_RULES, ECF_TYPES } from '@billingsoft/shared';
 import { pino } from 'pino';
+import type { Types } from 'mongoose';
+import { Organization } from '../src/modules/organizations/organization.model';
 import { createCertificateCustody } from '../src/modules/certificates/certificateCustody';
 import type { AppConfig, AppDependencies } from '../src/app';
 import { buildTestApp } from './app';
@@ -86,5 +88,25 @@ export async function chargeItbis() {
     { key: BILLING_SETTINGS_KEY },
     { $set: { tax: 'itbis18' }, $setOnInsert: { key: BILLING_SETTINGS_KEY } },
     { upsert: true },
+  );
+}
+
+/**
+ * Moves back the day an Organization's plan started, and with it its cycle: a plan's transactions
+ * are counted from that day to the same day a month later, so a test whose documents are issued in
+ * October (the clock of `billingTestApp` is in October) starts its Organizations on 1 October.
+ */
+export async function startPlanOn(
+  organizationId: Types.ObjectId,
+  day = '2026-10-01',
+): Promise<void> {
+  const startedAt = new Date(`${day}T12:00:00Z`);
+  await Organization.collection.updateOne(
+    { _id: organizationId },
+    { $set: { createdAt: startedAt } },
+  );
+  await Organization.collection.updateOne(
+    { _id: organizationId, contract: { $exists: true } },
+    { $set: { 'contract.startedAt': startedAt } },
   );
 }

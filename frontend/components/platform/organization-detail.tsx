@@ -17,12 +17,14 @@ import { useTranslations } from 'next-intl';
 import { useState, type FormEvent } from 'react';
 import { FormError, FormField, FormStatus, SelectField } from '@/components/auth/form-parts';
 import { ambienteOptions } from '@/components/platform/ambiente-options';
-import { intervalOptions, planOptions } from '@/components/platform/plan-options';
+import { intervalFor, intervalOptions, planOptions } from '@/components/platform/plan-options';
 import { PartnerStatementSection } from '@/components/subscription/partner-statement';
 import { SubscriptionSummary } from '@/components/subscription/subscription-summary';
 import { ActiveBadge, OnboardingBadge } from '@/components/platform/organization-badges';
 import { BILLING_QUERY_KEY } from '@/components/platform/billing/billing-ui';
 import { ORGANIZATIONS_QUERY_KEY } from '@/components/platform/organizations-list';
+import { AccountLockSection } from '@/components/platform/account-lock';
+import { CustomContractSection } from '@/components/platform/custom-contract';
 import { PlanDiscountSection } from '@/components/platform/plan-discount';
 import { ORGANIZATIONS_PATH } from '@/lib/platform-routes';
 import { Button } from '@/components/ui/button';
@@ -113,7 +115,9 @@ function OrganizationEditor({ organization }: { organization: PlatformOrganizati
     const changes: UpdateOrganizationRequest = {
       ...(razonSocial !== organization.razonSocial && { razonSocial }),
       ...(plan !== organization.plan && { plan }),
-      ...(billingInterval !== organization.billingInterval && { billingInterval }),
+      ...(intervalFor(plan, billingInterval) !== organization.billingInterval && {
+        billingInterval: intervalFor(plan, billingInterval),
+      }),
       ...(address !== (organization.address ?? '') && { address }),
       ...(ambiente !== organization.ambiente && { ambiente }),
     };
@@ -179,9 +183,9 @@ function OrganizationEditor({ organization }: { organization: PlatformOrganizati
           />
           <SelectField
             label={t('form.billingInterval')}
-            value={billingInterval}
+            value={intervalFor(plan, billingInterval)}
             onChange={(event) => setBillingInterval(event.target.value as BillingInterval)}
-            options={intervalOptions(tIntervals)}
+            options={intervalOptions(tIntervals, plan)}
             error={save.fieldErrors.billingInterval}
           />
         </div>
@@ -230,6 +234,9 @@ function OrganizationEditor({ organization }: { organization: PlatformOrganizati
       </section>
 
       <PlanDiscountSection organization={organization} onChange={update} />
+
+      <CustomContractSection organization={organization} onChange={update} />
+      <AccountLockSection organization={organization} />
 
       {organization.plan === PARTNER_PLAN_ID && (
         <PartnerStatementSection

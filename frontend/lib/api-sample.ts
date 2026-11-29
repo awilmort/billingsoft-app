@@ -26,6 +26,10 @@ export const SAMPLE_INVOICE_RESPONSE = {
   type: '31',
   status: 'in_process',
   trackId: '3f1d2c4b-8a9e-4f6d-b7c5-1e2a3b4c5d6e',
+  total: '2950.00',
+  securityCode: 'Xk3d9A',
+  qrUrl:
+    'https://ecf.dgii.gov.do/ecf/ConsultaTimbre?RncEmisor=131000001&ENCF=E310000000124&FechaEmision=22-10-2026&MontoTotal=2950.00&FechaFirma=22-10-2026%2010:05:09&CodigoSeguridad=Xk3d9A',
 };
 
 /** The request as it goes over the wire: method and path, headers, then the JSON body. */

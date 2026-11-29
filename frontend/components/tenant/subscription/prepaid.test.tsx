@@ -34,6 +34,7 @@ const TRIAL: Subscription = {
   priceChange: null,
   billedBy: 'billingsoft',
   charge: { price: 800, discountAmount: 0, total: 800 },
+  recommendation: null,
   period: { start: '2026-11-13T04:00:00.000Z', end: '2026-12-13T04:00:00.000Z' },
   users: { used: 1, limit: 3 },
   transactions: {
@@ -80,12 +81,152 @@ const show = (subscription: Subscription, routes: Parameters<typeof stubApi>[0] 
     '/api/subscription': { status: 200, body: { subscription } },
     '/api/public/plans': { status: 200, body: planCatalog() },
     '/api/subscription/payment-method': { status: 200, body: METHOD },
-    '/api/subscription/charges': { status: 200, body: { enabled: true, charges: [] } },
+    '/api/subscription/charges': {
+      status: 200,
+      body: { enabled: true, transferAvailable: false, charges: [] },
+    },
+    // Transfers are off here unless a test turns them on: the card is what these tests are about.
+    '/api/subscription/transfer': {
+      status: 200,
+      body: { available: false, instructions: '', receiptPhone: '' },
+    },
     ...routes,
   });
   renderAsTenantPage(<SubscriptionView />);
   return fetchMock;
 };
+
+describe('choosing how to pay', () => {
+  const TRANSFER_ON = {
+    '/api/subscription/transfer': {
+      status: 200,
+      body: {
+        available: true,
+        instructions: 'Banco Popular, cuenta 123456',
+        receiptPhone: '809-555-0100',
+      },
+    },
+    '/api/subscription/transfer/quote?plan=pro&billingInterval=monthly': {
+      status: 200,
+      body: {
+        plan: 'pro',
+        billingInterval: 'monthly',
+        quote: {
+          lines: [
+            {
+              kind: 'plan',
+              description: 'Suscripción BillingSoft — plan Pro (mensual)',
+              amount: 800,
+            },
+          ],
+          subtotal: 800,
+          itbis: 144,
+          total: 944,
+        },
+      },
+    },
+    '/api/subscription/payment-method/quote?plan=pro&billingInterval=monthly': {
+      status: 200,
+      body: QUOTE,
+    },
+    'POST /api/subscription/transfer': {
+      status: 201,
+      body: { transfer: { status: 'pending', requestedAt: '2026-11-13T15:00:00.000Z' } },
+    },
+  };
+
+  it('offers the card first and the transfer beside it, each saying what it means', async () => {
+    show(TRIAL, TRANSFER_ON);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Suscribirme a Pro' }));
+
+    const dialog = await screen.findByRole('dialog');
+    const card = await within(dialog).findByRole('radio', { name: /Tarjeta/ });
+    const transfer = within(dialog).getByRole('radio', { name: /Transferencia bancaria/ });
+    expect(card.getAttribute('aria-checked')).toBe('true');
+    expect(transfer.getAttribute('aria-checked')).toBe('false');
+    expect(within(dialog).getByText(/El procesador cobra una comisión/)).toBeDefined();
+    expect(within(dialog).getByText(/Sin comisión/)).toBeDefined();
+    // The card’s quote, with the processor’s fee the customer would pay.
+    expect(
+      await within(dialog).findByText('Cargo por procesamiento de pago con tarjeta'),
+    ).toBeDefined();
+  });
+
+  it('shows the transfer without the card’s fee, where to send it and the receipt, and subscribes by it', async () => {
+    const fetchMock = show(TRIAL, TRANSFER_ON);
+    fireEvent.click(await screen.findByRole('button', { name: 'Suscribirme a Pro' }));
+    const dialog = await screen.findByRole('dialog');
+
+    fireEvent.click(await within(dialog).findByRole('radio', { name: /Transferencia bancaria/ }));
+
+    expect(await within(dialog).findByText('Banco Popular, cuenta 123456')).toBeDefined();
+    expect(within(dialog).getByText(/al 809-555-0100/)).toBeDefined();
+    expect(within(dialog).getByText('RD$944')).toBeDefined();
+    expect(within(dialog).queryByText('Cargo por procesamiento de pago con tarjeta')).toBeNull();
+    expect(within(dialog).getByText(/su cuenta se bloquea hasta que se confirme/)).toBeDefined();
+    const sent = within(dialog).getByRole('button', { name: 'Ya transferí RD$944' });
+    expect((sent as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(within(dialog).getByRole('checkbox'));
+    fireEvent.click(sent);
+
+    expect(
+      await within(dialog).findByText(/Mientras tanto, ya puede usar BillingSoft/),
+    ).toBeDefined();
+    const index = requestsMade(fetchMock).indexOf('POST /api/subscription/transfer');
+    expect(sentBody(fetchMock, index)).toEqual({
+      plan: 'pro',
+      billingInterval: 'monthly',
+      acceptTerms: true,
+    });
+    expect(goTo).not.toHaveBeenCalled();
+  });
+
+  it('goes straight to the transfer when cards are off, with no choice to make', async () => {
+    show(TRIAL, {
+      ...TRANSFER_ON,
+      '/api/subscription/payment-method': {
+        status: 200,
+        body: { enabled: false, ineligible: null, mandate: null },
+      },
+    });
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Suscribirme a Pro' }));
+
+    const dialog = await screen.findByRole('dialog');
+    expect(await within(dialog).findByText('Banco Popular, cuenta 123456')).toBeDefined();
+    expect(within(dialog).queryByRole('radio')).toBeNull();
+  });
+
+  it('keeps a price change a card matter: it is confirmed by card, with no transfer on offer', async () => {
+    show(
+      {
+        ...PAID,
+        priceChange: {
+          id: 'pc1',
+          effectiveOn: '2026-12-20',
+          currentTotal: 1051.19,
+          newTotal: 1182.41,
+          authorized: false,
+        },
+      },
+      {
+        ...TRANSFER_ON,
+        '/api/subscription/payment-method/quote?plan=pro&billingInterval=monthly&priceChange=true':
+          {
+            status: 200,
+            body: { ...QUOTE, chargedNow: false, priceChange: { effectiveOn: '2026-12-20' } },
+          },
+      },
+    );
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Revisar y confirmar' }));
+
+    const dialog = await screen.findByRole('dialog');
+    expect(await within(dialog).findByText(/No se le cobra nada hoy/)).toBeDefined();
+    expect(within(dialog).queryByRole('radio')).toBeNull();
+  });
+});
 
 describe('subscribing', () => {
   it('says first where the Organization stands, and offers every plan to subscribe to', async () => {

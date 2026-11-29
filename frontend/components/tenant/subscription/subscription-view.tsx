@@ -11,6 +11,7 @@ import { QueryStatus } from '@/components/tenant/billing/loading';
 import { BuyTransactions } from '@/components/tenant/subscription/buy-transactions';
 import { CardCollection } from '@/components/tenant/subscription/card-collection';
 import { CancelSubscription } from '@/components/tenant/subscription/cancel-subscription';
+import { CustomPlanRequest } from '@/components/tenant/subscription/custom-plan-request';
 import { OwnCharges } from '@/components/tenant/subscription/own-charges';
 import { PartnerTrialStatus } from '@/components/tenant/subscription/partner-trial-status';
 import { PlanPicker } from '@/components/tenant/subscription/plan-picker';
@@ -58,7 +59,11 @@ export function SubscriptionView() {
     <div className="flex max-w-5xl flex-col gap-6">
       <PageHeader title={t('title')} description={t('description')} />
 
-      {subscription.prepaid && <SubscriptionStatus subscription={subscription} />}
+      {(subscription.prepaid ||
+        subscription.lockedReason === 'overdue' ||
+        subscription.lockedReason === 'operator') && (
+        <SubscriptionStatus subscription={subscription} />
+      )}
       {subscription.partnerTrial && <PartnerTrialStatus subscription={subscription} />}
       {subscription.prepaid && !subscription.termsAccepted && <TermsPrompt />}
 
@@ -99,6 +104,10 @@ export function SubscriptionView() {
           <QueryStatus isPending={plans.isPending} error={plans.error} />
         )}
       </section>
+
+      {subscription.billedBy === 'billingsoft' &&
+        subscription.plan !== PARTNER_PLAN_ID &&
+        plans.data && <CustomPlanRequest subscription={subscription} catalog={plans.data} />}
 
       <CardCollection subscription={subscription} />
       <CancelSubscription subscription={subscription} />

@@ -1,5 +1,6 @@
 import { ownerEmails } from '../billing/recipient';
 import {
+  customMonthlyPriceOf,
   planChargeOf,
   pricedPlanOf,
   type CreateOrganizationResponse,
@@ -17,8 +18,12 @@ import type { Logger } from '../../lib/logger';
 import type { OrganizationDocument } from '../../tenancy/organizationResolution';
 import { runAsPlatform, runWithTenant } from '../../tenancy/tenantContext';
 import type { AuthService } from '../auth/auth.service';
+import { CollectionMandate } from '../collections/collectionMandate.model';
 import { Organization } from '../organizations/organization.model';
+import { toAccountLock } from '../billing/locks';
+import { currentPrices } from '../billing/planPrices';
 import { isPartnerPlan } from '../organizations/apiAccess';
+import { startCustomContract } from '../organizations/customContract';
 import { planDiscountOf } from '../organizations/planDiscount';
 import {
   duplicateOrganizationError,
@@ -73,6 +78,14 @@ function assertCanHavePlan(organization: OrganizationDocument): void {
   }
 }
 
+/** Refuses a partner a year-at-a-time plan: a partner is charged monthly, whatever its plan. */
+function assertPartnerIsMonthly(organization: OrganizationDocument): void {
+  if (isPartnerPlan(organization.plan) && organization.billingInterval !== 'monthly') {
+    const message = 'Un socio solo puede pagar mensualmente.';
+    throw new AppError(409, 'CONFLICT', message, { billingInterval: message });
+  }
+}
+
 /** Refuses an amount in pesos that is more than one charge of the Organization's plan. */
 function assertDiscountWithinPrice(discount: PlanDiscount, organization: OrganizationDocument) {
   const plan = pricedPlanOf(organization.plan);
@@ -99,6 +112,20 @@ export function toPlatformOrganization(
     billingInterval: organization.billingInterval,
     trialEndsAt: organization.trialEndsAt?.toISOString(),
     discount: planDiscountOf(organization),
+    ...(organization.contract?.transactions && {
+      contract: {
+        transactions: organization.contract.transactions,
+        monthlyPrice: organization.contract.monthlyPrice,
+        startedAt: organization.contract.startedAt.toISOString(),
+      },
+    }),
+    ...toAccountLock(organization),
+    ...(organization.customPlanRequest && {
+      customPlanRequest: {
+        transactions: organization.customPlanRequest.transactions,
+        requestedAt: organization.customPlanRequest.requestedAt.toISOString(),
+      },
+    }),
     address: organization.address ?? undefined,
     ambiente: organization.ambiente,
     onboardingStatus: organization.onboardingStatus,
@@ -119,6 +146,11 @@ export interface PlatformOrganizationsDependencies {
   subscriptions: Pick<Subscriptions, 'current'>;
   /** Works out what a partner owes, for the operator who bills it. */
   statements: Pick<PartnerStatementService, 'current'>;
+  /**
+   * Ends the card subscription of an Organization put on a custom plan, which is paid by transfer:
+   * a card still charging it every month would charge it twice. Absent: there is no card billing.
+   */
+  endCardSubscription?: (organizationId: Types.ObjectId, by: string) => Promise<void>;
 }
 
 /**
@@ -132,6 +164,7 @@ export function createPlatformOrganizationsService({
   events,
   subscriptions,
   statements,
+  endCardSubscription,
 }: PlatformOrganizationsDependencies) {
   /** Runs `fn` as one transaction, in platform mode attributed to the operator. */
   const asOperator = <T>(
@@ -272,7 +305,36 @@ export function createPlatformOrganizationsService({
               current.set('discount', changes.discount ?? undefined);
             }
           }
+          if (changes.customContract) {
+            if (isPartnerPlan(current.plan)) {
+              const message = 'Un socio no puede tener un plan personalizado.';
+              throw new AppError(409, 'CONFLICT', message, { customContract: message });
+            }
+            const { transactions } = changes.customContract;
+            const monthlyPrice =
+              changes.customContract.monthlyPrice ??
+              customMonthlyPriceOf(transactions, await currentPrices());
+            const was = current.contract?.transactions
+              ? {
+                  transactions: current.contract.transactions,
+                  monthlyPrice: current.contract.monthlyPrice,
+                }
+              : null;
+            const wasPlan = current.plan;
+            if (startCustomContract(current, { transactions, monthlyPrice }, new Date())) {
+              if (wasPlan !== 'custom') diff.plan = { from: wasPlan, to: 'custom' };
+              diff.customContract = { from: was, to: { transactions, monthlyPrice } };
+            }
+          }
+          if (changes.customPlanRequest === null && current.customPlanRequest) {
+            diff.customPlanRequest = {
+              from: { transactions: current.customPlanRequest.transactions },
+              to: null,
+            };
+            current.set('customPlanRequest', undefined);
+          }
           if (diff.plan) assertCanHavePlan(current);
+          if (diff.plan || diff.billingInterval) assertPartnerIsMonthly(current);
           if (diff.discount || diff.plan || diff.billingInterval) assertDiscountApplies(current);
           if (diff.discount && changes.discount) {
             assertDiscountWithinPrice(changes.discount, current);
@@ -296,6 +358,16 @@ export function createPlatformOrganizationsService({
           return { organization: current, certified: diff.ambiente?.to === 'ecf' };
         },
       );
+      if (
+        changes.customContract &&
+        endCardSubscription &&
+        (await CollectionMandate.exists({
+          organizationId: organization._id,
+          status: { $in: ['pending', 'active', 'past_due'] },
+        }))
+      ) {
+        await endCardSubscription(organization._id, `platform:${String(operatorId)}`);
+      }
       if (certified) {
         // DGII certified it: its webhook is told.
         await runWithTenant(organization._id, () =>

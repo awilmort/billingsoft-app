@@ -10,7 +10,6 @@
     "typecheck": "tsc --noEmit",
     "dev:user": "tsx --env-file-if-exists=.env scripts/create-dev-user.ts",
     "plans:migrate-legacy": "tsx --env-file-if-exists=.env scripts/migrate-legacy-plans.ts",
-    "billing:mark-existing-manual": "tsx --env-file-if-exists=.env scripts/mark-existing-manual.ts",
     "billing:migrate-indexes": "tsx --env-file-if-exists=.env scripts/migrate-billing-indexes.ts",
     "plans:migrate-partners": "tsx --env-file-if-exists=.env scripts/migrate-partner-plan.ts",
     "plans:snapshot-contracts": "tsx --env-file-if-exists=.env scripts/snapshot-contracts.ts",

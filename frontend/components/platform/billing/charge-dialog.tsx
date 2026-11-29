@@ -157,7 +157,17 @@ export function ChargeDialog({
                 <ul className="divide-y rounded-lg border">
                   {charge.lines.map((line, index) => (
                     <li key={index} className="flex items-start justify-between gap-4 p-3">
-                      <span>{line.description}</span>
+                      <span>
+                        {line.description}
+                        {line.quantity > 1 && (
+                          <span className="block text-xs text-muted-foreground">
+                            {t('quantity', {
+                              count: line.quantity,
+                              unit: formatPesos(line.amount / line.quantity),
+                            })}
+                          </span>
+                        )}
+                      </span>
                       <span className="shrink-0 tabular-nums">{formatPesos(line.amount)}</span>
                     </li>
                   ))}

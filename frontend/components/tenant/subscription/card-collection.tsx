@@ -8,6 +8,7 @@ import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { FormError } from '@/components/auth/form-parts';
 import { QueryStatus } from '@/components/tenant/billing/loading';
+import { PAYMENT_METHOD_QUERY_KEY } from '@/components/tenant/subscription/query-keys';
 import { SubscribeDialog } from '@/components/tenant/subscription/subscribe-dialog';
 import { SUBSCRIPTION_QUERY_KEY } from '@/components/tenant/subscription-card';
 import { Badge } from '@/components/ui/badge';
@@ -20,8 +21,6 @@ import { goTo } from '@/lib/navigate';
 import { useConfirmationWindow } from '@/lib/use-confirmation-window';
 import { useMoment } from '@/lib/use-moment';
 import { useSubmit } from '@/lib/use-submit';
-
-export const PAYMENT_METHOD_QUERY_KEY = ['subscription', 'payment-method'] as const;
 
 const POLL_MS = 2_000;
 

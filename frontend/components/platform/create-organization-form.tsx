@@ -14,7 +14,7 @@ import { useTranslations } from 'next-intl';
 import { useState, type FormEvent } from 'react';
 import { FormError, FormField, FormStatus, SelectField } from '@/components/auth/form-parts';
 import { ambienteOptions } from '@/components/platform/ambiente-options';
-import { intervalOptions, planOptions } from '@/components/platform/plan-options';
+import { intervalFor, intervalOptions, planOptions } from '@/components/platform/plan-options';
 import { ORGANIZATIONS_QUERY_KEY } from '@/components/platform/organizations-list';
 import { ORGANIZATIONS_PATH } from '@/lib/platform-routes';
 import { Button } from '@/components/ui/button';
@@ -54,7 +54,7 @@ export function CreateOrganizationForm() {
       razonSocial,
       rnc,
       plan,
-      billingInterval,
+      billingInterval: intervalFor(plan, billingInterval),
       address,
       ambiente,
       admin: { name: adminName, email: adminEmail },
@@ -120,9 +120,9 @@ export function CreateOrganizationForm() {
           />
           <SelectField
             label={t('form.billingInterval')}
-            value={billingInterval}
+            value={intervalFor(plan, billingInterval)}
             onChange={(event) => setBillingInterval(event.target.value as BillingInterval)}
-            options={intervalOptions(tIntervals)}
+            options={intervalOptions(tIntervals, plan)}
             error={fieldErrors.billingInterval}
           />
         </div>

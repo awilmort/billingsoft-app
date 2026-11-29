@@ -22,6 +22,7 @@ export const OVERVIEW: BillingOverview = {
   overdue: { balance: 944, count: 1 },
   collectedThisMonth: { amount: 500, count: 3 },
   ecf: { notIssued: 0, needAttention: 0 },
+  requests: 0,
   issuer: READY_ISSUER,
 };
 
@@ -32,7 +33,12 @@ export const CHARGE: Charge = {
   organization: { id: 'o1', razonSocial: 'Hotel Ejemplo SRL', rnc: '131000301' },
   period: '2026-10',
   lines: [
-    { kind: 'plan', description: 'Suscripción BillingSoft — plan Pro (octubre 2026)', amount: 800 },
+    {
+      kind: 'plan',
+      description: 'Suscripción BillingSoft — plan Pro (octubre 2026)',
+      quantity: 1,
+      amount: 800,
+    },
   ],
   subtotal: 800,
   tax: 'itbis18',
@@ -97,6 +103,8 @@ export const PLANS: BillingPlan[] = [
     ],
   },
   { plan: 'max', monthlyPrice: 1500, users: 5, transactions: 3000, history: [] },
+  { plan: 'business', monthlyPrice: 4500, users: 10, transactions: 10_000, history: [] },
+  { plan: 'scale', monthlyPrice: 10_000, users: 20, transactions: 25_000, history: [] },
   { plan: 'partner', monthlyPrice: 1500, users: 5, transactions: 3000, history: [] },
 ];
 
@@ -106,6 +114,7 @@ export const SETTINGS: BillingSettingsResponse = {
     dueDays: 10,
     notifyEmail: 'contabilidad@billingsoft.net',
     paymentInstructions: 'Banco Popular, cuenta 123',
+    receiptPhone: '809-555-0100',
     cardFeePercent: 4.9,
     cardFeeFixed: 24,
   },

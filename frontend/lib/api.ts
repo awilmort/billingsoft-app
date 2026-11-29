@@ -20,6 +20,10 @@ import {
   billingOrganizationListResponseSchema,
   billingOrganizationSchema,
   billingOverviewSchema,
+  billingRequestsResponseSchema,
+  transferInstructionsResponseSchema,
+  transferQuoteResponseSchema,
+  transferReportedResponseSchema,
   billingPlansResponseSchema,
   billingSettingsResponseSchema,
   chargeDetailResponseSchema,
@@ -77,7 +81,10 @@ import {
   type GrantTermRequest,
   type StartCheckoutRequest,
   type ContactRequest,
-  type ChangeSubscriptionRequest,
+  type ApproveTransferRequest,
+  type LockOrganizationRequest,
+  type RejectTransferRequest,
+  type StartTransferRequest,
   type CreateOrganizationRequest,
   type CreateApiKeyRequest,
   type CustomerRequest,
@@ -396,8 +403,6 @@ export const api = {
   partnerStatement: () => sendForJson('/partner/statement', partnerStatementResponseSchema),
   /** The plans and their prices, as BillingSoft publishes them now. */
   publicPlans: () => sendForJson('/public/plans', plansResponseSchema),
-  changeSubscription: (request: ChangeSubscriptionRequest) =>
-    sendForJson('/subscription', subscriptionResponseSchema, 'PATCH', request),
   /** The card the Organization keeps on file for its subscription (HandyPay). */
   paymentMethod: () => sendForJson('/subscription/payment-method', paymentMethodResponseSchema),
   /** What subscribing to a plan costs and when it renews, before the Organization commits. */
@@ -423,6 +428,22 @@ export const api = {
   /** Where to send the Organization to pay for transactions. */
   buyPack: (request: BuyPackRequest) =>
     sendForJson('/subscription/packs', providerLinkResponseSchema, 'POST', request),
+  /** Where to send the money and the receipt when paying by transfer; whether it is offered. */
+  transferInstructions: () =>
+    sendForJson('/subscription/transfer', transferInstructionsResponseSchema),
+  /** What subscribing to a plan by transfer costs: the price and ITBIS, no card fee. */
+  transferQuote: (query: { plan?: string; billingInterval?: string }) =>
+    sendForJson(`/subscription/transfer/quote${queryOf(query)}`, transferQuoteResponseSchema),
+  /** Subscribes to the plan to pay by transfer, and says the first payment was made. */
+  startTransfer: (request: StartTransferRequest) =>
+    sendForJson('/subscription/transfer', transferReportedResponseSchema, 'POST', request),
+  /** Says a charge was paid by transfer: an operator confirms it. */
+  reportTransfer: (chargeId: string) =>
+    sendForJson(
+      `/subscription/charges/${encodeURIComponent(chargeId)}/transfer`,
+      transferReportedResponseSchema,
+      'POST',
+    ),
   /** The Organization accepts the terms and conditions in force. */
   acceptTerms: () => sendForNothing('/subscription/terms', 'POST', { acceptTerms: true }),
   /** HandyPay's page to update the card, see invoices or cancel. */
@@ -437,6 +458,10 @@ export const api = {
   /** Asks to cancel, for a plan BillingSoft bills by hand; withdrawn with `withdrawCancellation`. */
   requestCancellation: () => sendForNothing('/subscription/cancellation-request', 'POST'),
   withdrawCancellation: () => sendForNothing('/subscription/cancellation-request', 'DELETE'),
+  /** Asks for a custom plan of `transactions` a month; withdrawn with `withdrawCustomPlanRequest`. */
+  requestCustomPlan: (transactions: number) =>
+    sendForNothing('/subscription/custom-plan-request', 'POST', { transactions }),
+  withdrawCustomPlanRequest: () => sendForNothing('/subscription/custom-plan-request', 'DELETE'),
   /** A partner ends its trial by starting to pay. */
   startPaying: () => sendForJson('/subscription/start-paying', subscriptionResponseSchema, 'POST'),
   /** The Organization's own charges, newest first. */
@@ -508,6 +533,7 @@ export const platformApi = {
 
   // Billing: what BillingSoft charges its Organizations (BILLINGSOFT_ARCHITECTURE.md §4.6).
   billingOverview: () => sendForJson(`${BILLING}/overview`, billingOverviewSchema),
+  billingRequests: () => sendForJson(`${BILLING}/requests`, billingRequestsResponseSchema),
   billingPlans: () => sendForJson(`${BILLING}/plans`, billingPlansResponseSchema),
   setBillingPlanPrice: (plan: string, request: SetPlanPriceRequest) =>
     sendForJson(`${BILLING}/plans/${plan}`, billingPlansResponseSchema, 'PUT', request),
@@ -525,6 +551,31 @@ export const platformApi = {
     sendForJson(`${BILLING}/charges/${encodeURIComponent(id)}`, chargeDetailResponseSchema),
   generateCharge: (request: GenerateChargeRequest) =>
     sendForJson(`${BILLING}/charges/generate`, generateChargeResponseSchema, 'POST', request),
+  /** The transfer an Organization said it made is found in the bank: its payment is recorded. */
+  approveTransfer: (id: string, request: ApproveTransferRequest) =>
+    sendForJson(
+      `${BILLING}/transfers/${encodeURIComponent(id)}/approve`,
+      paymentResponseSchema,
+      'POST',
+      request,
+    ),
+  /** It is not in the bank: the Organization is told why. */
+  rejectTransfer: (id: string, request: RejectTransferRequest) =>
+    sendForNothing(`${BILLING}/transfers/${encodeURIComponent(id)}/reject`, 'POST', request),
+  /** An operator locks an Organization that does not pay, with what they found. */
+  lockOrganization: (id: string, request: LockOrganizationRequest) =>
+    sendForJson(
+      `${BILLING}/organizations/${encodeURIComponent(id)}/lock`,
+      billingOrganizationResponseSchema,
+      'POST',
+      request,
+    ),
+  unlockOrganization: (id: string) =>
+    sendForJson(
+      `${BILLING}/organizations/${encodeURIComponent(id)}/lock`,
+      billingOrganizationResponseSchema,
+      'DELETE',
+    ),
   runBilling: () => sendForJson(`${BILLING}/charges/run`, runBillingResponseSchema, 'POST'),
   voidCharge: (id: string, request: VoidChargeRequest) =>
     sendForJson(

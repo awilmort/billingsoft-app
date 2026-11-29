@@ -81,10 +81,28 @@ describe('PricingPlans', () => {
     expect(link().getAttribute('href')).toBe('/prueba-gratis?plan=pro&interval=annual');
   });
 
-  it('sends a custom need to a proposal request', () => {
+  it('shows the five plans, each cheaper per transaction than the one before', () => {
     renderWithProviders(<PricingPlans locale="en" catalog={planCatalog()} />, { locale: 'en' });
 
-    expect(screen.getByRole('link', { name: 'Request a proposal' }).getAttribute('href')).toBe(
+    for (const [name, price] of [
+      ['Essential', 'RD$475'],
+      ['Pro', 'RD$800'],
+      ['Max', 'RD$1,500'],
+      ['Business', 'RD$4,500'],
+      ['Scale', 'RD$10,000'],
+    ] as const) {
+      expect(within(card(name)).getByText(price)).toBeDefined();
+    }
+  });
+
+  it('says how a custom plan is sized and priced, and sends the need to a request', () => {
+    renderWithProviders(<PricingPlans locale="en" catalog={planCatalog()} />, { locale: 'en' });
+
+    expect(screen.getByText(/more than 25,000 transactions a month/)).toBeDefined();
+    expect(
+      screen.getByText(/From 30,000, in steps of 5,000, at RD\$2,000 a month per step/),
+    ).toBeDefined();
+    expect(screen.getByRole('link', { name: 'Request a custom plan' }).getAttribute('href')).toBe(
       '/en/contacto',
     );
     expect(
@@ -102,7 +120,14 @@ describe('trialHref', () => {
   });
 
   it('shows the prices of the catalog it is given: an operator’s edit, monthly and annual', () => {
-    const edited = planCatalog({ essential: 500, pro: 1000, max: 2000, partner: 2500 });
+    const edited = planCatalog({
+      essential: 500,
+      pro: 1000,
+      max: 2000,
+      business: 5000,
+      scale: 12_500,
+      partner: 2500,
+    });
     renderWithProviders(<PricingPlans locale="es" catalog={edited} />);
 
     expect(within(card('Esencial')).getByText('RD$500')).toBeDefined();

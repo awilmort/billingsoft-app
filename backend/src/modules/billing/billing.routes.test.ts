@@ -49,6 +49,7 @@ describe('GET/PUT /api/platform/billing/settings', () => {
     dueDays: 15,
     notifyEmail: 'contabilidad@billingsoft.net',
     paymentInstructions: 'Banco Popular, cuenta 123',
+    receiptPhone: '809-555-0100',
     cardFeePercent: 4.9,
     cardFeeFixed: 24,
   };
@@ -63,6 +64,7 @@ describe('GET/PUT /api/platform/billing/settings', () => {
       dueDays: 10,
       notifyEmail: '',
       paymentInstructions: '',
+      receiptPhone: '',
       // What HandyPay charges (4.9% + US$0.40 at about RD$60), which the customer pays.
       cardFeePercent: 4.9,
       cardFeeFixed: 24,
