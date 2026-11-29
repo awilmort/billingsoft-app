@@ -27,11 +27,22 @@ export const COUNTED_ENVIRONMENTS: readonly DgiiEnvironment[] = ['ecf'];
 /**
  * The documents (of one Organization, or of several selected by the caller) that count as
  * transactions in `period`: those issued in it, by their issue date in Dominican time, to an
- * environment that counts. Received documents are another collection and never count.
+ * environment that counts, and not on a free trial (`trialDocumentsFilter`). Received documents are
+ * another collection and never count.
  */
 export const transactionsFilter = (period: { start: Date; end: Date }) => ({
   issuedOn: { $gte: dominicanDate(period.start), $lt: dominicanDate(period.end) },
   environment: { $in: [...COUNTED_ENVIRONMENTS] },
+  trial: { $ne: true },
+});
+
+/**
+ * The production documents issued on a free trial (marked `trial` when they were issued). They are
+ * not transactions of any plan: only the trial's own limits count them, whenever they were issued.
+ */
+export const trialDocumentsFilter = () => ({
+  environment: { $in: [...COUNTED_ENVIRONMENTS] },
+  trial: true,
 });
 
 /**

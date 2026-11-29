@@ -6,15 +6,15 @@ import type { Logger } from '../../lib/logger';
 import { currentOrganizationId } from '../../tenancy/tenantContext';
 import { EcfDocument } from '../documents/ecfDocument.model';
 import { billingRecipient } from '../billing/recipient';
+import { quotaWindow } from '../billing/usageMonths';
 import type { IssuerResolver } from '../billing/issuer';
 import { Organization } from '../organizations/organization.model';
-import { COUNTED_ENVIRONMENTS, transactionsFilter } from './billing';
+import { COUNTED_ENVIRONMENTS, transactionsFilter, trialDocumentsFilter } from './billing';
 import {
   accessOf,
   cycleAnchorOf,
   isPrepaid,
   lockReasonOf,
-  quotaWindow,
   usageShare,
   warningLevelOf,
 } from './entitlement';
@@ -32,13 +32,15 @@ export interface EntitlementsDependencies {
 
 /** What issuing a transaction holds until it is stored: undone if it fails, reported if it works. */
 export interface Claim {
+  /** It is issued to production on the free trial: the document is marked, and uses no plan's transactions. */
+  trial: boolean;
   /** The issue failed: a bought transaction taken for it is given back. */
   release(): Promise<void>;
   /** The issue worked: warns the Organization if it is nearing the end of its transactions. */
   issued(): Promise<void>;
 }
 
-const NOTHING: Claim = { release: async () => {}, issued: async () => {} };
+const NOTHING: Claim = { trial: false, release: async () => {}, issued: async () => {} };
 
 const MESSAGES = {
   trial_ended: 'Su prueba gratuita terminó. Suscríbase para seguir emitiendo comprobantes.',
@@ -52,7 +54,7 @@ const MESSAGES = {
     'Su cuenta (o la de su proveedor) fue bloqueada por BillingSoft. Escríbanos para resolverlo: sus documentos y sus datos siguen disponibles.',
   trialQuota: `Alcanzó los ${TRIAL_MAX_DOCUMENTS} documentos que incluye la prueba gratuita en producción. Suscríbase a un plan para seguir emitiendo.`,
   quota:
-    'Usó todas las transacciones de su plan en este período. Compre más transacciones para seguir emitiendo: no vencen y se usan solo cuando su plan se agota.',
+    'Usó todas las transacciones de su plan de este mes. Compre más transacciones para seguir emitiendo: no vencen y se usan solo cuando su plan se agota. Las del plan se reinician el día 1.',
 };
 
 /**
@@ -110,7 +112,7 @@ export function createEntitlements({
                 'Las transacciones que compra no vencen: se usan solo cuando las de su plan se agotan.',
               ]
             : [
-                `${claimed.razonSocial} lleva el ${level}% de las transacciones disponibles en este período.`,
+                `${claimed.razonSocial} lleva el ${level}% de las transacciones disponibles este mes.`,
                 'Puede comprar más cuando quiera: no vencen, y se usan solo cuando las de su plan se agotan. Si se acaban, no podrá emitir hasta comprar más.',
               ],
           action: { label: 'Comprar transacciones', url: `${appOrigin}/suscripcion` },
@@ -140,8 +142,8 @@ export function createEntitlements({
       if (locked) throw new AppError(402, 'PAYMENT_REQUIRED', MESSAGES[locked]);
       if (!isPrepaid(organization, await issuer.organizationId())) {
         // A partner and its customers are not charged by card, but a partner's trial limits them.
-        await partnerTrial.check(organization, environment);
-        return NOTHING;
+        const trial = await partnerTrial.check(organization, environment);
+        return trial ? { ...NOTHING, trial } : NOTHING;
       }
 
       const instant = now();
@@ -158,11 +160,13 @@ export function createEntitlements({
       const terms = termsOf(organization.plan);
       if (!terms) return NOTHING;
       const window = quotaWindow(cycleAnchorOf(organization, true), instant);
-      const used = await EcfDocument.countDocuments(transactionsFilter(window));
 
       // The trial issues a few documents to production, whatever the plan includes; there is no
-      // buying more before subscribing.
+      // buying more before subscribing. Those are marked, and counted apart from a plan's.
       const trial = access.status === 'trial';
+      const used = await EcfDocument.countDocuments(
+        trial ? trialDocumentsFilter() : transactionsFilter(window),
+      );
       const included = trial
         ? Math.min(terms.transactions, TRIAL_MAX_DOCUMENTS)
         : terms.transactions;
@@ -182,6 +186,7 @@ export function createEntitlements({
       const left = organization.packBalance;
 
       return {
+        trial,
         release: async () => {
           if (spent) await Organization.updateOne({ _id: id }, { $inc: { packBalance: 1 } });
         },

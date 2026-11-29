@@ -4,7 +4,7 @@ import { usageShare, warningLevelOf, type Subscription } from '@billingsoft/shar
 import { useTranslations } from 'next-intl';
 import { Badge } from '@/components/ui/badge';
 import { formatPesos } from '@/lib/money';
-import { useMoment } from '@/lib/use-moment';
+import { useCalendarDate, useMoment } from '@/lib/use-moment';
 
 /** Past this share of the included transactions, an Organization billed in arrears is told it is close. */
 const NEAR_LIMIT_PERCENT = 80;
@@ -26,7 +26,7 @@ function UsageBar({ used, limit }: { used: number; limit: number }) {
 }
 
 /**
- * An Organization's plan, its trial and what it has used this period: the dashboard's home shows it
+ * An Organization's plan, its trial and what it has used this month: the dashboard's home shows it
  * to the Organization, the platform console to the operator who bills it. One BillingSoft charges
  * by card in advance (`prepaid`) issues what its plan includes plus what it bought, and is warned at
  * 80, 90 and 100% of it; any other goes over the included transactions as a notice with its cost,
@@ -43,6 +43,7 @@ export function SubscriptionSummary({
   const tNames = useTranslations('plans.names');
   const tIntervals = useTranslations('plans.intervals');
   const moment = useMoment();
+  const calendarDate = useCalendarDate();
   const { users, transactions, trialEndsAt, status, discount, charge } = subscription;
   const percentUsed =
     transactions.included === null
@@ -182,7 +183,10 @@ export function SubscriptionSummary({
 
       <p className="text-muted-foreground">
         {t('resets', { date: moment(subscription.period.end) })}
+        {subscription.nextChargeOn &&
+          ` ${t('chargesOn', { date: calendarDate(subscription.nextChargeOn) })}`}
       </p>
+      {status === 'trial' && <p className="text-muted-foreground">{t('trialNote')}</p>}
       {subscription.billedBy === 'partner' && !showAmounts && (
         <p className="text-muted-foreground">{t('billedByPartner')}</p>
       )}

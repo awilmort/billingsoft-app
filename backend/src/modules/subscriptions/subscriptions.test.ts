@@ -96,6 +96,25 @@ const seedDocuments = (
     );
   });
 
+describe('GET /api/subscription: the day the plan is charged', () => {
+  it('is the day of the month its plan started, for one paid by transfer, whatever the quota month', async () => {
+    await setPlan('essential');
+    await startPlanOn(organizationId, '2026-09-13');
+
+    const current = await subscription();
+
+    // Clock: 22 October. Charged on the 13th; its transactions start again on the 1st.
+    expect(current.nextChargeOn).toBe('2026-11-13');
+    expect(current.period.end).toBe('2026-11-01T04:00:00.000Z');
+  });
+
+  it('is nothing on a trial, which is charged nothing', async () => {
+    await setPlan('essential', { trialEndsAt: new Date('2026-11-06T14:05:09.000Z') });
+
+    expect((await subscription()).nextChargeOn).toBeNull();
+  });
+});
+
 describe('GET /api/subscription', () => {
   it('reports the plan, the month and what has been used of it', async () => {
     await setPlan('essential');
@@ -292,8 +311,9 @@ describe('GET /api/subscription', () => {
         { plan, partnerId: partner.organizationId, externalRef: 't1', ...extra },
         { overwriteImmutable: true },
       );
-      // It is charged with its partner, on the partner's cycle.
+      // It is charged with its partner; its own plan and the partner's started in October.
       await startPlanOn(partner.organizationId);
+      await startPlanOn(organizationId);
       await Organization.updateOne({ _id: partner.organizationId }, { plan: 'partner' });
       return partner.organizationId;
     };
@@ -310,6 +330,12 @@ describe('GET /api/subscription', () => {
         discount: { kind: 'percent', value: 30 },
         charge,
       });
+    });
+
+    it('has no day it is charged: its partner is charged, once a month, for all its customers', async () => {
+      await provisionedBy('pro');
+
+      expect((await subscription()).nextChargeOn).toBeNull();
     });
 
     it('is charged monthly, like its partner: a customer never pays by the year', async () => {
@@ -609,7 +635,7 @@ describe('GET /api/subscription of an Organization charged by card, in advance',
     expect((await subscription()).transactions.included).toBe(3000);
   });
 
-  it('reports the term it paid for, and counts its transactions from the day it paid', async () => {
+  it('reports the term it paid for, and counts its transactions from the day it paid, in the calendar month', async () => {
     await setPrepaid('essential', { term: TERM, packBalance: 40 });
     const id = await issue();
     await seedDocuments(id, 1, '2026-10-05'); // before the term's period: not counted
@@ -624,11 +650,28 @@ describe('GET /api/subscription of an Organization charged by card, in advance',
         end: '2026-11-10T04:00:00.000Z',
         periodMonths: 1,
       },
-      // 10 October to 10 November, from the day it paid: not the calendar month.
-      period: { start: '2026-10-10T04:00:00.000Z', end: '2026-11-10T04:00:00.000Z' },
+      // From the day it paid to the 1st: its transactions are counted by calendar month, and the
+      // first month has all of the plan's whatever its length. Its term, above, is another thing.
+      period: { start: '2026-10-10T04:00:00.000Z', end: '2026-11-01T04:00:00.000Z' },
       transactions: { used: 2, included: 300, extra: 0, overageAmount: 0, packs: 40 },
     });
     expect(current.transactions.overageUnitPrice).toBe(4.75);
+  });
+
+  it('says the day the term renews as the day it is charged next', async () => {
+    await setPrepaid('pro', { term: TERM });
+
+    expect((await subscription()).nextChargeOn).toBe('2026-11-10');
+  });
+
+  it('has no next charge once it cancelled, or once the term ended unpaid', async () => {
+    await setPrepaid('pro', { term: { ...TERM, canceledAt: new Date('2026-10-15T12:00:00Z') } });
+    expect((await subscription()).nextChargeOn).toBeNull();
+
+    await setPrepaid('pro', { term: TERM });
+    context.clock.advance(20 * 24 * 60 * 60_000); // 11 November, in grace
+    const inGrace = await dashboardUser(app, organizationId, ['billing.access']);
+    expect((await subscription(inGrace)).nextChargeOn).toBeNull();
   });
 
   it('is in grace for a few days after the term, then locked', async () => {

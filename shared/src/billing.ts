@@ -151,15 +151,22 @@ export const CHARGE_LINE_KINDS = ['plan', 'overage', 'pack', 'fee'] as const;
  * What a charge is for: `monthly`, a cycle of a plan charged in advance and paid by transfer (a
  * custom contract, a partner and its customers, an Organization billed by hand), with the extra
  * transactions of the cycle before; `proration`, a partner's new customer for the rest of the
- * partner's cycle, charged at once (shared `partner.ts`, `PRORATION_MIN_DAYS`); `subscription`, a
- * term paid in advance by card; `pack`, transactions bought by card.
+ * partner's cycle, charged at once (shared `partner.ts`, `PRORATION_MIN_DAYS`); `settlement`, the
+ * extra transactions of a plan that ended or was replaced, which no later `monthly` charge would
+ * carry; `subscription`, a term paid in advance by card; `pack`, transactions bought by card.
  */
-export const CHARGE_KINDS = ['monthly', 'proration', 'subscription', 'pack'] as const;
+export const CHARGE_KINDS = ['monthly', 'proration', 'settlement', 'subscription', 'pack'] as const;
 export const chargeKindSchema = z.enum(CHARGE_KINDS);
 export type ChargeKind = z.infer<typeof chargeKindSchema>;
 
 /** Charges paid by bank transfer, which an operator confirms; the others are paid by card. */
-export const TRANSFER_CHARGE_KINDS = ['monthly', 'proration'] as const;
+export const TRANSFER_CHARGE_KINDS = ['monthly', 'proration', 'settlement'] as const;
+
+/**
+ * The transfer charges that are for a plan still to come, which paying by card instead replaces,
+ * and so are cancelled when it does. A `settlement` is for transactions already issued: it stays owed.
+ */
+export const REPLACEABLE_CHARGE_KINDS = ['monthly', 'proration'] as const;
 export const isTransferCharge = (kind: ChargeKind): boolean =>
   (TRANSFER_CHARGE_KINDS as readonly ChargeKind[]).includes(kind);
 

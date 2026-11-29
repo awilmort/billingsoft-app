@@ -163,16 +163,27 @@ const statementLineSchema = z.object({
 /**
  * What a partner is charged (BILLINGSOFT_ARCHITECTURE.md §4.5): one charge a month, in advance, on
  * the day its cycle starts, with its own plan's platform fee, every active customer's plan at the
- * partner's price, the extra transactions of the cycle before, and what customers added part-way
- * through the cycle owe for the days they had (when fewer than `PRORATION_MIN_DAYS` were left;
- * otherwise it was charged when they were added). The statement shows each plan's price and the
- * extra transactions of the current cycle so far, which go on the next charge, and the prorated
- * amounts waiting for it. It is not a charge: charges are made when each cycle starts.
+ * partner's price, the extra transactions of the last calendar month that is over, and what
+ * customers added part-way through the cycle owe for the days they had (when fewer than
+ * `PRORATION_MIN_DAYS` were left; otherwise it was charged when they were added). The statement
+ * shows each plan's price and the extra transactions of the current month so far, which go on the
+ * first charge after the month is over, and the prorated amounts waiting for the next. It is not a
+ * charge: charges are made when each cycle starts.
  */
 export const partnerStatementSchema = z.object({
   currency: z.literal(CURRENCY),
-  /** The partner's current cycle, which its customers' transactions are counted in as well. */
+  /**
+   * The calendar month the transactions below are counted in, for the partner and every customer:
+   * from the 1st (or from the day a plan started, in the month it did) to the 1st after. It is not
+   * the partner's cycle: the partner is charged on `nextChargeOn`.
+   */
   period: z.object({ start: z.iso.datetime(), end: z.iso.datetime() }),
+  /**
+   * The day the partner is charged next, `YYYY-MM-DD` (Dominican time), `null` during its trial.
+   * That charge has the plans below and the extra transactions of the last month that is over, not
+   * of the current one.
+   */
+  nextChargeOn: z.iso.date().nullable(),
   /** The partner's own plan: the platform fee, and the transactions it issues itself. */
   platform: statementLineSchema,
   /** The partner's active customers, oldest first. */
@@ -186,7 +197,7 @@ export const partnerStatementSchema = z.object({
     }),
   ),
   totals: z.object({
-    /** Every plan, the prorated amounts waiting, and every extra transaction so far. */
+    /** Every plan, the prorated amounts waiting, and every extra transaction so far this month. */
     monthly: z.number(),
   }),
 });

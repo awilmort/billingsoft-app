@@ -48,6 +48,7 @@ const SUBSCRIPTION: Subscription = {
   charge: { price: 800, discountAmount: 0, total: 800 },
   recommendation: null,
   period: { start: '2026-11-13T04:00:00.000Z', end: '2026-12-13T04:00:00.000Z' },
+  nextChargeOn: null,
   users: { used: 1, limit: 3 },
   transactions: {
     used: 10,

@@ -14,6 +14,7 @@ import { useTestDatabase } from '../../../test/database';
 import { addMembership, createRole, createUser } from '../../../test/fixtures';
 import { operatorClient, type OperatorClient } from '../../../test/operator';
 import { productionTemplate, seedTransactions } from '../../../test/usage';
+import type { OrganizationDocument } from '../../tenancy/organizationResolution';
 import { Organization } from '../organizations/organization.model';
 import { PlatformAuditEvent } from '../platform/platformAuditEvent.model';
 import { BillingCharge } from './billingCharge.model';
@@ -225,14 +226,14 @@ describe('the charge of a plan’s first cycle', () => {
 });
 
 describe('the cycles after it', () => {
-  it('are charged on the same day of each month: the plan, and the extras of the cycle before, at the contracted price', async () => {
+  it('are charged on the same day of each month: the plan, and the extras of the month before, at the contracted price', async () => {
     const context = billingTestApp();
     const issuer = await billingOrganization(context, '131000200');
     const template = await productionTemplate(issuer.admin, issuer.customerId);
-    // Cycle 0 ran from 13 October to 12 November; cycle 1 starts today.
+    // The plan started on 13 October: cycle 1 starts today and carries October's extras.
     const id = await organization('essential', {}, '2026-10-13T12:00:00Z');
     await seedTransactions(issuer.organizationId, template, id, 302, { issuedOn: '2026-10-20' });
-    // Another cycle's transactions are not that one's.
+    // Before the plan started, and in the month after October, are not October's.
     await seedTransactions(issuer.organizationId, template, id, 50, { issuedOn: '2026-10-12' });
     await seedTransactions(issuer.organizationId, template, id, 50, { issuedOn: '2026-11-13' });
 
@@ -246,10 +247,54 @@ describe('the cycles after it', () => {
     ]);
     // 2 × RD$4.75, ITBIS on each line.
     expect(second!.lines[1]).toMatchObject({
-      description: 'Transacciones adicionales × RD$4.75 (13/10/2026 al 12/11/2026)',
+      description: 'Transacciones adicionales × RD$4.75 (13/10/2026 al 31/10/2026)',
       quantity: 2,
     });
     expect(charge).toMatchObject({ cycleStart: '2026-11-13', subtotal: 484.5, itbis: 87.21 });
+  });
+
+  it('carry each calendar month’s extras once, on the first charge after the month is over', async () => {
+    const context = billingTestApp();
+    const issuer = await billingOrganization(context, '131000200');
+    const template = await productionTemplate(issuer.admin, issuer.customerId);
+    // Charged on the 13th since 13 September: the first month is its 18 days, the next a whole one.
+    const id = await organization('essential', {}, '2026-09-13T12:00:00Z');
+    await seedTransactions(issuer.organizationId, template, id, 302, { issuedOn: '2026-09-20' });
+    await seedTransactions(issuer.organizationId, template, id, 303, { issuedOn: '2026-10-05' });
+    // November is not over: its transactions wait for the first charge after it.
+    await seedTransactions(issuer.organizationId, template, id, 305, { issuedOn: '2026-11-05' });
+
+    await generate(id);
+
+    const [first, second, third] = await chargesOf(id);
+    expect(first!.lines.map((line) => line.kind)).toEqual(['plan']);
+    // The first month has the plan's whole 300, though it is shorter than a month: 2 beyond.
+    expect(second!.lines[1]).toMatchObject({
+      quantity: 2,
+      description: 'Transacciones adicionales × RD$4.75 (13/09/2026 al 30/09/2026)',
+    });
+    expect(third!.lines[1]).toMatchObject({
+      quantity: 3,
+      description: 'Transacciones adicionales × RD$4.75 (01/10/2026 al 31/10/2026)',
+    });
+    expect(await chargesOf(id)).toHaveLength(3);
+  });
+
+  it('measure each month against the plan on its own: what was not used in one is not credited to another', async () => {
+    const context = billingTestApp();
+    const issuer = await billingOrganization(context, '131000200');
+    const template = await productionTemplate(issuer.admin, issuer.customerId);
+    const id = await organization('essential', {}, '2026-08-13T12:00:00Z');
+    await seedTransactions(issuer.organizationId, template, id, 100, { issuedOn: '2026-09-20' });
+    await seedTransactions(issuer.organizationId, template, id, 310, { issuedOn: '2026-10-05' });
+
+    await generate(id);
+
+    const charges = await chargesOf(id);
+    // September used 100 of 300 and October 310: ten beyond, not none for having 90 spare.
+    expect(charges.flatMap((charge) => charge.lines).filter((l) => l.kind === 'overage')).toEqual([
+      expect.objectContaining({ quantity: 10 }),
+    ]);
   });
 
   it('charge the extras of an annual plan in the months its year is not charged', async () => {
@@ -327,7 +372,7 @@ describe('a new plan', () => {
 });
 
 describe('a custom contract', () => {
-  it('is charged its price from the day it starts, in full, and the extras of each cycle on the next', async () => {
+  it('is charged its price from the day it starts, in full, and the extras of each month on the next charge', async () => {
     const context = billingTestApp();
     const issuer = await billingOrganization(context, '131000200');
     const template = await productionTemplate(issuer.admin, issuer.customerId);
@@ -346,7 +391,7 @@ describe('a custom contract', () => {
       ['overage', 500],
     ]);
     expect(second!.lines[1]).toMatchObject({
-      description: 'Transacciones adicionales × RD$0.50 (13/10/2026 al 12/11/2026)',
+      description: 'Transacciones adicionales × RD$0.50 (13/10/2026 al 31/10/2026)',
       quantity: 1000,
     });
   });
@@ -892,5 +937,202 @@ describe('listing charges', () => {
     );
     expect(overdue.total).toBe(26);
     expect(overdue.items.every((charge) => charge.overdue)).toBe(true);
+  });
+});
+
+describe('the extras of a plan that ends or is replaced', () => {
+  /**
+   * Ends the plan of `id` with `change`, as any save does, then dates the end: the hook reads the
+   * real clock, the tests live on the test clock's day, 13 November.
+   */
+  async function end(
+    id: Types.ObjectId,
+    change: (organization: OrganizationDocument) => void,
+    endsOn: string,
+  ) {
+    const found = (await Organization.findById(id))!;
+    change(found);
+    await found.save();
+    await Organization.collection.updateOne(
+      { _id: id },
+      { $set: { 'closedContracts.0.endedAt': TODAY, 'closedContracts.0.endsOn': endsOn } },
+    );
+  }
+  const deactivate = (organization: OrganizationDocument) => organization.set('isActive', false);
+  const settlements = () =>
+    BillingCharge.find({ kind: 'settlement' }).sort({ createdAt: 1 }).lean();
+
+  /** An Esencial plan charged since 13 October, with its two charges made. */
+  async function charged() {
+    const context = billingTestApp();
+    const issuer = await billingOrganization(context, '131000200');
+    const template = await productionTemplate(issuer.admin, issuer.customerId);
+    const id = await organization('essential', {}, '2026-10-13T12:00:00Z');
+    const seed = (count: number, issuedOn: string, owner = id) =>
+      seedTransactions(issuer.organizationId, template, owner, count, { issuedOn });
+    await generate(id);
+    return { id, seed, issuer, template };
+  }
+
+  it('is charged when an operator deactivates it: the extras no next charge will carry, today’s included', async () => {
+    const { id, seed } = await charged();
+    // October's 2 extras were on the charge of 13 November; November's are not on any.
+    await seed(302, '2026-10-20');
+    await seed(305, '2026-11-05');
+    await seed(20, '2026-11-13');
+
+    await end(id, deactivate, '2026-11-14');
+    const summary = await run();
+
+    const [charge] = await settlements();
+    expect(summary.created).toBe(1);
+    expect(charge).toMatchObject({ organizationId: id, kind: 'settlement', period: '2026-11' });
+    // 325 in November, 25 beyond the 300 included, at RD$4.75.
+    expect(charge!.lines).toEqual([
+      expect.objectContaining({
+        kind: 'overage',
+        quantity: 25,
+        amount: 118.75,
+        description: expect.stringContaining('(01/11/2026 al 13/11/2026)'),
+      }),
+    ]);
+    expect((await Organization.findById(id))!.closedContracts).toHaveLength(0);
+  });
+
+  it('is charged for the months a voided charge would have carried', async () => {
+    const { id, seed } = await charged();
+    await seed(302, '2026-10-20');
+    await seed(305, '2026-11-05');
+    // The charge of 13 November, which carried October's extras, was cancelled.
+    await BillingCharge.updateOne(
+      { subjectId: id, cycleIndex: 1 },
+      { $set: { isCurrent: false, status: 'void' } },
+    );
+
+    await end(id, deactivate, '2026-11-14');
+    await run();
+
+    const [charge] = await settlements();
+    // October 2 and November 5, each month against its own 300.
+    expect(charge!.lines[0]).toMatchObject({ quantity: 7 });
+    expect(charge!.lines[0]!.description).toContain('(13/10/2026 al 13/11/2026)');
+  });
+
+  it('is charged when its plan is replaced: the old plan’s until the day the new one starts', async () => {
+    const { id, seed } = await charged();
+    await seed(305, '2026-11-05');
+    // On the day the Pro plan starts the new plan counts: those are its own transactions.
+    await seed(10, '2026-11-13');
+
+    await end(
+      id,
+      (organization) => {
+        organization.set('plan', 'pro');
+        organization.set('contract', { monthlyPrice: 800, startedAt: TODAY });
+      },
+      '2026-11-13',
+    );
+    await run();
+
+    const [charge] = await settlements();
+    // November 1 to 12 on Esencial: 305, 5 beyond.
+    expect(charge!.lines[0]).toMatchObject({ quantity: 5, amount: 23.75 });
+    expect(charge!.lines[0]!.description).toContain('(01/11/2026 al 12/11/2026)');
+    // The new plan is charged on its own, in full, and counts from its day.
+    const [plan] = await BillingCharge.find({ subjectId: id, kind: 'monthly', cycleIndex: 0 })
+      .sort({ createdAt: -1 })
+      .lean();
+    expect(plan!.lines[0]).toMatchObject({ kind: 'plan', amount: 800 });
+  });
+
+  it('is charged when it chooses to pay by card instead, which has no extras of its own', async () => {
+    const { id, seed } = await charged();
+    await seed(305, '2026-11-05');
+
+    await end(id, (organization) => organization.set('billing.manual', undefined), '2026-11-13');
+    await run();
+
+    expect((await settlements())[0]!.lines[0]).toMatchObject({ quantity: 5 });
+  });
+
+  it('charges a partner’s customer’s extras to the partner, as a charge of its own', async () => {
+    const context = billingTestApp();
+    const issuer = await billingOrganization(context, '131000200');
+    const template = await productionTemplate(issuer.admin, issuer.customerId);
+    const partner = await organization('partner', {}, '2026-10-13T12:00:00Z');
+    const customer = await customerOf(partner, 'essential');
+    await generate(partner);
+    await seedTransactions(issuer.organizationId, template, customer, 305, {
+      issuedOn: '2026-11-05',
+    });
+
+    await end(customer, deactivate, '2026-11-14');
+    await run();
+
+    const [charge] = await settlements();
+    expect(charge).toMatchObject({ organizationId: partner, kind: 'settlement' });
+    expect(charge!.lines[0]).toMatchObject({ quantity: 5 });
+    expect(charge!.lines[0]!.description).toContain('Cliente essential');
+  });
+
+  it('is charged once, however many times the run is made', async () => {
+    const { id, seed } = await charged();
+    await seed(305, '2026-11-05');
+    await end(id, deactivate, '2026-11-14');
+    const kept = (await Organization.findById(id).lean())!.closedContracts![0]!;
+
+    await run();
+    await run();
+    // A run that failed between the charge and removing the contract finds the charge, not a new one.
+    await Organization.collection.updateOne(
+      { _id: id },
+      { $push: { closedContracts: kept } as never },
+    );
+    await run();
+
+    expect(await settlements()).toHaveLength(1);
+    expect((await Organization.findById(id))!.closedContracts).toHaveLength(0);
+  });
+
+  it('charges nothing when it did not go beyond its plan, and forgets the contract', async () => {
+    const { id, seed } = await charged();
+    await seed(250, '2026-11-05');
+
+    await end(id, deactivate, '2026-11-14');
+    await run();
+
+    expect(await settlements()).toHaveLength(0);
+    expect((await Organization.findById(id))!.closedContracts).toHaveLength(0);
+  });
+
+  it('charges nothing to a paused Organization, like any charge', async () => {
+    const { id, seed } = await charged();
+    await seed(305, '2026-11-05');
+    await Organization.updateOne({ _id: id }, { $set: { 'billing.paused': true } });
+
+    await end(id, deactivate, '2026-11-14');
+    await run();
+
+    expect(await settlements()).toHaveLength(0);
+  });
+
+  it('is never kept for an Organization BillingSoft charges by card: what it issued beyond its plan it bought', async () => {
+    const id = await organization('essential', { billing: { manual: false } });
+
+    const found = (await Organization.findById(id))!;
+    deactivate(found);
+    await found.save();
+
+    expect((await Organization.findById(id))!.closedContracts ?? []).toHaveLength(0);
+  });
+
+  it('stays owed when the Organization pays by card afterwards: it is for transactions already issued', async () => {
+    const { id, seed } = await charged();
+    await seed(305, '2026-11-05');
+    await end(id, deactivate, '2026-11-14');
+    await run();
+
+    const [charge] = await settlements();
+    expect(charge).toMatchObject({ status: 'open', isCurrent: true });
   });
 });

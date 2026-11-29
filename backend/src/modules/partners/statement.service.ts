@@ -1,11 +1,15 @@
 import { CURRENCY, sumPesos, type MonthlyPrices, type PartnerStatement } from '@billingsoft/shared';
+import { dominicanPeriod } from '../../lib/dominicanTime';
 import type { Logger } from '../../lib/logger';
 import type { OrganizationDocument } from '../../tenancy/organizationResolution';
 import { currentOrganizationId } from '../../tenancy/tenantContext';
 import { Organization } from '../organizations/organization.model';
+import { notChargedReason } from '../billing/charges.service';
+import { nextChargeDay } from '../billing/cycles';
 import { currentPrices } from '../billing/planPrices';
 import { billingOf } from '../subscriptions/billing';
-import { cycleAnchorOf, quotaWindow } from '../subscriptions/entitlement';
+import { quotaWindow, usageWindow } from '../billing/usageMonths';
+import { cycleAnchorOf } from '../subscriptions/entitlement';
 import { transactionsInWindows } from '../subscriptions/usage';
 
 export interface PartnerStatementDependencies {
@@ -14,7 +18,7 @@ export interface PartnerStatementDependencies {
 }
 
 /**
- * One plan's line: what `billingOf` says it comes to after `used` transactions this cycle, as a
+ * One plan's line: what `billingOf` says it comes to after `used` transactions this month, as a
  * partner's customer is charged: monthly.
  */
 function lineOf(organization: OrganizationDocument, used: number, prices: MonthlyPrices) {
@@ -56,12 +60,13 @@ export function createPartnerStatement({ logger, now }: PartnerStatementDependen
         currentPrices(),
       ]);
       if (!partner) throw new Error(`Organization ${String(partnerId)} not found`);
-      // The partner is charged once for everything, on its own cycle: its customers' transactions
-      // are counted in the same cycle.
+      // Everyone's transactions are those of this calendar month, or since its plan started if
+      // that was this month; the partner is charged for them once, after the month is over.
       const window = quotaWindow(cycleAnchorOf(partner, false), now());
+      const period = dominicanPeriod(now());
       const windows = [partner, ...customers].map((organization) => ({
         id: organization._id,
-        ...window,
+        ...usageWindow(cycleAnchorOf(organization, false), period),
       }));
       const used = await transactionsInWindows(windows, {
         reason: 'read the usage of a partner and its customers for its statement',
@@ -83,6 +88,9 @@ export function createPartnerStatement({ logger, now }: PartnerStatementDependen
       return {
         currency: CURRENCY,
         period: { start: window.start.toISOString(), end: window.end.toISOString() },
+        nextChargeOn: notChargedReason(partner)
+          ? null
+          : nextChargeDay(cycleAnchorOf(partner, false), now()),
         platform,
         customers: lines,
         totals: {

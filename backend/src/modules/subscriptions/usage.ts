@@ -1,7 +1,7 @@
 import type { Types } from 'mongoose';
 import { runAsPlatform, type PlatformScope } from '../../tenancy/tenantContext';
 import { EcfDocument } from '../documents/ecfDocument.model';
-import { transactionsFilter } from './billing';
+import { transactionsFilter, trialDocumentsFilter } from './billing';
 
 /**
  * The transactions each Organization issued in its own window, in one cross-Organization read
@@ -38,4 +38,13 @@ export const transactionsByOrganization = (
   transactionsInWindows(
     ids.map((id) => ({ id, ...period })),
     scope,
+  );
+
+/**
+ * The production documents `id` issued on its free trial, whenever (platform mode, recorded for
+ * `scope`): the trial's limits count them, and no plan's transactions do.
+ */
+export const trialDocumentsOf = (id: Types.ObjectId, scope: PlatformScope): Promise<number> =>
+  runAsPlatform(scope, () =>
+    EcfDocument.countDocuments({ organizationId: id, ...trialDocumentsFilter() }),
   );

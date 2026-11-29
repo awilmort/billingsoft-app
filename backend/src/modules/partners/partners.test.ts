@@ -675,12 +675,20 @@ describe('adding a customer part-way through the partner’s cycle', () => {
       (await provision({ plan: 'pro' })).body,
     );
 
+    // The test clock is not the database's: the customer's plan started on the day it shows.
+    await Organization.collection.updateOne(
+      { partnerId },
+      { $set: { 'contract.startedAt': context.clock.now() } },
+    );
+
     const subscription = subscriptionResponseSchema.parse(
       (await api(partnerKey, res.organization.id).get('/subscription')).body,
     ).subscription;
     expect(subscription.transactions.included).toBe(1000);
-    // In the partner’s cycle, which began on 22 October.
-    expect(subscription.period.start).toBe('2026-10-22T04:00:00.000Z');
+    // Counted this calendar month, from the day it was added (11 November) to the 1st, whatever
+    // day its partner is charged.
+    expect(subscription.period.start).toBe('2026-11-11T04:00:00.000Z');
+    expect(subscription.period.end).toBe('2026-12-01T04:00:00.000Z');
   });
 
   it('adds the days to the next monthly charge when fewer than 15 are left, and says what it comes to', async () => {

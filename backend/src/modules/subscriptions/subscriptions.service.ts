@@ -22,10 +22,14 @@ import { EcfDocument } from '../documents/ecfDocument.model';
 import { OrganizationMembership } from '../memberships/membership.model';
 import { isPartnerPlan } from '../organizations/apiAccess';
 import { Organization } from '../organizations/organization.model';
+import type { OrganizationDocument } from '../../tenancy/organizationResolution';
 import type { IssuerResolver } from '../billing/issuer';
+import { notChargedReason } from '../billing/charges.service';
+import { nextChargeDay } from '../billing/cycles';
 import { currentPrices } from '../billing/planPrices';
-import { billingOf, transactionsFilter } from './billing';
-import { accessOf, cycleAnchorOf, isPrepaid, lockReasonOf, quotaWindow } from './entitlement';
+import { quotaWindow } from '../billing/usageMonths';
+import { billingOf, transactionsFilter, trialDocumentsFilter } from './billing';
+import { accessOf, cycleAnchorOf, isPrepaid, lockReasonOf } from './entitlement';
 import { createPartnerTrial, startCustomerContracts } from './partnerTrial';
 import { priceChangeNoticeOf } from './priceChangeNotice';
 import { TermsAcceptance, type TERMS_CONTEXTS } from './termsAcceptance.model';
@@ -35,6 +39,28 @@ export interface SubscriptionsDependencies {
   now: () => Date;
   /** Tells BillingSoft's own Organization, which no subscription binds; absent: none is known. */
   issuer?: Pick<IssuerResolver, 'organizationId'>;
+}
+
+/**
+ * The day BillingSoft charges `organization` next: when its paid term ends and renews, if it pays by
+ * card and has not cancelled; the day of the month its plan started, if it pays by transfer;
+ * nothing when nothing is charged to it (`notChargedReason`).
+ */
+function nextChargeOn(
+  organization: OrganizationDocument,
+  prepaid: boolean,
+  instant: Date,
+  issuerId: string | null,
+): string | null {
+  if (prepaid) {
+    const { term } = organization;
+    return term && !term.canceledAt && term.paidThrough > instant
+      ? dominicanDate(term.paidThrough)
+      : null;
+  }
+  return notChargedReason(organization, issuerId)
+    ? null
+    : nextChargeDay(cycleAnchorOf(organization, false), instant);
 }
 
 const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
@@ -66,20 +92,19 @@ export function createSubscriptions({ logger, now, issuer }: SubscriptionsDepend
     if (!organization) throw new Error(`Organization ${String(organizationId())} not found`);
 
     const prepaid = isPrepaid(organization, issuerId);
-    // A partner's customer is charged with its partner, on its cycle, and monthly like it.
+    // A partner's customer is charged with its partner, monthly like it, and locked with it.
     const partner = organization.partnerId
-      ? await Organization.findById(organization.partnerId).select('contract createdAt lock')
+      ? await Organization.findById(organization.partnerId).select('lock')
       : null;
-    // Its cycle: from the day its plan, or its first payment, started, to the same day a month later.
-    const period = quotaWindow(cycleAnchorOf(partner ?? organization, prepaid), instant);
+    // Its transactions are those of this calendar month, or since its plan, or its first payment,
+    // started if that was this month.
+    const period = quotaWindow(cycleAnchorOf(organization, prepaid), instant);
     const billingInterval = partner ? 'monthly' : organization.billingInterval;
-    const issued = await EcfDocument.countDocuments(transactionsFilter(period));
 
     const { plan, term } = organization;
     // A partner and its customers share the partner's trial, and its limits and lock.
     const trial = prepaid ? null : await partnerTrial.of(organization);
     const trialEndsAt = trial?.endsAt ?? organization.trialEndsAt;
-    const billing = billingOf({ ...organization.toObject(), billingInterval }, issued, prices);
     const locked = lockReasonOf(organization, partner);
     const access = locked
       ? { status: 'locked' as const, lockedReason: locked }
@@ -93,6 +118,12 @@ export function createSubscriptions({ logger, now, issuer }: SubscriptionsDepend
               status:
                 trialEndsAt && trialEndsAt > instant ? ('trial' as const) : ('active' as const),
             };
+    // On the trial it is the trial's own documents (marked when issued) that are counted; after it,
+    // the transactions of the plan in this period.
+    const issued = await EcfDocument.countDocuments(
+      access.status === 'trial' ? trialDocumentsFilter() : transactionsFilter(period),
+    );
+    const billing = billingOf({ ...organization.toObject(), billingInterval }, issued, prices);
     const trialUsage =
       trial?.role === 'partner' && !trial.ended ? await partnerTrial.usage(trial.partner) : null;
     return {
@@ -147,6 +178,7 @@ export function createSubscriptions({ logger, now, issuer }: SubscriptionsDepend
             })
           : null,
       period: { start: period.start.toISOString(), end: period.end.toISOString() },
+      nextChargeOn: nextChargeOn(organization, prepaid, instant, issuerId),
       users: { used: users, limit: billing.terms?.users ?? null },
       transactions: {
         used: issued,

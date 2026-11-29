@@ -11,7 +11,7 @@ import type { LegalDocument } from '@/content/legal/types';
  * checkout and the sign-up say they accept: keep them in step with what the product does.
  */
 export const TERMS_OF_SERVICE: LegalDocument = {
-  updated: '2026-11-19',
+  updated: '2026-11-29',
   es: [
     {
       heading: 'Aceptación',
@@ -73,13 +73,13 @@ export const TERMS_OF_SERVICE: LegalDocument = {
     {
       heading: 'Transacciones y transacciones adicionales',
       paragraphs: [
-        'Cada plan incluye una cantidad de transacciones por cada periodo mensual de cobro. Cuando se agotan, la organización puede comprar transacciones adicionales: se pagan por adelantado, se acreditan al confirmarse el pago, no vencen y se usan solo cuando las del plan se agotan. Sin transacciones disponibles no se emiten más comprobantes hasta que se compren más o empiece un nuevo periodo.',
+        'Cada plan incluye una cantidad de transacciones por cada mes calendario. Las transacciones se reinician el día 1 de cada mes, sin importar el día en que se cobra el plan; el mes en que empieza un plan tiene todas sus transacciones, aunque queden pocos días. Los comprobantes que la organización emite a producción durante la prueba gratuita no se descuentan de las transacciones de su plan. Cuando se agotan, la organización puede comprar transacciones adicionales: se pagan por adelantado, se acreditan al confirmarse el pago, no vencen y se usan solo cuando las del plan se agotan. Sin transacciones disponibles no se emiten más comprobantes hasta que se compren más o empiece un nuevo mes. Las organizaciones cuyo plan se paga por transferencia, por contrato o a través de un proveedor no se bloquean: las transacciones adicionales de cada mes se cobran en el primer cobro después de que el mes termina y, si el plan termina o cambia, en un cobro aparte.',
       ],
     },
     {
       heading: 'Cambios de plan',
       paragraphs: [
-        'Cambiar de plan se cobra completo desde el día del cambio, y el ciclo de pago empieza ese día. No hay prorrateo ni crédito por el plan anterior.',
+        'Cambiar de plan se cobra completo desde el día del cambio, y el ciclo de pago empieza ese día; el plan nuevo empieza ese día con todas sus transacciones. No hay prorrateo ni crédito por el plan anterior.',
       ],
     },
     {
@@ -198,13 +198,13 @@ export const TERMS_OF_SERVICE: LegalDocument = {
     {
       heading: 'Transactions and extra transactions',
       paragraphs: [
-        'Each plan includes a number of transactions for each monthly billing period. When they run out, the organization can buy extra transactions: they are paid in advance, credited when the payment is confirmed, never expire and are used only when the plan’s run out. With no transactions available, no more documents are issued until more are bought or a new period begins.',
+        'Each plan includes a number of transactions for each calendar month. Transactions start again on the 1st of every month, whichever day the plan is charged; the month a plan starts in has all of its transactions, even if few days are left. Documents the organization issues to production during the free trial are not taken from its plan’s transactions. When they run out, the organization can buy extra transactions: they are paid in advance, credited when the payment is confirmed, never expire and are used only when the plan’s run out. With no transactions available, no more documents are issued until more are bought or a new month begins. Organizations whose plan is paid by bank transfer, by contract or through a provider are not blocked: each month’s extra transactions are charged in the first charge after the month ends and, if the plan ends or changes, in a charge of their own.',
       ],
     },
     {
       heading: 'Plan changes',
       paragraphs: [
-        'Changing plan is charged in full from the day of the change, and the billing cycle starts that day. There is no proration and no credit for the previous plan.',
+        'Changing plan is charged in full from the day of the change, and the billing cycle starts that day; the new plan starts that day with all of its transactions. There is no proration and no credit for the previous plan.',
       ],
     },
     {

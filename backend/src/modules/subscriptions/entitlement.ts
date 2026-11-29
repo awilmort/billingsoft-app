@@ -8,12 +8,12 @@ import {
   type SubscriptionStatus,
 } from '@billingsoft/shared';
 import { addDays, addMonths, dominicanDate, dominicanMidnight } from '../../lib/dominicanTime';
-import { cycleIndexAt, cycleWindow } from '../billing/cycles';
 
 /**
  * The pure rules of an Organization that BillingSoft charges directly, in advance, by card (shared
- * `prepaid.ts`): whether it is one, what it may do now, the period its transactions are counted
- * in, and what a payment does to its term. No I/O, so each is tested directly.
+ * `prepaid.ts`): whether it is one, what it may do now, and what a payment does to its term (the
+ * month its transactions are counted in is `billing/usageMonths.ts`). No I/O, so each is tested
+ * directly.
  */
 
 /**
@@ -107,14 +107,6 @@ export const cycleAnchorOf = (
 ): Date =>
   (prepaid ? organization.term?.anchorAt : organization.contract?.startedAt) ??
   organization.createdAt;
-
-/**
- * The period its transactions are counted in: a month from one anniversary of `anchorAt` to the
- * next, in Dominican time (the cycle `now` is in, `cycles.ts`). An annual plan's transactions are
- * monthly too. The end is exclusive.
- */
-export const quotaWindow = (anchorAt: Date, now: Date): { start: Date; end: Date } =>
-  cycleWindow(anchorAt, Math.max(0, cycleIndexAt(anchorAt, now)));
 
 /**
  * The term after a payment of `paidAt` for `periodMonths`. A payment that continues the term it

@@ -83,7 +83,13 @@ describe('what a customer owes for the days left in the partner’s cycle', () =
 
 describe('the lines of a partner’s customers', () => {
   const lines = (customers: { customer: never; used: number }[], index = 1) =>
-    customerLines({ customers, anchor: ANCHOR, index, prices: PRICES });
+    customerLines({
+      customers,
+      anchor: ANCHOR,
+      index,
+      extrasPeriod: index === 0 ? null : '2026-11',
+      prices: PRICES,
+    });
 
   it('are one for each plan with the customers on it, whoever they are', () => {
     const result = lines([
@@ -116,7 +122,7 @@ describe('the lines of a partner’s customers', () => {
     expect(result[1]!.description).toContain('Personalizado de 35,000 transacciones');
   });
 
-  it('add the extra transactions of the cycle before up by their price, whoever issued them', () => {
+  it('add the extra transactions of the month before up by their price, whoever issued them', () => {
     const result = lines([
       { customer: customer('essential'), used: 302 },
       { customer: customer('essential'), used: 303 },
@@ -130,7 +136,7 @@ describe('the lines of a partner’s customers', () => {
       [5, 23.75],
       [1, 2.4],
     ]);
-    expect(extras[0]!.description).toContain('× RD$4.75 (22/10/2026 al 21/11/2026)');
+    expect(extras[0]!.description).toContain('× RD$4.75 (01/11/2026 al 30/11/2026)');
   });
 });
 

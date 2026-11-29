@@ -95,6 +95,7 @@ export function createCancellationRequests({
 
       await send(await billingRecipient(organization), 'Recibimos su solicitud de cancelación', [
         `Recibimos la solicitud de cancelar el plan de ${organization.razonSocial}. Una persona de BillingSoft la revisará y le confirmará la fecha en que termina, normalmente al cierre del período que ya está en curso.`,
+        'Las transacciones adicionales que haya emitido y que aún no se hayan cobrado se cobrarán en un último cobro.',
         'Mientras tanto su plan sigue funcionando. Si cambia de opinión, puede retirar la solicitud desde su panel.',
       ]);
       const { notifyEmail } = await getBillingSettings();

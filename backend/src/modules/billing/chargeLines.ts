@@ -7,11 +7,12 @@ import {
   type MonthlyPrices,
   type PlanId,
 } from '@billingsoft/shared';
-import { addDays, daysBetween, dominicanDate } from '../../lib/dominicanTime';
+import { addDays, daysBetween, dominicanDate, periodBounds } from '../../lib/dominicanTime';
 import type { OrganizationDocument } from '../../tenancy/organizationResolution';
 import { billingOf } from '../subscriptions/billing';
 import { dayEs, fromCents, pesos, toCents } from './chargeMath';
 import { cycleIndexAt, cycleStartDate, cycleWindow } from './cycles';
+import type { UsageWindow } from './usageMonths';
 
 /**
  * The lines of BillingSoft's charges, as pure functions of the Organizations and the prices (no
@@ -58,6 +59,39 @@ const asCustomer = (customer: Chargeable): Chargeable => ({
   billingInterval: 'monthly',
 });
 
+/** What an Organization issued in a stretch of a month: where it was counted, and how many. */
+export interface MonthUsage {
+  window: UsageWindow;
+  used: number;
+}
+
+/**
+ * The line for the transactions beyond what a plan includes in `months`, which are over: each
+ * month is measured against the plan's transactions on its own (what was not used in one is not
+ * credited to another). `null` when there are none, or the plan includes none to go beyond.
+ */
+export function extrasLine(
+  billing: Pick<ReturnType<typeof billingOf>, 'allowance' | 'overageUnitPrice'>,
+  months: MonthUsage[],
+  subject?: string,
+): ChargeLine | null {
+  const { allowance, overageUnitPrice } = billing;
+  if (!allowance || !overageUnitPrice || months.length === 0) return null;
+  const extra = months.reduce(
+    (total, { used }) => total + Math.max(0, used - allowance.transactions),
+    0,
+  );
+  if (extra === 0) return null;
+  const first = months[0]!.window;
+  const last = months[months.length - 1]!.window;
+  return {
+    kind: 'overage',
+    description: `Transacciones adicionales${subject ? ` de ${subject}` : ''} × ${pesos(overageUnitPrice)} (${cycleLabel(first.start, last.end)})`,
+    quantity: extra,
+    amount: overageAmountFor(allowance, extra),
+  };
+}
+
 export interface PlanLinesInput {
   organization: Chargeable;
   /** How it is charged: monthly, or a year at a time on the day of every twelfth cycle. */
@@ -65,23 +99,22 @@ export interface PlanLinesInput {
   anchor: Date;
   /** The cycle charged, from 0. */
   index: number;
-  /** The transactions of the cycles before this charge, oldest first. */
-  used: number[];
+  /** The months, over by now, whose transactions beyond the plan's this charge carries. */
+  months: MonthUsage[];
   prices: MonthlyPrices;
 }
 
 /**
  * The lines of one Organization's own plan in cycle `index` of `anchor`: the plan, charged in full
  * on the day the cycle starts (a year's price on the day of every twelfth, when it is charged by
- * the year), and the transactions of the cycles in `used` beyond what the plan includes, which are
- * known by now.
+ * the year), and the transactions of `months` beyond what the plan includes.
  */
 export function planLines({
   organization,
   interval,
   anchor,
   index,
-  used,
+  months,
   prices,
 }: PlanLinesInput): ChargeLine[] {
   const billing = billingOf(
@@ -120,25 +153,15 @@ export function planLines({
     });
   }
 
-  const included = billing.allowance?.transactions ?? 0;
-  const extra = used.reduce((total, count) => total + Math.max(0, count - included), 0);
-  if (billing.allowance && extra > 0 && billing.overageUnitPrice) {
-    const first = cycleWindow(anchor, index - used.length);
-    const last = cycleWindow(anchor, index - 1);
-    lines.push({
-      kind: 'overage',
-      description: `Transacciones adicionales × ${pesos(billing.overageUnitPrice)} (${cycleLabel(first.start, last.end)})`,
-      quantity: extra,
-      amount: overageAmountFor(billing.allowance, extra),
-    });
-  }
+  const extras = extrasLine(billing, months);
+  if (extras) lines.push(extras);
   return lines;
 }
 
-/** A partner's customer and what it issued in the cycle before, for the lines of a charge. */
+/** A partner's customer and what it issued in the month whose extras a charge carries. */
 export interface CustomerUsage {
   customer: Chargeable;
-  /** Its transactions in the cycle before the one charged. */
+  /** Its transactions in that month (from the day its plan started, if that was in it). */
   used: number;
 }
 
@@ -146,18 +169,21 @@ export interface CustomerLinesInput {
   customers: CustomerUsage[];
   anchor: Date;
   index: number;
+  /** The month, over by now, whose extra transactions the charge carries; none on the first. */
+  extrasPeriod: string | null;
   prices: MonthlyPrices;
 }
 
 /**
  * The lines of a partner's customers in cycle `index`: one for each plan they use, at the price
  * the partner pays for it, with the number of customers on it as its quantity; and one for the
- * extra transactions of the cycle before at each price, with how many as its quantity.
+ * extra transactions of the month before at each price, with how many as its quantity.
  */
 export function customerLines({
   customers,
   anchor,
   index,
+  extrasPeriod,
   prices,
 }: CustomerLinesInput): ChargeLine[] {
   const window = cycleWindow(anchor, index);
@@ -191,7 +217,12 @@ export function customerLines({
         });
       }
     }
-    if (billing.allowance && billing.overageUnitPrice && used > billing.allowance.transactions) {
+    if (
+      extrasPeriod &&
+      billing.allowance &&
+      billing.overageUnitPrice &&
+      used > billing.allowance.transactions
+    ) {
       const extra = used - billing.allowance.transactions;
       extras.set(billing.overageUnitPrice, (extras.get(billing.overageUnitPrice) ?? 0) + extra);
     }
@@ -204,11 +235,11 @@ export function customerLines({
       discount: { ...line.discount, amount: fromCents(toCents(discountUnit) * line.quantity) },
     }),
   }));
-  const previous = cycleWindow(anchor, index - 1);
+  const month = extrasPeriod ? periodBounds(extrasPeriod) : null;
   for (const [unitPrice, extra] of extras) {
     lines.push({
       kind: 'overage',
-      description: `Transacciones adicionales de clientes × ${pesos(unitPrice)} (${cycleLabel(previous.start, previous.end)})`,
+      description: `Transacciones adicionales de clientes × ${pesos(unitPrice)} (${cycleLabel(month!.start, month!.end)})`,
       quantity: extra,
       amount: fromCents(toCents(unitPrice) * extra),
     });

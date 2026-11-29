@@ -20,7 +20,8 @@ const line = (overrides: Partial<PartnerStatement['platform']> = {}) => ({
 
 const STATEMENT: PartnerStatement = {
   currency: 'DOP',
-  period: { start: '2026-11-13T04:00:00.000Z', end: '2026-12-13T04:00:00.000Z' },
+  period: { start: '2026-11-01T04:00:00.000Z', end: '2026-12-01T04:00:00.000Z' },
+  nextChargeOn: '2026-12-13',
   platform: line({
     plan: 'partner',
     charge: { price: 1500, discountAmount: 0, total: 1500 },
@@ -72,10 +73,11 @@ describe('PartnerStatementView', () => {
     ).toBeDefined();
   });
 
-  it('names the cycle it is for: from the day the partner’s plan started to the day before the next', () => {
+  it('names the month its transactions are counted in, and the day the partner is charged next', () => {
     renderWithProviders(<PartnerStatementView statement={STATEMENT} />);
 
-    expect(screen.getByText(/Ciclo en curso: del 13 nov\.? al 12 dic\.?/)).toBeDefined();
+    expect(screen.getByText(/Transacciones contadas del 1 nov\.? al 30 nov\.?/)).toBeDefined();
+    expect(screen.getByText(/Su próximo cobro es el 13 dic/)).toBeDefined();
   });
 
   it('shows what a customer added part-way through the cycle owes for its days, on its line', () => {

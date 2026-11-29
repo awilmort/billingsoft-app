@@ -38,6 +38,12 @@ const documentSchema = new Schema(
     customerId: { type: Schema.Types.ObjectId, ref: 'Customer' },
     /** The NCF of the document it modifies or replaces (`NCFModificado`), e.g. a note's. */
     referencedNcf: { type: String },
+    /**
+     * Issued to production while the Organization (or its partner) was on its free trial. Set once,
+     * when it is issued, and only ever `true`: such a document counts toward the trial's own limits
+     * and never against the transactions of a paid plan, or as an extra one.
+     */
+    trial: { type: Boolean },
     /** The integrator's own identifier for it (a POS ticket number), sent through the API. */
     externalRef: { type: String, trim: true, maxlength: 100 },
     /** `MontoTotal`, DOP. */

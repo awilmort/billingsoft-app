@@ -1,6 +1,11 @@
 import { pricedPlanOf, type ChargeLine, type RunBillingResponse } from '@billingsoft/shared';
 import mongoose, { type HydratedDocument, type Types } from 'mongoose';
-import { addDays, dominicanDate } from '../../lib/dominicanTime';
+import {
+  addDays,
+  dominicanDate,
+  dominicanMidnight,
+  dominicanPeriod,
+} from '../../lib/dominicanTime';
 import type { EmailSender } from '../../lib/email';
 import { brandedEmail } from '../../lib/emailLayout';
 import { AppError } from '../../lib/errors';
@@ -8,15 +13,24 @@ import type { Logger } from '../../lib/logger';
 import type { OrganizationDocument } from '../../tenancy/organizationResolution';
 import { isPartnerPlan } from '../organizations/apiAccess';
 import { Organization } from '../organizations/organization.model';
+import { billingOf } from '../subscriptions/billing';
 import { cycleAnchorOf, isPrepaid } from '../subscriptions/entitlement';
 import { transactionsInWindows } from '../subscriptions/usage';
 import { BillingCharge, type BillingChargeAttributes } from './billingCharge.model';
 import { BillingPayment } from './billingPayment.model';
-import { customerLines, planLines, prorationLines } from './chargeLines';
+import {
+  customerLines,
+  extrasLine,
+  planLines,
+  prorationLines,
+  type MonthUsage,
+} from './chargeLines';
 import { chargeTotals, periodLabelEs, pesos } from './chargeMath';
 import { nextSequence } from './counter.model';
 import { cycleIndexAt, cycleStartDate, cycleWindow } from './cycles';
 import { releaseOverdueLock } from './locks';
+import type { ClosedContract } from './contractClosing';
+import { extrasPeriodOf, nextPeriod, periodsFrom, usageWindow } from './usageMonths';
 import { closeTransfers } from './transferRequest.model';
 import { currentPrices } from './planPrices';
 import { billingRecipient } from './recipient';
@@ -50,7 +64,8 @@ export function notChargedReason(
 /** What identifies a charge, so that making it twice makes it once. */
 type Identity =
   | { kind: 'monthly'; subject: OrganizationDocument; index: number }
-  | { kind: 'proration'; customerId: Types.ObjectId };
+  | { kind: 'proration'; customerId: Types.ObjectId }
+  | { kind: 'settlement'; subjectId: Types.ObjectId; startedAt: Date; period: string };
 
 /** The day the plan started, which every cycle after starts on again. */
 const anchorOf = (organization: OrganizationDocument): Date => cycleAnchorOf(organization, false);
@@ -86,12 +101,44 @@ export interface GenerateOptions {
 /**
  * BillingSoft's own charges (BILLINGSOFT_ARCHITECTURE.md §4.6) for everything not paid by card, which
  * charges itself: every plan is charged in advance, on the day it starts and the same day every
- * month after (`cycles.ts`), with the extra transactions of the cycle before. The run makes each
+ * month after (`cycles.ts`), with the extra transactions of the calendar month before
+ * (`usageMonths.ts`). The run makes each
  * charge when its cycle has started, once (idempotent, so running again, or after the server was
  * down, makes only what is missing); a partner is charged for its customers' plans too. A charge is
  * an amount to collect; the e-CF is issued when a payment is recorded.
  */
 export function createCharges({ logger, now, emailSender, appOrigin }: ChargesDependencies) {
+  /** What names a charge, so that making it twice makes it once, and the period it is for. */
+  function describe(identity: Identity): {
+    key: Record<string, unknown>;
+    cycleStart?: string;
+    period: string;
+  } {
+    switch (identity.kind) {
+      case 'monthly': {
+        const anchorAt = anchorOf(identity.subject);
+        const cycleStart = cycleStartDate(anchorAt, identity.index);
+        return {
+          key: { subjectId: identity.subject._id, anchorAt, cycleIndex: identity.index },
+          cycleStart,
+          period: cycleStart.slice(0, 7),
+        };
+      }
+      case 'proration':
+        return {
+          key: { externalKey: `proration:${String(identity.customerId)}` },
+          period: dominicanPeriod(now()),
+        };
+      case 'settlement':
+        return {
+          key: {
+            externalKey: `settlement:${String(identity.subjectId)}:${identity.startedAt.getTime()}`,
+          },
+          period: identity.period,
+        };
+    }
+  }
+
   /** The id of BillingSoft's own Organization, named by the RNC the API was told. */
   async function issuerOrganizationId(rnc?: string): Promise<string | null> {
     if (!rnc) return null;
@@ -106,15 +153,22 @@ export function createCharges({ logger, now, emailSender, appOrigin }: ChargesDe
     if (!organization || !to) return false;
     try {
       const { paymentInstructions, receiptPhone } = await getBillingSettings();
+      const settlement = charge.kind === 'settlement';
       await emailSender.send(
         brandedEmail(
           to,
-          `Cobro ${charge.number} — ${periodLabelEs(charge.period)}`,
+          settlement
+            ? `Cobro ${charge.number} — transacciones adicionales`
+            : `Cobro ${charge.number} — ${periodLabelEs(charge.period)}`,
           {
             preheader: `Total a pagar ${pesos(charge.total)}, hasta el ${charge.dueDate}.`,
-            heading: `Cobro de ${periodLabelEs(charge.period)}`,
+            heading: settlement
+              ? 'Cobro de transacciones adicionales'
+              : `Cobro de ${periodLabelEs(charge.period)}`,
             paragraphs: [
-              `Este es el detalle de la suscripción de ${organization.razonSocial} a BillingSoft.`,
+              settlement
+                ? `Un plan de ${organization.razonSocial} terminó o cambió. Este cobro es por las transacciones que emitió más allá de las que incluía, y que ningún cobro mensual va a incluir.`
+                : `Este es el detalle de la suscripción de ${organization.razonSocial} a BillingSoft.`,
               ...charge.lines.map(
                 (line) =>
                   `${line.description}${line.quantity > 1 ? ` — cantidad: ${line.quantity}` : ''}: ${pesos(line.amount)}`,
@@ -159,19 +213,14 @@ export function createCharges({ logger, now, emailSender, appOrigin }: ChargesDe
     );
     if (totals.total <= 0) return { document: null, created: false };
 
-    const monthly = identity.kind === 'monthly';
-    const anchorAt = monthly ? anchorOf(identity.subject) : undefined;
-    const key = monthly
-      ? { subjectId: identity.subject._id, anchorAt, cycleIndex: identity.index }
-      : { externalKey: `proration:${String(identity.customerId)}` };
-    const start = monthly ? cycleStartDate(anchorAt!, identity.index) : dominicanDate(now());
+    const { key, cycleStart, period } = describe(identity);
     const body = {
       organizationId: payer._id,
       number: `COB-${String(await nextSequence('billingCharge')).padStart(6, '0')}`,
       kind: identity.kind,
       ...key,
-      ...(monthly && { cycleStart: start }),
-      period: start.slice(0, 7),
+      ...(cycleStart && { cycleStart }),
+      period,
       lines,
       ...totals,
       tax: settings.tax,
@@ -207,7 +256,7 @@ export function createCharges({ logger, now, emailSender, appOrigin }: ChargesDe
 
   /**
    * Makes the charges `unit`'s plan is owed for the cycles that have started and have none: the
-   * plan, and the extras of the cycle before. A partner is charged once a month for everything: its
+   * plan, and the extras of the calendar month before. A partner is charged once a month for everything: its
    * platform fee, the plan of each of its active customers (one line for each plan, with how many
    * are on it) and what its new customers owe for the days they were added part-way through its
    * cycle, if that was left for this charge. A customer joins the first charge that starts after it
@@ -268,11 +317,14 @@ export function createCharges({ logger, now, emailSender, appOrigin }: ChargesDe
       const owing = partner
         ? await Organization.find({ partnerId: unit._id, pendingProration: { $exists: true } })
         : [];
-      // The extras of the cycle before, which is over: they are known by now.
-      const previous = index > 0 ? cycleWindow(anchor, index - 1) : null;
-      const used = previous
+      // The extras of the calendar month before the cycle starts, which is over: each member's
+      // transactions are counted from the day its own plan started, if that was in it.
+      const extrasPeriod = extrasPeriodOf(anchor, index);
+      const windowOf = (member: OrganizationDocument) =>
+        usageWindow(cycleAnchorOf(member, false), extrasPeriod!);
+      const used = extrasPeriod
         ? await transactionsInWindows(
-            [unit, ...customers].map((member) => ({ id: member._id, ...previous })),
+            [unit, ...customers].map((member) => ({ id: member._id, ...windowOf(member) })),
             { reason: 'charge an Organization for a cycle', actor: options.actor, logger },
           )
         : new Map<string, number>();
@@ -282,7 +334,9 @@ export function createCharges({ logger, now, emailSender, appOrigin }: ChargesDe
           interval: unit.billingInterval,
           anchor,
           index,
-          used: previous ? [used.get(String(unit._id)) ?? 0] : [],
+          months: extrasPeriod
+            ? [{ window: windowOf(unit), used: used.get(String(unit._id)) ?? 0 }]
+            : [],
           prices,
         }),
         ...customerLines({
@@ -292,6 +346,7 @@ export function createCharges({ logger, now, emailSender, appOrigin }: ChargesDe
           })),
           anchor,
           index,
+          extrasPeriod,
           prices,
         }),
         ...prorationLines(owing.map((customer) => customer.pendingProration!)),
@@ -313,6 +368,129 @@ export function createCharges({ logger, now, emailSender, appOrigin }: ChargesDe
         reason: latest ? ('exists' as const) : ('nothing_to_charge' as const),
       }),
     };
+  }
+
+  /**
+   * The first month (`YYYY-MM`) of the contract `closed` that no charge carries the extra
+   * transactions of yet. A charge carries the month before its cycle starts, so it is the month
+   * after the last one a charge carried; the month the contract started in when none did. Voided
+   * charges carried nothing. A partner's customer is in its partner's charges, from the first
+   * cycle that started after it was added.
+   */
+  async function firstUnbilledPeriod(
+    unit: OrganizationDocument,
+    closed: ClosedContract,
+  ): Promise<string> {
+    const started = dominicanPeriod(closed.startedAt);
+    if (unit.partnerId) {
+      const partner = await Organization.findById(unit.partnerId);
+      if (!partner) return started;
+      const anchorAt = cycleAnchorOf(partner, false);
+      const last = await BillingCharge.findOne({
+        subjectId: partner._id,
+        anchorAt,
+        kind: 'monthly',
+        isCurrent: true,
+        cycleStart: { $lte: dominicanDate(closed.endedAt) },
+      }).sort({ cycleIndex: -1 });
+      const carried =
+        !!last?.cycleStart &&
+        (last.cycleIndex ?? 0) >= 1 &&
+        unit.createdAt < dominicanMidnight(last.cycleStart);
+      return carried ? nextPeriod(extrasPeriodOf(anchorAt, last!.cycleIndex!)!) : started;
+    }
+    const last = await BillingCharge.findOne({
+      subjectId: unit._id,
+      anchorAt: closed.startedAt,
+      kind: 'monthly',
+      isCurrent: true,
+    }).sort({ cycleIndex: -1 });
+    return last && (last.cycleIndex ?? 0) >= 1
+      ? nextPeriod(extrasPeriodOf(closed.startedAt, last.cycleIndex!)!)
+      : started;
+  }
+
+  /**
+   * Charges the transactions `unit` issued beyond the plan of `closed`, which ended, in a charge of
+   * its own: every month from the first no charge carries to the day it ended, each against what
+   * the plan included, the day it ended included if it was deactivated. To the payer: the
+   * Organization, or its partner. Nothing is charged to a payer on a trial or paused, nor when
+   * there are no extras. Once for each contract: the charge is named by it.
+   */
+  async function settleOne(
+    unit: OrganizationDocument,
+    closed: ClosedContract,
+    options: GenerateOptions,
+  ): Promise<ChargeDocument | null> {
+    const payer = unit.partnerId ? await Organization.findById(unit.partnerId) : unit;
+    if (
+      !payer ||
+      payer.trialEndsAt ||
+      (options.respectPause && payer.billing?.paused) ||
+      (options.issuerId && String(payer._id) === options.issuerId)
+    ) {
+      return null;
+    }
+    const lastPeriod = addDays(closed.endsOn, -1).slice(0, 7);
+    const until = dominicanMidnight(closed.endsOn);
+    const months: MonthUsage[] = [];
+    for (const period of periodsFrom(await firstUnbilledPeriod(unit, closed), lastPeriod)) {
+      const window = usageWindow(closed.startedAt, period, until);
+      if (window.end <= window.start) continue;
+      const counts = await transactionsInWindows([{ id: unit._id, ...window }], {
+        reason: 'settle the transactions of a plan that ended',
+        actor: options.actor,
+        logger,
+      });
+      months.push({ window, used: counts.get(String(unit._id)) ?? 0 });
+    }
+    const billing = billingOf(
+      {
+        plan: closed.plan,
+        billingInterval: 'monthly',
+        partnerId: unit.partnerId,
+        contract: {
+          monthlyPrice: closed.monthlyPrice,
+          ...(closed.transactions && { transactions: closed.transactions }),
+          startedAt: closed.startedAt,
+        },
+      },
+      0,
+      await currentPrices(),
+    );
+    const line = extrasLine(billing, months, unit.razonSocial);
+    if (!line) return null;
+    const { document, created } = await persist(
+      { kind: 'settlement', subjectId: unit._id, startedAt: closed.startedAt, period: lastPeriod },
+      payer,
+      [line],
+      options,
+    );
+    return created ? document : null;
+  }
+
+  /**
+   * Settles the contracts `unit` had that ended (`Organization.closedContracts`), oldest first,
+   * and answers the charges it made. Each is kept until it is settled: a failure leaves it for the
+   * next run, and the charge being named by its contract, settling twice makes one.
+   */
+  async function settle(
+    unit: OrganizationDocument,
+    options: GenerateOptions,
+  ): Promise<ChargeDocument[]> {
+    const made: ChargeDocument[] = [];
+    const closing = [...(unit.closedContracts ?? [])].sort(
+      (a, b) => a.startedAt.getTime() - b.startedAt.getTime(),
+    );
+    for (const closed of closing) {
+      const charge = await settleOne(unit, closed, options);
+      if (charge) made.push(charge);
+      await Organization.updateOne(
+        { _id: unit._id },
+        { $pull: { closedContracts: { startedAt: closed.startedAt } } },
+      );
+    }
+    return made;
   }
 
   /**
@@ -375,6 +553,17 @@ export function createCharges({ logger, now, emailSender, appOrigin }: ChargesDe
         } catch (err) {
           summary.failed++;
           logger.warn({ err, organizationId: String(unit._id) }, 'Could not charge');
+        }
+      }
+      // What plans that ended, or were replaced, issued beyond what they included, which no next
+      // charge will carry: whether or not the Organization is still active.
+      const closing = await Organization.find({ 'closedContracts.0': { $exists: true } });
+      for (const unit of closing) {
+        try {
+          summary.created += (await settle(unit, { actor, respectPause: true, issuerId })).length;
+        } catch (err) {
+          summary.failed++;
+          logger.warn({ err, organizationId: String(unit._id) }, 'Could not settle');
         }
       }
       return summary;

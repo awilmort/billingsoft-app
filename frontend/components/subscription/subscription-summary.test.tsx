@@ -17,6 +17,7 @@ const SUBSCRIPTION: Subscription = {
   charge: { price: 8640, discountAmount: 0, total: 8640 },
   recommendation: null,
   period: { start: '2026-11-01T04:00:00.000Z', end: '2026-12-01T04:00:00.000Z' },
+  nextChargeOn: null,
   users: { used: 2, limit: 3 },
   transactions: {
     used: 100,
@@ -40,8 +41,21 @@ describe('SubscriptionSummary', () => {
     expect(screen.getByText('Plan Pro · pago anual')).toBeDefined();
     expect(screen.getByText('2 de 3')).toBeDefined();
     expect(screen.getByText('100 de 1000')).toBeDefined();
-    expect(screen.getByText(/Se reinicia el/)).toBeDefined();
+    expect(screen.getByText(/Las transacciones de su plan se reinician el 1 dic/)).toBeDefined();
     expect(screen.queryByText(/transacciones? adicional/)).toBeNull();
+  });
+
+  it('tells the day the plan is charged apart from the day its transactions start again', () => {
+    show({ nextChargeOn: '2026-12-28' });
+
+    const note = screen.getByText(/se reinician el 1 dic/);
+    expect(note.textContent).toContain('Su plan se cobra el 28 dic');
+  });
+
+  it('tells a trial that its documents are not taken from the plan', () => {
+    show({ status: 'trial', trialEndsAt: '2026-12-01T04:00:00.000Z' });
+
+    expect(screen.getByText(/no se descuentan de su plan/)).toBeDefined();
   });
 
   it('warns close to the limit, without alarm', () => {
@@ -75,7 +89,7 @@ describe('SubscriptionSummary', () => {
 
     expect(
       screen.getByText(
-        'Le quedan 900 transacciones incluidas en este período. Cada transacción adicional cuesta RD$2.40.',
+        'Le quedan 900 transacciones incluidas este mes. Cada transacción adicional cuesta RD$2.40.',
       ),
     ).toBeDefined();
   });

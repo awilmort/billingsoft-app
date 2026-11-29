@@ -66,7 +66,7 @@ export const PRICE_CHANGE_MIN_NOTICE_DAYS = 30;
  * The version of the terms and conditions an Organization accepts, named by the day it took effect.
  * Changing the text changes this, and every Organization is asked to accept again.
  */
-export const TERMS_VERSION = '2026-11-19';
+export const TERMS_VERSION = '2026-11-29';
 
 /** What a person agrees to by ticking the box: it must be `true`. */
 export const acceptTermsSchema = z.literal(true, {

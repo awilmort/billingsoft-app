@@ -559,14 +559,16 @@ export const priceChangeNoticeSchema = z.object({
 export type PriceChangeNotice = z.infer<typeof priceChangeNoticeSchema>;
 
 /**
- * An Organization's subscription and what it has used of it in its current cycle (Dominican time).
- * One BillingSoft charges directly (`prepaid`) pays in advance, by card, from the day it
- * subscribed: its cycle runs from one monthly anniversary of that day to the next, and the
- * transactions it issues beyond those its plan includes come out of the packs it bought. One that
- * pays by bank transfer (a custom contract, a partner, one that chose it) is charged in advance on
- * the same cycle, and the transactions beyond those it includes, which are never blocked, on the
- * next charge at `overageUnitPrice` each; it is locked when a charge goes unpaid. `null` limits
- * belong to `custom` plans with no contract (quoted, nothing enforced).
+ * An Organization's subscription and what it has used of it this calendar month (Dominican time).
+ * What it pays follows the day it subscribed, and what it may issue follows the calendar. One
+ * BillingSoft charges directly (`prepaid`) pays in advance, by card, from the day it subscribed and
+ * the same day every month after, and the transactions it issues beyond those its plan includes
+ * come out of the packs it bought. One that pays by bank transfer (a custom contract, a partner,
+ * one that chose it) is charged in advance on the same day of each month, and the transactions
+ * beyond those it includes, which are never blocked, in the first charge after the month is over,
+ * at `overageUnitPrice` each; it is locked when a charge goes unpaid. Either way, the plan's
+ * transactions start again on the 1st of every month, and in the month it starts it has them all.
+ * `null` limits belong to `custom` plans with no contract (quoted, nothing enforced).
  */
 export const subscriptionSchema = z.object({
   plan: planIdSchema,
@@ -633,7 +635,19 @@ export const subscriptionSchema = z.object({
    * what to suggest it when it has gone over. `null` when it has not, or its own is the cheapest.
    */
   recommendation: upgradeRecommendationSchema.nullable(),
+  /**
+   * Where `transactions.used` is counted: the calendar month (Dominican time), or from the day its
+   * plan, or first payment, started when that was this month, and every plan's transactions begin
+   * again on the 1st. It has nothing to do with the day the plan is charged (`nextChargeOn`).
+   */
   period: z.object({ start: z.iso.datetime(), end: z.iso.datetime() }),
+  /**
+   * The day BillingSoft charges the plan next, `YYYY-MM-DD` (Dominican time): the day its term
+   * ends and renews, if it pays by card, or the day of the month its plan started, if by transfer.
+   * `null` when nothing will be charged to it: a trial, a customer a partner pays for, a plan
+   * quoted with no contract, a cancelled renewal, or a term that ended unpaid.
+   */
+  nextChargeOn: z.iso.date().nullable(),
   users: z.object({ used: z.number(), limit: z.number().nullable() }),
   transactions: z.object({
     used: z.number(),
@@ -641,7 +655,7 @@ export const subscriptionSchema = z.object({
     /** Beyond those included. */
     extra: z.number(),
     overageUnitPrice: z.number().nullable(),
-    /** What the extra transactions cost so far this period. */
+    /** What the extra transactions cost so far this month. */
     overageAmount: z.number().nullable(),
     /** Bought transactions it has left: used once its plan's are gone, and they never expire. */
     packs: z.number().int(),

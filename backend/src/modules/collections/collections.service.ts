@@ -4,7 +4,7 @@ import {
   overageUnitPriceOf,
   pricedPlanOf,
   termsOf,
-  TRANSFER_CHARGE_KINDS,
+  REPLACEABLE_CHARGE_KINDS,
   type CheckoutQuoteResponse,
   type CollectionHealth,
   type BillingTax,
@@ -971,7 +971,7 @@ export function createCollections({
       await BillingCharge.updateMany(
         {
           organizationId: organization._id,
-          kind: { $in: [...TRANSFER_CHARGE_KINDS] },
+          kind: { $in: [...REPLACEABLE_CHARGE_KINDS] },
           isCurrent: true,
           status: 'open',
         },

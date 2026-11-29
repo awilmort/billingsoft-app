@@ -9,7 +9,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useFormatter, useTranslations } from 'next-intl';
 import { QueryStatus } from '@/components/tenant/billing/loading';
 import { formatPesos } from '@/lib/money';
-import { DOMINICAN_TIME_ZONE } from '@/lib/use-moment';
+import { DOMINICAN_TIME_ZONE, useCalendarDate } from '@/lib/use-moment';
 
 type Line = PartnerStatement['platform'];
 
@@ -25,7 +25,7 @@ function ChargeCell({ line }: { line: Line }) {
   );
 }
 
-/** The cycle every line is in: from the day the partner's plan started this month, to the day before the next. */
+/** The month every line's transactions are counted in: the 1st (or the day a plan started in it), to the last day. */
 function cycleOf(period: PartnerStatement['period'], format: ReturnType<typeof useFormatter>) {
   const day = (iso: string, offset = 0) =>
     format.dateTime(new Date(new Date(iso).getTime() + offset), {
@@ -83,19 +83,25 @@ function Row({
 /**
  * What a partner is charged: its platform fee and each active customer's plan at the partner's
  * price, in one charge in advance on the day its cycle starts, with the extra transactions of the
- * cycle so far, which go on the next charge, and what customers added part-way through the cycle
- * owe for the days they had. The same for the partner, who is billed it, and for the operator who
- * bills it.
+ * last month that is over, and what customers added part-way through the cycle owe for the days
+ * they had. The table counts this month's transactions, which go on a later charge. The same for
+ * the partner, who is billed it, and for the operator who bills it.
  */
 export function PartnerStatementView({ statement }: { statement: PartnerStatement }) {
   const t = useTranslations('partnerStatement');
   const format = useFormatter();
+  const calendarDate = useCalendarDate();
 
   return (
     <div className="flex flex-col gap-4 text-sm">
       <div className="flex flex-col gap-1">
         <p className="text-muted-foreground">{t('lead')}</p>
         <p className="text-muted-foreground">{t('cycle', cycleOf(statement.period, format))}</p>
+        {statement.nextChargeOn && (
+          <p className="text-muted-foreground">
+            {t('nextCharge', { date: calendarDate(statement.nextChargeOn) })}
+          </p>
+        )}
         <p className="flex items-baseline gap-2">
           <span className="text-3xl font-semibold tracking-tight tabular-nums">
             {formatPesos(statement.totals.monthly)}

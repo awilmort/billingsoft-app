@@ -32,8 +32,8 @@ const lineSchema = new Schema(
 
 /**
  * What an Organization owes BillingSoft for one cycle of a plan (BILLINGSOFT_ARCHITECTURE.md §4.6):
- * the plan, charged in advance on the day the cycle starts, and the extra transactions of the cycle
- * before. A partner is charged for its customers' plans too. An amount to collect, not a fiscal
+ * the plan, charged in advance on the day the cycle starts, and the extra transactions of the
+ * calendar month before. A partner is charged for its customers' plans too. An amount to collect, not a fiscal
  * document: the e-CF is issued when a payment is recorded (`BillingPayment`).
  *
  * Its figures never change once created; only what has been paid, and `status`, do. Global: the

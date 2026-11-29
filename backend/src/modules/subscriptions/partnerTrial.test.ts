@@ -77,6 +77,7 @@ describe('a partner trial', () => {
         organizationId,
         encf: `E31FAKE${++sequence}`,
         environment,
+        trial: true,
         issuedOn: '2026-10-05',
       })),
     );
@@ -92,7 +93,8 @@ describe('a partner trial', () => {
   it('lets a customer issue up to its own limit, and no more', async () => {
     const id = await customer('131000011');
     await issued(id, PARTNER_TRIAL_MAX_DOCUMENTS_PER_TENANT - 1);
-    await expect(check(id)).resolves.toBeUndefined();
+    // Still on the trial: the document it is about to issue is marked as a trial one.
+    await expect(check(id)).resolves.toBe(true);
     await issued(id, 1);
     await expect(check(id)).rejects.toMatchObject({ status: 402, code: 'QUOTA_EXCEEDED' });
   });
@@ -105,20 +107,20 @@ describe('a partner trial', () => {
     await issued(partnerId, PARTNER_TRIAL_MAX_DOCUMENTS - 1);
 
     // What each used does not count against the others.
-    await expect(check(second)).resolves.toBeUndefined();
-    await expect(check(partnerId)).resolves.toBeUndefined();
+    await expect(check(second)).resolves.toBe(true);
+    await expect(check(partnerId)).resolves.toBe(true);
     await expect(check(first)).rejects.toMatchObject({ code: 'QUOTA_EXCEEDED' });
 
     await issued(partnerId, 1);
     await expect(check(partnerId)).rejects.toMatchObject({ code: 'QUOTA_EXCEEDED' });
-    await expect(check(second)).resolves.toBeUndefined();
+    await expect(check(second)).resolves.toBe(true);
   });
 
   it('does not limit documents issued to the test environments', async () => {
     const id = await customer('131000011');
     await issued(id, PARTNER_TRIAL_MAX_DOCUMENTS, 'testecf');
-    await expect(check(id, 'testecf')).resolves.toBeUndefined();
-    await expect(check(id)).resolves.toBeUndefined();
+    await expect(check(id, 'testecf')).resolves.toBe(false);
+    await expect(check(id)).resolves.toBe(true);
   });
 
   it('locks the partner and its customers when it ends unpaid', async () => {
@@ -133,15 +135,28 @@ describe('a partner trial', () => {
     const id = await customer('131000011');
     await issued(id, PARTNER_TRIAL_MAX_DOCUMENTS_PER_TENANT);
     await partner(null);
-    await expect(check(id)).resolves.toBeUndefined();
-    await expect(check(partnerId)).resolves.toBeUndefined();
+    await expect(check(id)).resolves.toBe(false);
+    await expect(check(partnerId)).resolves.toBe(false);
   });
 
   it('does not concern an Organization that is not a partner or its customer', async () => {
     const other = await createOrganization('131000099');
     await Organization.updateOne({ _id: other }, { plan: 'essential' });
     await issued(other, PARTNER_TRIAL_MAX_DOCUMENTS + 5);
-    await expect(check(other)).resolves.toBeUndefined();
+    await expect(check(other)).resolves.toBe(false);
+  });
+
+  it('counts only the documents marked as trial ones: those issued after paying never count', async () => {
+    const id = await customer('131000011');
+    await issued(id, PARTNER_TRIAL_MAX_DOCUMENTS_PER_TENANT - 1);
+    // A document without the mark (issued once the trial was over) is not one of its documents.
+    await EcfDocument.collection.insertOne({
+      organizationId: id,
+      encf: 'E31FAKEUNMARKED',
+      environment: 'ecf',
+      issuedOn: '2026-10-05',
+    });
+    await expect(check(id)).resolves.toBe(true);
   });
 
   it('allows a few customers while it lasts, and none once it has ended', async () => {

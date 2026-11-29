@@ -9,6 +9,7 @@ import {
 } from '@billingsoft/shared';
 import { model, Schema, type InferSchemaType } from 'mongoose';
 import { pricedPlanOf } from '@billingsoft/shared';
+import { closedContractOf } from '../billing/contractClosing';
 import { currentPrice } from '../billing/planPrices';
 
 /** A discount on the plan's price (shared `planDiscountSchema`): a percentage or an amount in pesos. */
@@ -171,6 +172,28 @@ const organizationSchema = new Schema(
       ),
     },
     /**
+     * The contracts it had that ended, by a new plan, by being deactivated or by leaving the
+     * transfers, whose extra transactions are not charged yet: the billing run settles each in a
+     * charge of its own and removes it (`billing/contractClosing.ts`). Kept by the save that ends
+     * them, whoever makes it.
+     */
+    closedContracts: {
+      type: [
+        new Schema(
+          {
+            plan: { type: String, enum: PLAN_IDS, required: true },
+            monthlyPrice: { type: Number, required: true, min: 0 },
+            transactions: { type: Number, min: 1 },
+            startedAt: { type: Date, required: true },
+            endedAt: { type: Date, required: true },
+            endsOn: { type: String, required: true, match: /^\d{4}-\d{2}-\d{2}$/ },
+          },
+          { _id: false },
+        ),
+      ],
+      default: undefined,
+    },
+    /**
      * A partner's customer was added part-way through the partner's cycle and owes the days left in
      * it, to be put on the partner's next monthly charge (fewer than `PRORATION_MIN_DAYS` were
      * left): the plan it was added on, the days and the amount (prorated, at the partner's price).
@@ -286,6 +309,31 @@ organizationSchema.pre('save', async function () {
     ...(customTransactions && { transactions: customTransactions }),
     startedAt: new Date(),
   };
+});
+
+/**
+ * Keeps the contract this save ends (`closedContractOf`), so that what it issued beyond its plan is
+ * charged although no next charge will carry it. After the hook above, so `contract` is the one it
+ * leaves with; the stored document is read for the one it had.
+ */
+organizationSchema.pre('save', async function () {
+  if (
+    this.isNew ||
+    !['plan', 'billingInterval', 'contract', 'isActive', 'billing'].some((path) =>
+      this.isModified(path),
+    )
+  ) {
+    return;
+  }
+  const before = await (this.constructor as typeof Organization)
+    .findById(this._id)
+    .session(this.$session())
+    .lean();
+  const closed = before && closedContractOf(before, this, new Date());
+  if (closed) {
+    if (this.closedContracts) this.closedContracts.push(closed);
+    else this.set('closedContracts', [closed]);
+  }
 });
 
 organizationSchema.index(

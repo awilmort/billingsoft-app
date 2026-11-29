@@ -22,6 +22,7 @@ const SUBSCRIPTION: Subscription = {
   charge: { price: 10_000, discountAmount: 0, total: 10_000 },
   recommendation: null,
   period: { start: '2026-11-01T04:00:00.000Z', end: '2026-12-01T04:00:00.000Z' },
+  nextChargeOn: null,
   users: { used: 2, limit: 20 },
   transactions: {
     used: 20_000,

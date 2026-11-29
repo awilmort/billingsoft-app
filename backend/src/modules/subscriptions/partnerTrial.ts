@@ -5,14 +5,13 @@ import {
   type DgiiEnvironment,
 } from '@billingsoft/shared';
 import type { ClientSession, Types } from 'mongoose';
-import { addDays, dominicanDate, dominicanMidnight } from '../../lib/dominicanTime';
 import { AppError } from '../../lib/errors';
 import type { Logger } from '../../lib/logger';
 import type { OrganizationDocument } from '../../tenancy/organizationResolution';
 import { Organization } from '../organizations/organization.model';
 import { isPartnerPlan } from '../organizations/apiAccess';
 import { COUNTED_ENVIRONMENTS } from './billing';
-import { transactionsByOrganization } from './usage';
+import { trialDocumentsOf } from './usage';
 
 /**
  * A partner's trial (shared `prepaid.ts`): a date on the partner (`trialEndsAt`) that its customers
@@ -103,22 +102,13 @@ export function createPartnerTrial({ logger, now }: PartnerTrialDependencies) {
     return { partner, role, endsAt: partner.trialEndsAt, ended: now() >= partner.trialEndsAt };
   }
 
-  /**
-   * The production documents `organizationId` has issued so far: the trial is short and its
-   * Organizations new, so everything issued counts, whenever.
-   */
-  async function issued(organizationId: Types.ObjectId): Promise<number> {
-    const counts = await transactionsByOrganization(
-      [organizationId],
-      { start: new Date(0), end: dominicanMidnight(addDays(dominicanDate(now()), 2)) },
-      {
-        reason: 'count the documents issued during a partner’s trial',
-        actor: 'system:partner-trial',
-        logger,
-      },
-    );
-    return counts.get(String(organizationId)) ?? 0;
-  }
+  /** The production documents `organizationId` has issued on the trial (marked when issued). */
+  const issued = (organizationId: Types.ObjectId): Promise<number> =>
+    trialDocumentsOf(organizationId, {
+      reason: 'count the documents issued during a partner’s trial',
+      actor: 'system:partner-trial',
+      logger,
+    });
 
   return {
     of,
@@ -134,16 +124,17 @@ export function createPartnerTrial({ logger, now }: PartnerTrialDependencies) {
 
     /**
      * Whether `organization` may issue a document to `environment` under a partner's trial. Throws
-     * `PAYMENT_REQUIRED` once the trial ended unpaid and `QUOTA_EXCEEDED` at a limit (HTTP 402);
-     * does nothing for an Organization the trial does not concern.
+     * `PAYMENT_REQUIRED` once the trial ended unpaid and `QUOTA_EXCEEDED` at a limit (HTTP 402).
+     * Answers whether the document is a trial one (to production, while the trial lasts), which
+     * the document is marked with; `false` for an Organization the trial does not concern.
      */
     async check(
       organization: Pick<OrganizationDocument, '_id' | 'plan' | 'partnerId'>,
       environment: DgiiEnvironment,
-    ): Promise<void> {
+    ): Promise<boolean> {
       const state = await of(organization);
-      if (!state) return;
-      if (!state.ended && !COUNTED_ENVIRONMENTS.includes(environment)) return;
+      if (!state) return false;
+      if (!state.ended && !COUNTED_ENVIRONMENTS.includes(environment)) return false;
       const verdict = documentVerdict({
         ended: state.ended,
         role: state.role,
@@ -164,6 +155,7 @@ export function createPartnerTrial({ logger, now }: PartnerTrialDependencies) {
       if (verdict === 'partner_documents') {
         throw new AppError(402, 'QUOTA_EXCEEDED', PARTNER_TRIAL_MESSAGES.partnerDocuments);
       }
+      return true;
     },
 
     /** Whether a partner may add a customer: refused at the trial's limit, or once it has ended. */

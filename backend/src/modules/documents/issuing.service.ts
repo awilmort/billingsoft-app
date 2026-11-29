@@ -90,6 +90,7 @@ export function createIssuing({
           customerId,
           referencedNcf: draft.reference?.ncf,
           externalRef,
+          ...(claim?.trial && { trial: true }),
           total: new mongoose.Types.Decimal128(facts.total.toFixed(2)),
           securityCode: securityCode(signed.xml),
           fileName: signed.fileName,

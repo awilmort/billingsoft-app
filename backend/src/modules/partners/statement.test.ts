@@ -233,10 +233,13 @@ describe('a partner’s statement', () => {
     expect(statement.customers.map((line) => line.transactions.used)).toEqual([0, 0]);
   });
 
-  it('counts every plan’s transactions in the partner’s cycle, which it names', async () => {
-    await startPlanOn(partnerId, '2026-10-15');
+  it('counts every plan’s transactions in the calendar month, from the day its plan started, and names it', async () => {
+    // The partner is charged on the 15th: that is not where its customers' transactions are counted.
+    await startPlanOn(partnerId, '2026-09-15');
     const id = await customer('essential');
-    // Before the partner's cycle began, and in it: only the second counts.
+    await startPlanOn(id, '2026-10-12');
+    // Before the month, before this customer's plan, and in the month: only the last counts.
+    await seed(id, 2, { issuedOn: '2026-09-28' });
     await seed(id, 4, { issuedOn: '2026-10-10' });
     await seed(id, 3, { issuedOn: '2026-10-20' });
 
@@ -244,9 +247,19 @@ describe('a partner’s statement', () => {
 
     expect(statement.customers[0]!.transactions.used).toBe(3);
     expect(statement.period).toEqual({
-      start: '2026-10-15T04:00:00.000Z',
-      end: '2026-11-15T04:00:00.000Z',
+      start: '2026-10-01T04:00:00.000Z',
+      end: '2026-11-01T04:00:00.000Z',
     });
+  });
+
+  it('says the day the partner is charged next, which is not where its transactions are counted', async () => {
+    await startPlanOn(partnerId, '2026-09-15');
+
+    const statement = await statementOf();
+
+    // 22 October: charged on the 15th, counted from the 1st.
+    expect(statement.nextChargeOn).toBe('2026-11-15');
+    expect(statement.period.start).toBe('2026-10-01T04:00:00.000Z');
   });
 
   it('leaves out a deactivated customer, which is no longer charged', async () => {

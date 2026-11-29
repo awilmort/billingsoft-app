@@ -64,13 +64,14 @@ const organization = (fields: Record<string, unknown>) =>
   Organization.updateOne({ _id: organizationId }, { $set: { plan: 'essential', ...fields } });
 
 /** `count` documents already issued to production in the period of the term (10 Oct to 10 Nov). */
-const issuedBefore = (count: number, on = '2026-10-15') =>
+const issuedBefore = (count: number, on = '2026-10-15', trial = false) =>
   EcfDocument.collection.insertMany(
     Array.from({ length: count }, () => ({
       organizationId,
       encf: `E31FAKE${++fake}`,
       environment: 'ecf',
       issuedOn: on,
+      ...(trial && { trial: true }),
     })),
   );
 
@@ -204,7 +205,7 @@ describe('the trial’s documents', () => {
     await setup();
     await organization(TRIAL());
     await signedUp();
-    await issuedBefore(19, '2026-10-22');
+    await issuedBefore(19, '2026-10-22', true);
 
     expect((await issue()).encf).toMatch(/^E31/); // the 20th
 
@@ -218,10 +219,42 @@ describe('the trial’s documents', () => {
     await setup();
     await organization({ ...TRIAL(), packBalance: 5 });
     await signedUp();
-    await issuedBefore(20, '2026-10-22');
+    await issuedBefore(20, '2026-10-22', true);
 
     expect(await refusal(issue())).toMatchObject({ code: 'QUOTA_EXCEEDED' });
     expect((await Organization.findById(organizationId))!.packBalance).toBe(5);
+  });
+
+  it('are marked when issued, and a document issued after paying is not', async () => {
+    await setup();
+    await organization(TRIAL());
+    await signedUp();
+    const onTrial = await issue();
+    expect(
+      (await runWithTenant(organizationId, () => EcfDocument.findById(onTrial.id)))!.trial,
+    ).toBe(true);
+
+    await Organization.updateOne(
+      { _id: organizationId },
+      { $set: PAID, $unset: { trialEndsAt: 1 } },
+    );
+    const paid = await issue();
+    expect(
+      (await runWithTenant(organizationId, () => EcfDocument.findById(paid.id)))!.trial,
+    ).toBeUndefined();
+  });
+
+  it('never count against the transactions of the plan once it pays, the day it pays included', async () => {
+    await setup();
+    // 300 documents issued on the trial (more than the limit, as if the limit had been raised)
+    // would use up all of Esencial's 300 transactions if they counted.
+    await issuedBefore(300, '2026-10-22', true);
+    await organization({
+      ...PAID,
+      term: { ...PAID.term, anchorAt: new Date('2026-10-22T04:00:00Z') },
+    });
+
+    expect((await issue()).encf).toMatch(/^E31/);
   });
 
   it('are not limited in DGII’s test and certification environments, so certification can be completed', async () => {

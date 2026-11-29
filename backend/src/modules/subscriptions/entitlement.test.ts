@@ -3,7 +3,6 @@ import {
   accessOf,
   graceEnd,
   isPrepaid,
-  quotaWindow,
   termAfterPayment,
   usageShare,
   warningLevelOf,
@@ -80,38 +79,6 @@ describe('what an Organization may do', () => {
     expect(
       accessOf({ trialEndsAt: at('2026-11-01T00:00:00Z'), term: TERM }, at('2027-02-01T00:00:00Z')),
     ).toEqual({ status: 'locked', lockedReason: 'payment_required' });
-  });
-});
-
-describe('the period its transactions are counted in', () => {
-  it('runs from one monthly anniversary of the day it paid to the next', () => {
-    const window = quotaWindow(TERM.anchorAt, at('2026-12-20T15:00:00Z'));
-    expect(window.start.toISOString()).toBe('2026-12-13T04:00:00.000Z');
-    expect(window.end.toISOString()).toBe('2027-01-13T04:00:00.000Z');
-  });
-
-  it('starts a new one on the anniversary itself, at Dominican midnight', () => {
-    expect(quotaWindow(TERM.anchorAt, at('2026-12-13T03:59:59Z')).start.toISOString()).toBe(
-      '2026-11-13T04:00:00.000Z',
-    );
-    expect(quotaWindow(TERM.anchorAt, at('2026-12-13T04:00:00Z')).start.toISOString()).toBe(
-      '2026-12-13T04:00:00.000Z',
-    );
-  });
-
-  it('is monthly even for a year paid at once', () => {
-    const window = quotaWindow(TERM.anchorAt, at('2027-03-01T12:00:00Z'));
-    expect(window.start.toISOString()).toBe('2027-02-13T04:00:00.000Z');
-  });
-
-  it('follows the anniversary into shorter months', () => {
-    const anchor = at('2026-01-31T04:00:00Z');
-    expect(quotaWindow(anchor, at('2026-02-28T16:00:00Z')).start.toISOString()).toBe(
-      '2026-02-28T04:00:00.000Z',
-    );
-    expect(quotaWindow(anchor, at('2026-03-31T16:00:00Z')).start.toISOString()).toBe(
-      '2026-03-31T04:00:00.000Z',
-    );
   });
 });
 

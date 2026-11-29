@@ -28,6 +28,7 @@ const SUBSCRIPTION: Subscription = {
   charge: { price: 800, discountAmount: 0, total: 800 },
   recommendation: null,
   period: { start: '2026-11-01T04:00:00.000Z', end: '2026-12-01T04:00:00.000Z' },
+  nextChargeOn: null,
   users: { used: 2, limit: 3 },
   transactions: {
     used: 100,
@@ -276,6 +277,7 @@ describe('SubscriptionView', () => {
     const statement = {
       currency: 'DOP',
       period: SUBSCRIPTION.period,
+      nextChargeOn: null,
       platform: {
         plan: 'partner',
         charge: { price: 1500, discountAmount: 0, total: 1500 },

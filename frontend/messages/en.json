@@ -1134,7 +1134,7 @@
       "trialHint": "Once the organization subscribes, mark the trial as ended.",
       "endTrial": "Mark as subscribed",
       "customTitle": "Custom plan",
-      "customHint": "A contract for a volume the largest plan does not cover: charged in advance, by bank transfer, with the extra transactions of the month on the next charge. If the organization asked for one, this answers it. If it pays by card, its automatic charge is stopped.",
+      "customHint": "A contract for a volume the largest plan does not cover: charged in advance, by bank transfer, with the extra transactions of each month on the first charge after the month ends. If the organization asked for one, this answers it. If it pays by card, its automatic charge is stopped.",
       "customCurrent": "Current contract: {count, number} transactions a month for {price}, since {date}.",
       "customRequested": "It asked for a custom plan of {count, number} transactions a month on {date}.",
       "customDecline": "Decline request",
@@ -1300,7 +1300,7 @@
         "pay": "Record payment",
         "run": "Run billing",
         "runTitle": "Run billing?",
-        "runBody": "This creates the charges of every plan whose cycle has started and does not have one yet, and emails each its details. It runs by itself every hour; it is safe to repeat: it never duplicates charges.",
+        "runBody": "This creates the charges of every plan whose cycle has started and does not have one yet, and those for the extra transactions of plans that ended or changed, and emails each its details. It runs by itself every hour; it is safe to repeat: it never duplicates charges.",
         "runConfirm": "Run now",
         "runDone": "{created} charges created, {existing} already had one, {skipped} with nothing to charge, {failed} failed.",
         "generate": "Generate a charge"
@@ -1662,6 +1662,7 @@
           "charges": "Card charges",
           "kind": {
             "monthly": "Monthly",
+            "settlement": "Plan closing",
             "subscription": "Subscription",
             "pack": "Transactions"
           },
@@ -2098,7 +2099,7 @@
       },
       "custom": {
         "title": "Custom",
-        "description": "Issuing more than {max, number} transactions a month? From {min, number}, in steps of {step, number}, at {stepPrice} a month per step. Paid by bank transfer, in advance, and issuing is never blocked: extra transactions are charged on the next invoice.",
+        "description": "Issuing more than {max, number} transactions a month? From {min, number}, in steps of {step, number}, at {stepPrice} a month per step. Paid by bank transfer, in advance, and issuing is never blocked: extra transactions of each month are charged in the first charge after the month ends.",
         "cta": "Request a custom plan"
       },
       "extra": {
@@ -2108,7 +2109,7 @@
         "included": "Includes",
         "price": "Extra transaction",
         "definitionTitle": "What is a transaction?",
-        "definition": "Every e-CF you issue in production, of any type, counts as one transaction in your plan’s monthly period (from one billing day to the next), whatever DGII answers. Receiving documents and approving them does not count, and neither do the documents you issue while you try BillingSoft or complete your DGII certification: they have no legal value."
+        "definition": "Every e-CF you issue in production, of any type, counts as one transaction of the calendar month, whatever DGII answers. Your plan is charged on the day you subscribe, but transactions start again on the 1st of every month; the month it starts in, it has all of the plan’s. Receiving documents and approving them does not count, and neither do the documents you issue while you try BillingSoft or complete your DGII certification: they have no legal value. Those you issue to production during the free trial are not taken from your plan either."
       },
       "includedTitle": "Included in every plan",
       "included": {
@@ -2442,19 +2443,35 @@
     "planLine": "{plan} plan · {interval} billing",
     "trialActive": "Free trial until {date}.",
     "users": "Users",
-    "transactions": "Transactions this period",
+    "transactions": "Transactions this month",
     "ofLimit": "{used} of {limit}",
     "unlimited": "{used} (no limit)",
-    "resets": "Resets on {date}.",
+    "resets": "Your plan’s transactions start again on {date}.",
+    "chargesOn": "Your plan is charged on {date}.",
+    "howItWorks": {
+      "title": "How do my charge and my transactions work?",
+      "lead": "What you pay and what you may issue follow two different calendars, to keep the accounts easy.",
+      "charge": "Your plan’s charge",
+      "transactions": "Your plan’s transactions",
+      "day": "day {day}",
+      "chargeDay": "Your plan is charged in advance on day {day} of every month: the day you subscribed.",
+      "shortMonths": "In shorter months it is charged on the last day of the month.",
+      "resetDay": "Transactions start again on the 1st of every month, whenever the plan is charged. That way they match your monthly reports to DGII.",
+      "firstMonth": "The month your plan starts, it has all of its transactions until the last day of the month, even if few days are left. On the 1st they start again.",
+      "packs": "If you run out before the month ends, buy more: the ones you buy never expire and are used only when the plan’s run out.",
+      "extras": "If you issue more than are included, nothing is blocked: each month’s extra ones are charged in the first charge after the month ends.",
+      "changePlan": "If you change plan, the new plan starts that same day with all of its transactions."
+    },
+    "trialNote": "Documents you issue to production during the trial are not taken from your plan: when you subscribe, your plan starts with all of its transactions.",
     "nearLimit": "You have used {percent}% of the included transactions. If you exceed them, you can keep issuing.",
     "overLimit": "You have exceeded the included transactions. You keep issuing without interruption.",
     "extra": "{count, plural, one {1 extra transaction} other {# extra transactions}}: {amount} ({unit} each).",
     "extraNoAmount": "{count, plural, one {1 extra transaction} other {# extra transactions}}.",
     "usersFull": "Your plan has no users left.",
-    "remaining": "{count, plural, =0 {You have no included transactions left this period.} one {You have 1 included transaction left this period.} other {You have # included transactions left this period.}}",
+    "remaining": "{count, plural, =0 {You have no included transactions left this month.} one {You have 1 included transaction left this month.} other {You have # included transactions left this month.}}",
     "addMorePrice": "Each extra transaction costs {unit}.",
-    "recommendation": "This period your plan has cost you {current}. On the {plan} plan ({count, number} transactions a month) you would have paid {price}: it pays to switch.",
-    "recommendationCustom": "This period your plan has cost you {current}. On a custom plan of {count, number} transactions a month you would have paid {price}: it pays to ask for one.",
+    "recommendation": "This month your plan has cost you {current}. On the {plan} plan ({count, number} transactions a month) you would have paid {price}: it pays to switch.",
+    "recommendationCustom": "This month your plan has cost you {current}. On a custom plan of {count, number} transactions a month you would have paid {price}: it pays to ask for one.",
     "customRequest": {
       "title": "Custom plan",
       "lead": "Issuing more than {max, number} transactions a month? Ask for a plan that fits: tell us how many you need and a person at BillingSoft confirms the price and the start date. Paid by bank transfer, in advance, and issuing is never blocked.",
@@ -2541,7 +2558,8 @@
       "kind": {
         "subscription": "Subscription",
         "pack": "Extra transactions",
-        "proration": "Added customers (prorated)"
+        "proration": "Added customers (prorated)",
+        "settlement": "Extra transactions of a plan that ended"
       },
       "transfer": {
         "report": "I paid by transfer",
@@ -2605,7 +2623,7 @@
       "chargedToday": "{amount} is charged today, when you enter your card.",
       "notToday": "Nothing is charged today: what you already paid remains valid. The first charge of this subscription is on {date}.",
       "renews": "{interval, select, annual {It renews automatically every year, on the same day, for the same amount.} other {It renews automatically on day {day} of every month, for the same amount.}}",
-      "changeNote": "Changing plan is charged in full today and your billing cycle starts today. Nothing is prorated: what you did not use of the previous plan is not refunded.",
+      "changeNote": "Changing plan is charged in full today and your billing cycle starts today. Nothing is prorated: what you did not use of the previous plan is not refunded. The new plan starts today with all of its transactions.",
       "cancelAnytime": "You can stop automatic renewal whenever you like; you keep using what you already paid.",
       "cardPage": "The card is entered on our payment processor’s secure page. BillingSoft never sees it.",
       "cancel": "Cancel",
@@ -2718,7 +2736,7 @@
       "startsToday": "The plan starts today and is charged in full. You can use BillingSoft right away, without waiting for the confirmation.",
       "everyCycle": "{interval, select, annual {Every year, on the same day, we will send you the plan’s charge so you can transfer again.} other {Every month, on the same day, we will send you the plan’s charge so you can transfer again.}}",
       "lockWarning": "We confirm each transfer by hand. If a few days pass after a charge is due and we cannot confirm your payment, your account is locked until it is confirmed: your documents and data remain available.",
-      "changeNote": "Changing plan is charged in full today and its cycle starts today. It is not prorated: what you did not use of the previous plan is not returned. If you paid by card, that subscription is cancelled.",
+      "changeNote": "Changing plan is charged in full today and its cycle starts today. It is not prorated: what you did not use of the previous plan is not returned. The new plan starts today with all of its transactions. If you paid by card, that subscription is cancelled.",
       "termsLabel": "I accept the terms and conditions, including the plan’s charge every cycle and the account being locked if the payment is not confirmed.",
       "cancel": "Cancel",
       "sent": "I already transferred {amount}",
@@ -2730,9 +2748,10 @@
     }
   },
   "partnerStatement": {
-    "cycle": "Current cycle: {from} to {to}.",
+    "cycle": "Transactions counted from {from} to {to}.",
+    "nextCharge": "Your next charge is on {date}.",
     "title": "Statement",
-    "lead": "BillingSoft makes you one charge per month, in advance, with the platform fee and each customer’s plan (one line per plan, with how many customers use it), plus the extra transactions of the cycle before. Here, the current cycle.",
+    "lead": "BillingSoft makes you one charge per month, in advance, with the platform fee and each customer’s plan (one line per plan, with how many customers use it), plus the extra transactions of the last month that is over. Here, the current month.",
     "perMonth": "/month",
     "quoted": "Quoted",
     "caption": "Statement: the platform fee and each customer’s plan",
@@ -2746,7 +2765,7 @@
     "platform": "Platform fee",
     "platformDetail": "The partner’s own Organization",
     "noCustomers": "No customers yet: the statement is the platform fee alone.",
-    "note": "Each customer’s plan is charged at {discount}% below retail, and extra transactions cost their usual price. A customer you add part-way through the cycle pays for the days left: at once if 15 or more are left, and in your next charge if fewer. A deactivated customer is no longer charged.",
+    "note": "Each customer’s plan is charged at {discount}% below retail, and extra transactions cost their usual price: this month’s are charged in the first charge after the month ends, and all your customers’ transactions start again on the 1st. A customer you add part-way through the cycle pays for the days left: at once if 15 or more are left, and in your next charge if fewer. A deactivated customer is no longer charged.",
     "prorated": "Plus {amount} for the days of this cycle you already had this customer"
   },
   "invitation": {

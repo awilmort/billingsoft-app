@@ -10,6 +10,7 @@ import { SubscriptionSummary } from '@/components/subscription/subscription-summ
 import { QueryStatus } from '@/components/tenant/billing/loading';
 import { BuyTransactions } from '@/components/tenant/subscription/buy-transactions';
 import { CardCollection } from '@/components/tenant/subscription/card-collection';
+import { HowItWorks } from '@/components/tenant/subscription/how-it-works';
 import { CancelSubscription } from '@/components/tenant/subscription/cancel-subscription';
 import { CustomPlanRequest } from '@/components/tenant/subscription/custom-plan-request';
 import { OwnCharges } from '@/components/tenant/subscription/own-charges';
@@ -78,6 +79,8 @@ export function SubscriptionView() {
           />
         </CardContent>
       </Card>
+
+      <HowItWorks subscription={subscription} />
 
       {subscription.plan === PARTNER_PLAN_ID && (
         <PartnerStatementSection

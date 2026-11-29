@@ -21,6 +21,7 @@ const subscription = (billedBy: 'billingsoft' | 'partner') => ({
   charge: { price: 475, discountAmount: 0, total: 475 },
   recommendation: null,
   period: { start: '2026-11-01T04:00:00.000Z', end: '2026-12-01T04:00:00.000Z' },
+  nextChargeOn: null,
   users: { used: 1, limit: 1 },
   transactions: {
     used: 310,

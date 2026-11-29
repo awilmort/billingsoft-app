@@ -36,3 +36,7 @@ export function cycleIndexAt(anchorAt: Date, now: Date): number {
   while (addMonths(anchor, index + 1) <= today) index++;
   return index;
 }
+
+/** The day the cycle after the one `now` is in starts, `YYYY-MM-DD`: the day the plan is charged next. */
+export const nextChargeDay = (anchorAt: Date, now: Date): string =>
+  cycleStartDate(anchorAt, cycleIndexAt(anchorAt, now) + 1);

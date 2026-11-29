@@ -1134,7 +1134,7 @@
       "trialHint": "Cuando la organización se suscriba, marque la prueba como terminada.",
       "endTrial": "Marcar como suscrita",
       "customTitle": "Plan personalizado",
-      "customHint": "Un contrato para un volumen que el plan más grande no cubre: se cobra por adelantado, por transferencia, y las transacciones adicionales del mes van en el cobro siguiente. Si la organización lo pidió, esto lo responde. Si paga con tarjeta, se le detiene el cobro automático.",
+      "customHint": "Un contrato para un volumen que el plan más grande no cubre: se cobra por adelantado, por transferencia, y las transacciones adicionales de cada mes van en el primer cobro después de que el mes termina. Si la organización lo pidió, esto lo responde. Si paga con tarjeta, se le detiene el cobro automático.",
       "customCurrent": "Contrato actual: {count, number} transacciones al mes por {price}, desde el {date}.",
       "customRequested": "Pidió un plan personalizado de {count, number} transacciones al mes el {date}.",
       "customDecline": "Rechazar solicitud",
@@ -1300,7 +1300,7 @@
         "pay": "Registrar pago",
         "run": "Ejecutar el cobro",
         "runTitle": "¿Ejecutar el cobro?",
-        "runBody": "Crea los cobros de cada plan cuyo ciclo ya empezó y aún no tiene cobro, y le envía un correo con el detalle. Se hace solo cada hora; es seguro repetirlo: no duplica cobros.",
+        "runBody": "Crea los cobros de cada plan cuyo ciclo ya empezó y aún no tiene cobro, y los de las transacciones adicionales de los planes que terminaron o cambiaron, y le envía un correo con el detalle. Se hace solo cada hora; es seguro repetirlo: no duplica cobros.",
         "runConfirm": "Ejecutar ahora",
         "runDone": "{created} cobros creados, {existing} ya tenían cobro, {skipped} sin nada que cobrar, {failed} con error.",
         "generate": "Generar un cobro"
@@ -1662,6 +1662,7 @@
           "charges": "Cobros de tarjeta",
           "kind": {
             "monthly": "Mensual",
+            "settlement": "Cierre de plan",
             "subscription": "Suscripción",
             "pack": "Transacciones"
           },
@@ -2098,7 +2099,7 @@
       },
       "custom": {
         "title": "Personalizado",
-        "description": "¿Emite más de {max, number} transacciones al mes? Desde {min, number}, en pasos de {step, number}, a {stepPrice} al mes por cada paso. Se paga por transferencia, por adelantado, y nunca se bloquea la emisión: las transacciones adicionales se cobran en la siguiente factura.",
+        "description": "¿Emite más de {max, number} transacciones al mes? Desde {min, number}, en pasos de {step, number}, a {stepPrice} al mes por cada paso. Se paga por transferencia, por adelantado, y nunca se bloquea la emisión: las transacciones adicionales de cada mes se cobran en el primer cobro después de que el mes termina.",
         "cta": "Solicitar plan personalizado"
       },
       "extra": {
@@ -2108,7 +2109,7 @@
         "included": "Incluye",
         "price": "Transacción adicional",
         "definitionTitle": "¿Qué es una transacción?",
-        "definition": "Cada e-CF que emite en producción, de cualquier tipo, cuenta como una transacción en el período mensual de su plan (de un día de cobro al siguiente), sin importar lo que responda la DGII. Recibir comprobantes y aprobarlos no cuenta, ni tampoco los comprobantes que emite mientras prueba BillingSoft o completa su certificación ante la DGII: no tienen valor legal."
+        "definition": "Cada e-CF que emite en producción, de cualquier tipo, cuenta como una transacción del mes calendario, sin importar lo que responda la DGII. Su plan se cobra el día en que se suscribe, pero las transacciones se reinician el día 1 de cada mes; el mes en que empieza, trae todas las del plan. Recibir comprobantes y aprobarlos no cuenta, ni tampoco los comprobantes que emite mientras prueba BillingSoft o completa su certificación ante la DGII: no tienen valor legal. Los que emite en producción durante la prueba gratuita tampoco se descuentan de su plan."
       },
       "includedTitle": "Incluido en todos los planes",
       "included": {
@@ -2442,19 +2443,35 @@
     "planLine": "Plan {plan} · pago {interval}",
     "trialActive": "Prueba gratis hasta el {date}.",
     "users": "Usuarios",
-    "transactions": "Transacciones de este período",
+    "transactions": "Transacciones de este mes",
     "ofLimit": "{used} de {limit}",
     "unlimited": "{used} (sin límite)",
-    "resets": "Se reinicia el {date}.",
+    "resets": "Las transacciones de su plan se reinician el {date}.",
+    "chargesOn": "Su plan se cobra el {date}.",
+    "howItWorks": {
+      "title": "¿Cómo funcionan mi cobro y mis transacciones?",
+      "lead": "Lo que paga y lo que puede emitir siguen dos calendarios distintos, para que sea fácil llevar las cuentas.",
+      "charge": "Cobro de su plan",
+      "transactions": "Transacciones de su plan",
+      "day": "día {day}",
+      "chargeDay": "Su plan se cobra por adelantado el día {day} de cada mes: es el día en que se suscribió.",
+      "shortMonths": "En los meses más cortos se cobra el último día del mes.",
+      "resetDay": "Las transacciones se reinician el día 1 de cada mes, sin importar cuándo se cobre el plan. Así coinciden con sus reportes mensuales a la DGII.",
+      "firstMonth": "El mes en que empieza su plan, tiene todas sus transacciones hasta el último día del mes, aunque queden pocos días. El día 1 se reinician.",
+      "packs": "Si se le acaban antes de fin de mes, compre más: las que compra no vencen y se usan solo cuando las del plan se agotan.",
+      "extras": "Si emite más de las incluidas, no se le bloquea nada: las adicionales de cada mes se cobran en el primer cobro después de que el mes termina.",
+      "changePlan": "Si cambia de plan, el plan nuevo empieza ese mismo día con todas sus transacciones."
+    },
+    "trialNote": "Los comprobantes que emita en producción durante la prueba no se descuentan de su plan: al suscribirse, su plan empieza con todas sus transacciones.",
     "nearLimit": "Ha usado el {percent} % de las transacciones incluidas. Si las supera, puede seguir emitiendo.",
     "overLimit": "Superó las transacciones incluidas. Sigue emitiendo sin interrupción.",
     "extra": "{count, plural, one {1 transacción adicional} other {# transacciones adicionales}}: {amount} ({unit} cada una).",
     "extraNoAmount": "{count, plural, one {1 transacción adicional} other {# transacciones adicionales}}.",
     "usersFull": "Su plan no tiene más usuarios disponibles.",
-    "remaining": "{count, plural, =0 {No le quedan transacciones incluidas en este período.} one {Le queda 1 transacción incluida en este período.} other {Le quedan # transacciones incluidas en este período.}}",
+    "remaining": "{count, plural, =0 {No le quedan transacciones incluidas este mes.} one {Le queda 1 transacción incluida este mes.} other {Le quedan # transacciones incluidas este mes.}}",
     "addMorePrice": "Cada transacción adicional cuesta {unit}.",
-    "recommendation": "En este período su plan le ha costado {current}. Con el plan {plan} ({count, number} transacciones al mes) habría pagado {price}: le conviene cambiar.",
-    "recommendationCustom": "En este período su plan le ha costado {current}. Con un plan personalizado de {count, number} transacciones al mes habría pagado {price}: le conviene pedirlo.",
+    "recommendation": "Este mes su plan le ha costado {current}. Con el plan {plan} ({count, number} transacciones al mes) habría pagado {price}: le conviene cambiar.",
+    "recommendationCustom": "Este mes su plan le ha costado {current}. Con un plan personalizado de {count, number} transacciones al mes habría pagado {price}: le conviene pedirlo.",
     "customRequest": {
       "title": "Plan personalizado",
       "lead": "¿Emite más de {max, number} transacciones al mes? Pida un plan a su medida: dígannos cuántas necesita y una persona de BillingSoft le confirma el precio y la fecha de inicio. Se paga por transferencia, por adelantado, y nunca se bloquea la emisión.",
@@ -2541,7 +2558,8 @@
       "kind": {
         "subscription": "Suscripción",
         "pack": "Transacciones adicionales",
-        "proration": "Clientes agregados (prorrateo)"
+        "proration": "Clientes agregados (prorrateo)",
+        "settlement": "Transacciones adicionales de un plan que terminó"
       },
       "transfer": {
         "report": "Ya pagué por transferencia",
@@ -2605,7 +2623,7 @@
       "chargedToday": "Se cobran {amount} hoy, al ingresar la tarjeta.",
       "notToday": "No se le cobra nada hoy: lo que ya pagó sigue vigente. El primer cobro con esta suscripción es el {date}.",
       "renews": "{interval, select, annual {Se renueva automáticamente cada año, el mismo día, por el mismo monto.} other {Se renueva automáticamente el día {day} de cada mes, por el mismo monto.}}",
-      "changeNote": "Cambiar de plan se cobra completo hoy y su ciclo de pago empieza hoy. No se prorratea: no se devuelve lo que no usó del plan anterior.",
+      "changeNote": "Cambiar de plan se cobra completo hoy y su ciclo de pago empieza hoy. No se prorratea: no se devuelve lo que no usó del plan anterior. Hoy mismo el plan nuevo empieza con todas sus transacciones.",
       "cancelAnytime": "Puede detener la renovación automática cuando quiera; seguirá usando lo que ya pagó.",
       "cardPage": "La tarjeta se ingresa en la página segura de nuestro procesador de pagos. BillingSoft nunca la ve.",
       "cancel": "Cancelar",
@@ -2718,7 +2736,7 @@
       "startsToday": "El plan empieza hoy y se cobra completo. Puede usar BillingSoft desde ahora, sin esperar la confirmación.",
       "everyCycle": "{interval, select, annual {Cada año, el mismo día, le enviaremos el cobro del plan para que transfiera de nuevo.} other {Cada mes, el mismo día, le enviaremos el cobro del plan para que transfiera de nuevo.}}",
       "lockWarning": "Confirmamos cada transferencia a mano. Si pasan unos días del vencimiento de un cobro y no logramos confirmar su pago, su cuenta se bloquea hasta que se confirme: sus documentos y sus datos siguen disponibles.",
-      "changeNote": "Cambiar de plan se cobra completo hoy y su ciclo empieza hoy. No se prorratea: no se devuelve lo que no usó del plan anterior. Si pagaba con tarjeta, esa suscripción se cancela.",
+      "changeNote": "Cambiar de plan se cobra completo hoy y su ciclo empieza hoy. No se prorratea: no se devuelve lo que no usó del plan anterior. Hoy mismo el plan nuevo empieza con todas sus transacciones. Si pagaba con tarjeta, esa suscripción se cancela.",
       "termsLabel": "Acepto los términos y condiciones, incluido el cobro del plan en cada ciclo y el bloqueo de la cuenta si no se confirma el pago.",
       "cancel": "Cancelar",
       "sent": "Ya transferí {amount}",
@@ -2730,9 +2748,10 @@
     }
   },
   "partnerStatement": {
-    "cycle": "Ciclo en curso: del {from} al {to}.",
+    "cycle": "Transacciones contadas del {from} al {to}.",
+    "nextCharge": "Su próximo cobro es el {date}.",
     "title": "Estado de cuenta",
-    "lead": "BillingSoft le hace un solo cobro por mes, por adelantado, con la tarifa de plataforma y el plan de cada cliente (una línea por plan, con cuántos clientes lo usan), más las transacciones adicionales del ciclo anterior. Aquí, el ciclo en curso.",
+    "lead": "BillingSoft le hace un solo cobro por mes, por adelantado, con la tarifa de plataforma y el plan de cada cliente (una línea por plan, con cuántos clientes lo usan), más las transacciones adicionales del último mes terminado. Aquí, el mes en curso.",
     "perMonth": "/mes",
     "quoted": "A cotizar",
     "caption": "Estado de cuenta: la tarifa de plataforma y el plan de cada cliente",
@@ -2746,7 +2765,7 @@
     "platform": "Tarifa de plataforma",
     "platformDetail": "La organización del propio socio",
     "noCustomers": "Aún no hay clientes: el estado de cuenta es solo la tarifa de plataforma.",
-    "note": "El plan de cada cliente se cobra con {discount}% menos que el precio al público, y las transacciones adicionales cuestan su precio habitual. Un cliente que agrega a mitad del ciclo paga los días que le quedan: de inmediato si quedan 15 o más, y en su próximo cobro si quedan menos. Un cliente desactivado deja de cobrarse.",
+    "note": "El plan de cada cliente se cobra con {discount}% menos que el precio al público, y las transacciones adicionales cuestan su precio habitual: las de este mes se cobran en el primer cobro después de que el mes termine, y las transacciones de todos sus clientes se reinician el día 1. Un cliente que agrega a mitad del ciclo paga los días que le quedan: de inmediato si quedan 15 o más, y en su próximo cobro si quedan menos. Un cliente desactivado deja de cobrarse.",
     "prorated": "Más {amount} por los días de este ciclo en que ya tenía a este cliente"
   },
   "invitation": {
