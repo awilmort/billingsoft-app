@@ -97,6 +97,32 @@ describe('proxy Content-Security-Policy', () => {
     expect(first).not.toBe(second);
   });
 
+  describe('of the embeddable certification component', () => {
+    const embed = (query: string, host = 'app.billingsoft.net', path = '/embed/certification') =>
+      responseFor(host, `${path}${query}`).headers.get('Content-Security-Policy');
+
+    it('lets the origin its URL names frame it, and no other', () => {
+      expect(embed('?lang=es&origin=https%3A%2F%2Fapp.pilloto.example')).toContain(
+        '; frame-ancestors https://app.pilloto.example',
+      );
+    });
+
+    it.each([
+      ['no origin (a page of its own)', ''],
+      ['a path in the origin', '?origin=https%3A%2F%2Fapp.pilloto.example%2Fx'],
+      ['a policy smuggled in', '?origin=https%3A%2F%2Fa.example%3B%20script-src%20*'],
+      ['http outside localhost', '?origin=http%3A%2F%2Fpilloto.example'],
+    ])('lets nothing frame it with %s', (_what, query) => {
+      expect(embed(query)).toContain("frame-ancestors 'none'");
+    });
+
+    it('lets nothing frame any other page, whatever its URL says', () => {
+      const origin = '?origin=https%3A%2F%2Fapp.pilloto.example';
+      expect(embed(origin, 'app.billingsoft.net', '/invoices')).toContain("frame-ancestors 'none'");
+      expect(embed(origin, 'admin.billingsoft.net')).toContain("frame-ancestors 'none'");
+    });
+  });
+
   it('leaves the static marketing site and the API alone', () => {
     expect(responseFor('billingsoft.net').headers.get('Content-Security-Policy')).toBeNull();
     expect(

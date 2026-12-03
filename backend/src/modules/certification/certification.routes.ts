@@ -21,12 +21,13 @@ import {
 } from '@billingsoft/shared';
 import express, { Router, type Request } from 'express';
 import { z } from 'zod';
+import { requestActor } from '../../lib/actor';
 import { AppError } from '../../lib/errors';
 import { validateBody } from '../../middleware/validate';
 import { sendFiscalFile } from '../../lib/fiscalFiles';
 import { sendDocumentPdf } from '../documents/documents.routes';
 import type { Certification } from './certification.service';
-import type { CertificationAutomation } from './certificationAutomation';
+import type { AutomatedCertification } from './automatedCertification';
 
 /** The upload of a data set: the only request of the browser API that outgrows its small body limit. */
 const SET_UPLOAD_PATH = /^\/api\/certification\/sets\/[a-z]+$/;
@@ -45,15 +46,14 @@ function param<T>(schema: z.ZodType<T>, value: unknown): T {
   return parsed.data;
 }
 
-const actorOf = (req: Request) => `user:${String(req.user!.userId)}`;
-
 /**
- * `/api/certification`: the e-CF issuer certification wizard. Mounted behind `tenantFromSession`
- * and `billing.certification.manage`.
+ * The automated certification, which the dashboard and the embeddable component share: where it
+ * stands, the DGII portal password, and running or pausing the process. Mount it behind a front
+ * door and the permission to certify.
  */
-export function certificationRouter(
+export function automatedCertificationRouter(
   certification: Certification,
-  automation: CertificationAutomation,
+  automated: AutomatedCertification,
 ): Router {
   const router = Router();
 
@@ -61,6 +61,43 @@ export function certificationRouter(
     const body: CertificationState = await certification.state();
     res.set('Cache-Control', 'no-store').json(body);
   });
+
+  router.put(
+    '/automation/password',
+    validateBody(portalPasswordRequestSchema),
+    async (req, res) => {
+      await automated.savePassword((req.body as PortalPasswordRequest).password);
+      const body: CertificationState = await certification.state();
+      res.json(body);
+    },
+  );
+
+  router.post('/automation/start', async (req, res) => {
+    await automated.run(requestActor(req));
+    const body: CertificationState = await certification.state();
+    res.json(body);
+  });
+
+  router.post('/automation/pause', async (_req, res) => {
+    await automated.pause();
+    const body: CertificationState = await certification.state();
+    res.json(body);
+  });
+
+  return router;
+}
+
+/**
+ * `/api/certification`: the e-CF issuer certification wizard, in both ways of completing it (the
+ * guided one, and the automated one it shares with the embeddable component). Mounted behind
+ * `tenantFromSession` and `billing.certification.manage`.
+ */
+export function certificationRouter(
+  certification: Certification,
+  automated: AutomatedCertification,
+): Router {
+  const router = Router();
+  router.use(automatedCertificationRouter(certification, automated));
 
   router.post('/start', validateBody(certificationModeRequestSchema), async (req, res) => {
     await certification.start((req.body as CertificationModeRequest).mode);
@@ -70,28 +107,6 @@ export function certificationRouter(
 
   router.put('/mode', validateBody(certificationModeRequestSchema), async (req, res) => {
     await certification.setMode((req.body as CertificationModeRequest).mode);
-    const body: CertificationState = await certification.state();
-    res.json(body);
-  });
-
-  router.put(
-    '/automation/password',
-    validateBody(portalPasswordRequestSchema),
-    async (req, res) => {
-      await automation.savePortalPassword((req.body as PortalPasswordRequest).password);
-      const body: CertificationState = await certification.state();
-      res.json(body);
-    },
-  );
-
-  router.post('/automation/start', async (req, res) => {
-    await automation.start(actorOf(req));
-    const body: CertificationState = await certification.state();
-    res.json(body);
-  });
-
-  router.post('/automation/pause', async (_req, res) => {
-    await automation.pause();
     const body: CertificationState = await certification.state();
     res.json(body);
   });
@@ -115,7 +130,7 @@ export function certificationRouter(
     const body: SignedFileResponse = await certification.signFile(
       kind,
       (req.body as SignFileRequest).xml,
-      actorOf(req),
+      requestActor(req),
     );
     res.json(body);
   });
@@ -129,7 +144,7 @@ export function certificationRouter(
       const body: SetProgress = await certification.importSet(
         set,
         Buffer.from((req.body as ImportSetRequest).xlsx, 'base64'),
-        actorOf(req),
+        requestActor(req),
       );
       res.status(201).json(body);
     },
@@ -148,7 +163,7 @@ export function certificationRouter(
     async (req, res) => {
       const body: SimulationProgress = await certification.advanceSimulation(
         (req.body as AdvanceSimulationRequest).retry,
-        actorOf(req),
+        requestActor(req),
       );
       res.json(body);
     },

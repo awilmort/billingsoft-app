@@ -20,6 +20,7 @@ import { loginToDashboard, sessionCookie } from '../../../test/session';
 import { createCertificateCustody, SigningRefusedError } from './certificateCustody';
 import { SIGNING_EVENTS_PAGE_SIZE } from './certificates.routes';
 import { SigningEvent } from './signingEvent.model';
+import { userActor } from '../../lib/actor';
 
 useTestDatabase();
 
@@ -104,7 +105,11 @@ describe('POST /api/certificates', () => {
     expect(JSON.stringify(res.body)).not.toContain('C=DO');
 
     const [stored] = await storedCertificates();
-    expect(stored).toMatchObject({ organizationId, uploadedBy: userId, status: 'active' });
+    expect(stored).toMatchObject({
+      organizationId,
+      uploadedBy: userActor(userId),
+      status: 'active',
+    });
   });
 
   it('is open to a role with the master permission', async () => {

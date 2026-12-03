@@ -22,6 +22,16 @@ describe('contentSecurityPolicy', () => {
     expect(policy).not.toContain('unsafe-eval');
   });
 
+  it('lets only the origin it names frame the page, when one is named', () => {
+    const policy = contentSecurityPolicy('n', {
+      development: false,
+      frameAncestor: 'https://app.pilloto.example',
+    });
+
+    expect(policy).toContain('frame-ancestors https://app.pilloto.example');
+    expect(policy).not.toContain("frame-ancestors 'none'");
+  });
+
   it("allows eval only in development, where React's error overlay needs it", () => {
     expect(contentSecurityPolicy('n', { development: true })).toContain(
       "script-src 'self' 'nonce-n' 'strict-dynamic' https://challenges.cloudflare.com 'unsafe-eval'",

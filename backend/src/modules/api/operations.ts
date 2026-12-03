@@ -6,13 +6,18 @@ import {
   apiDocumentDetailResponseSchema,
   apiDocumentRequestSchema,
   apiDocumentResponseSchema,
+  activeCertificateResponseSchema,
+  apiCertificationResponseSchema,
   apiOnboardingResponseSchema,
+  certificateResponseSchema,
+  createEmbedSessionRequestSchema,
   createPartnerOrganizationRequestSchema,
-  createPartnerOrganizationResponseSchema,
   decideRequestSchema,
   documentListResponseSchema,
+  embedSessionResponseSchema,
   partnerOrganizationListResponseSchema,
   plansResponseSchema,
+  portalPasswordRequestSchema,
   printedDocumentResponseSchema,
   partnerOrganizationResponseSchema,
   partnerStatementResponseSchema,
@@ -24,6 +29,7 @@ import {
   setWebhookRequestSchema,
   subscriptionResponseSchema,
   updatePartnerOrganizationRequestSchema,
+  uploadCertificateRequestSchema,
   webhookResponseSchema,
   webhookSecretResponseSchema,
   type DocumentRoute,
@@ -39,7 +45,7 @@ export interface Operation {
   method: 'get' | 'post' | 'put' | 'patch' | 'delete';
   /** OpenAPI path syntax: `/documents/{id}`. */
   path: string;
-  tag: 'Documents' | 'Sequences' | 'Received' | 'Webhook' | 'Account' | 'Partner';
+  tag: 'Documents' | 'Sequences' | 'Received' | 'Webhook' | 'Account' | 'Certification' | 'Partner';
   summary: string;
   description?: string;
   /** The JSON body. */
@@ -109,7 +115,16 @@ export const EXAMPLES = {
     razonSocial: 'Hotel Ejemplo, S.R.L.',
     address: 'Av. Winston Churchill 100, Santo Domingo',
     plan: 'essential',
-    admin: { name: 'Carla Pérez', email: 'carla@hotel.example' },
+  },
+  // Not a real certificate: the file's bytes as base64.
+  certificate: { p12: 'QmFzZTY0IGRlbCBhcmNoaXZvIC5wMTI=', password: 'la contraseña del archivo' },
+  portalPassword: { password: 'la contraseña que creó en el portal de la DGII' },
+  embedSession: {
+    origin: 'https://app.pilloto.example',
+    components: ['certificate', 'certification'],
+    locale: 'es',
+    accentColor: '#0b6e4f',
+    user: { name: 'María Pérez', email: 'maria@pilloto.example', role: 'partner_staff' },
   },
   customerUpdate: { plan: 'pro', address: 'Av. Abraham Lincoln 50, Santo Domingo' },
 } as const satisfies Record<string, unknown>;
@@ -255,8 +270,88 @@ export const OPERATIONS: readonly Operation[] = [
     tag: 'Account',
     summary: 'Check whether the Organization can issue in production',
     description:
-      'The onboarding checklist and where DGII’s certification stands: `not_started` and `in_progress` Organizations work in DGII’s test environments, whose documents have no fiscal value; only `certified` (environment `ecf`) issues fiscally valid documents. The Organization completes the certification and uploads its digital certificate in BillingSoft’s dashboard; the `organization.certified` webhook event tells you when it is done.',
+      'The onboarding checklist and where DGII’s certification stands: `not_started` and `in_progress` Organizations work in DGII’s test environments, whose documents have no fiscal value; only `certified` (environment `ecf`) issues fiscally valid documents. Upload the digital certificate and complete the certification through this API or the embeddable component (see `/certificate` and `/certification`); the `organization.certified` webhook event tells you when it is done.',
     success: { status: 200, schema: apiOnboardingResponseSchema, description: 'The checklist.' },
+  },
+  {
+    method: 'get',
+    path: '/certificate',
+    tag: 'Certification',
+    summary: 'Get the digital certificate in use',
+    description:
+      'The Organization’s active signing certificate — its holder, issuer, validity and `state` (`valid`, `expiring` in 30 days or less, `expired`, `not_yet_valid`) — or `null` when none was uploaded. Only a `valid` or `expiring` certificate can sign. The private key is never returned, by this or any other route.',
+    success: {
+      status: 200,
+      schema: activeCertificateResponseSchema,
+      description: 'The certificate, or `null`.',
+    },
+  },
+  {
+    method: 'post',
+    path: '/certificate',
+    tag: 'Certification',
+    summary: 'Upload the digital certificate',
+    description:
+      'The Organization’s certificate as a PKCS#12 file (.p12/.pfx) in base64, with its password. It becomes the active certificate and replaces the previous one, whose private key is deleted. The file and the password are never stored: BillingSoft keeps the key only under envelope encryption. 400 names what is wrong with the file (`fields.p12`) or the password (`fields.password`). Do not log this request’s body. If your customers type the file and password themselves, prefer the embeddable component (`POST /certification/sessions`): the file then goes from their browser to BillingSoft and never through your servers.',
+    body: uploadCertificateRequestSchema,
+    success: {
+      status: 201,
+      schema: certificateResponseSchema,
+      description: 'The new certificate.',
+    },
+    example: EXAMPLES.certificate,
+  },
+  {
+    method: 'get',
+    path: '/certification',
+    tag: 'Certification',
+    summary: 'Check where DGII’s certification stands',
+    description:
+      'The certification process in terms that do not change when DGII changes its portal. `status`: `not_started`; `in_progress` (BillingSoft is working on it, or DGII is reviewing what it sent: it checks again by itself, for hours or days); `needs_action` (a person has to do something: `phase` says what — `needs_password` for the DGII portal password, `blocked` for something DGII refused, with its own words in `message` and `hint` for what to do, `idle` when it was paused); `complete` (DGII finished; BillingSoft then moves the Organization to production); `certified`. `stage` is where it is: `requirements`, `application`, `data_tests`, `approval_tests`, `simulation`, `printed`, `communication` or `production`. You need not poll: the `certification.progressed` and `certification.needs_action` webhook events say when it changes, and `organization.certified` when it is done.',
+    success: { status: 200, schema: apiCertificationResponseSchema, description: 'The process.' },
+  },
+  {
+    method: 'put',
+    path: '/certification/portal-password',
+    tag: 'Certification',
+    summary: 'Give BillingSoft the DGII portal password',
+    description:
+      'Once DGII approves the Organization’s request to become an electronic issuer, it sends the Organization (in its Oficina Virtual mailbox) the access to its certification portal, where the Organization creates a password. BillingSoft keeps it sealed, uses it only to sign in to that portal for the Organization, and deletes it when the certification ends. This also begins the certification, if it had not begun. Do not log this request’s body. Then `POST /certification/start`.',
+    body: portalPasswordRequestSchema,
+    success: { status: 200, schema: apiCertificationResponseSchema, description: 'The process.' },
+    example: EXAMPLES.portalPassword,
+  },
+  {
+    method: 'post',
+    path: '/certification/start',
+    tag: 'Certification',
+    summary: 'Start the certification, or continue it',
+    description:
+      'BillingSoft signs in to DGII’s certification portal as the Organization and does the whole process in the background: it signs DGII’s files with the Organization’s certificate, generates and sends the test documents and answers DGII’s tests. It continues after a pause, and after it stopped on something DGII refused once that is fixed (`needs_action`). 409 when the portal password or a valid certificate is missing, with what is missing.',
+    success: { status: 200, schema: apiCertificationResponseSchema, description: 'The process.' },
+  },
+  {
+    method: 'post',
+    path: '/certification/pause',
+    tag: 'Certification',
+    summary: 'Pause the certification',
+    description: 'A step in progress finishes; nothing more is done until `start`.',
+    success: { status: 200, schema: apiCertificationResponseSchema, description: 'The process.' },
+  },
+  {
+    method: 'post',
+    path: '/certification/sessions',
+    tag: 'Certification',
+    summary: 'Open the embeddable certification component',
+    description:
+      'Lets your customer upload its digital certificate and follow its DGII certification inside your own pages, without visiting BillingSoft. Your server asks for a session (with your key and the `BillingSoft-Organization` header, or without it for your own Organization); you answer your page with the `url`, and the page shows it in an iframe — `<script src="https://app.billingsoft.net/embed/v1.js">` then `BillingSoft.mount(element, { getSession })` does it, and asks you for a new session when one ends. Or open the `url` as a page of its own and send the person back to `returnUrl`. The `url` works once and for 10 minutes: do not log or store it. The page trades it for a token that lasts while it is used (up to 8 hours), and talks to BillingSoft directly: the file and the passwords never go through your servers. `origin` is the page that frames the component (it alone may); `components` limits what the session can do; `accentColor` styles it (the page never names BillingSoft or any product); `user` (who is using it: the customer, or your staff acting for it) is recorded in the Organization’s audit trail. The same component serves your customer’s own screen and your admin console.',
+    body: createEmbedSessionRequestSchema,
+    success: {
+      status: 201,
+      schema: embedSessionResponseSchema,
+      description: 'The `url` to show, and when it stops working if nobody opens it.',
+    },
+    example: EXAMPLES.embedSession,
   },
   {
     method: 'get',
@@ -421,7 +516,7 @@ export const OPERATIONS: readonly Operation[] = [
     tag: 'Partner',
     summary: 'List the partner’s customers',
     description:
-      'For partners. The Organizations this partner provisioned, newest first, 25 to a page; `externalRef` finds the one with your own identifier.',
+      'For partners. The Organizations this partner provisioned, newest first, 25 to a page; `externalRef` finds the one with your own identifier. Each carries where its digital certificate (`certificate`) and its DGII certification (`process`) stand, so a console can list who is waiting for what — a customer with `process.status: needs_action` is waiting for a person.',
     partnerOnly: true,
     query: [
       { name: 'page', description: 'From 1.', required: false },
@@ -453,12 +548,12 @@ export const OPERATIONS: readonly Operation[] = [
     tag: 'Partner',
     summary: 'Provision a customer’s Organization',
     description:
-      'For partners. Creates the Organization (in DGII’s test environment, on the `plan` you send — see `GET /plans`; for `plan: custom` also send `customTransactions`, from 30,000 in steps of 5,000, and BillingSoft prices it by its size) and its first administrator, who is emailed a link to choose a password and signs in to BillingSoft to upload the digital certificate and complete DGII’s certification. Follow the progress with `GET /onboarding` (sending `BillingSoft-Organization`) and the `organization.certified` event. 409 if the RNC or `externalRef` already exists.',
+      'For partners. Creates the Organization (in DGII’s test environment, on the `plan` you send — see `GET /plans`; for `plan: custom` also send `customTransactions`, from 30,000 in steps of 5,000, and BillingSoft prices it by its size). It has no users: your customer never signs in to BillingSoft, so BillingSoft sends it no email either — you act for it with the `BillingSoft-Organization` header and show it the certificate upload and the certification (`POST /certification/sessions`, or `/certificate` and `/certification`). Follow the progress with `GET /certification`, `certificate` and `process` here, and the webhook events. 409 if the RNC or `externalRef` already exists.',
     partnerOnly: true,
     body: createPartnerOrganizationRequestSchema,
     success: {
       status: 201,
-      schema: createPartnerOrganizationResponseSchema,
+      schema: partnerOrganizationResponseSchema,
       description: 'The Organization; its `id` goes in the `BillingSoft-Organization` header.',
     },
     example: EXAMPLES.customer,
@@ -473,7 +568,7 @@ export const OPERATIONS: readonly Operation[] = [
     success: {
       status: 200,
       schema: partnerOrganizationResponseSchema,
-      description: 'The Organization and where its certification stands.',
+      description: 'The Organization, its certificate and where its certification stands.',
     },
   },
   {

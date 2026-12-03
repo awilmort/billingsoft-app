@@ -1,5 +1,6 @@
 import { z } from 'zod';
-import { emailSchema } from './auth';
+import { certificateStateSchema } from './certificates';
+import { certificationProcessSchema } from './certification';
 import { dgiiEnvironmentSchema, type DgiiEnvironment } from './dgii';
 import {
   checkCustomPlanChoice,
@@ -15,8 +16,8 @@ import { addressSchema, razonSocialSchema, rncSchema } from './platform';
  * Contracts of partner provisioning, `/v1/partner/*` (BILLINGSOFT_ARCHITECTURE.md §6.4). A partner
  * is an Organization of its own — with all the features of any other — that also provisions
  * Organizations for its customers (Pilloto, for each of its tenants) and acts for them through the
- * API. The customer completes the DGII certification and manages its digital certificate in
- * BillingSoft itself; the partner follows the progress.
+ * API. The customer never visits BillingSoft: the partner shows it the certificate upload and the
+ * DGII certification (the embeddable component, `embed.ts`, or the API), and follows the progress.
  */
 
 /** Names the customer Organization a partner's key acts for; see `tenantFromApiKey`. */
@@ -62,16 +63,19 @@ export const partnerOrganizationSchema = z.object({
   customTransactions: z.number().int().optional(),
   environment: dgiiEnvironmentSchema,
   certification: certificationStatusSchema,
+  /** Where its digital certificate stands: `none` until one is uploaded. */
+  certificate: certificateStateSchema.or(z.literal('none')),
+  /** Where its DGII certification stands, in detail: who the process is waiting on. */
+  process: certificationProcessSchema,
   isActive: z.boolean(),
   createdAt: z.iso.datetime(),
 });
 export type PartnerOrganization = z.infer<typeof partnerOrganizationSchema>;
 
 /**
- * `POST /v1/partner/organizations`: provisions the customer's Organization with its default roles
- * and its first administrator, who is emailed a link to choose a password and then signs in to
- * BillingSoft to upload the digital certificate and complete the certification. An existing user
- * simply gains the membership.
+ * `POST /v1/partner/organizations`: provisions the customer's Organization. It has no users: the
+ * customer never signs in to BillingSoft, and the partner acts for it (the API, with the
+ * `BillingSoft-Organization` header) and shows it the certificate upload and the certification.
  */
 export const createPartnerOrganizationRequestSchema = z
   .object({
@@ -83,23 +87,10 @@ export const createPartnerOrganizationRequestSchema = z
     plan: offeredPlanIdSchema.or(z.literal('custom')),
     /** For `plan: custom`: its monthly transactions, from 30,000 in steps of 5,000. */
     customTransactions: customTransactionsSchema.optional(),
-    admin: z.object({
-      name: z.string().trim().min(1, 'Ingrese el nombre.').max(120),
-      email: emailSchema,
-    }),
   })
   .superRefine(checkCustomPlanChoice);
 export type CreatePartnerOrganizationRequest = z.input<
   typeof createPartnerOrganizationRequestSchema
->;
-
-/** 201. `invited`: a new user was created and emailed a link to choose their password. */
-export const createPartnerOrganizationResponseSchema = z.object({
-  organization: partnerOrganizationSchema,
-  admin: z.object({ email: z.string(), invited: z.boolean() }),
-});
-export type CreatePartnerOrganizationResponse = z.infer<
-  typeof createPartnerOrganizationResponseSchema
 >;
 
 /**

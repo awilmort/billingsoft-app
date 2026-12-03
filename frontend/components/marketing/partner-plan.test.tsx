@@ -22,11 +22,13 @@ describe('PartnerPlan', () => {
     ).toBeDefined();
   });
 
-  it('says its customers certify in BillingSoft, not through the partner’s software', () => {
+  it('says its customers certify without leaving the partner’s software', () => {
     renderWithProviders(<PartnerPlan locale="es" catalog={planCatalog()} />);
 
     expect(
-      screen.getByText(/Sus clientes se certifican ante la DGII en BillingSoft/),
+      screen.getByText(
+        /se certifican ante la DGII sin salir de su software: componente incrustable o API/,
+      ),
     ).toBeDefined();
   });
 

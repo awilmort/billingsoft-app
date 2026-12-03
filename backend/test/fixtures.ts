@@ -13,6 +13,7 @@ import type { CertificateCustody } from '../src/modules/certificates/certificate
 import { TEST_TOTP_KEY } from './app';
 import { createTestP12, TEST_P12_PASSWORD, type TestP12 } from './certificates';
 import type { FakeDgii } from './fakeDgii';
+import { userActor } from '../src/lib/actor';
 
 /** Test data builders: the minimum each test needs, nothing else. */
 
@@ -94,7 +95,11 @@ export async function createIssuer(
   const certificate = createTestP12({ keyName: rnc });
   const uploadedBy = await createUser(`admin@${rnc}.example.com`);
   await runWithTenant(organizationId, () =>
-    custody.upload({ p12: certificate.p12, password: TEST_P12_PASSWORD, uploadedBy }),
+    custody.upload({
+      p12: certificate.p12,
+      password: TEST_P12_PASSWORD,
+      uploadedBy: userActor(uploadedBy),
+    }),
   );
   dgii.register(certificate.certificateDer, rnc);
   return { organizationId, certificate };

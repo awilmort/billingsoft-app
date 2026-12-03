@@ -224,8 +224,7 @@
     },
     "roleNames": {
       "admin": "Administrator",
-      "staff": "Staff (read-only)",
-      "certifier": "Certification"
+      "staff": "Staff (read-only)"
     },
     "documents": {
       "title": "Documents",
@@ -925,7 +924,7 @@
           "replaceHeading": "Change the portal password",
           "hint": "The one you created with the link in DGII's message. It is different from your Oficina Virtual password.",
           "label": "Password",
-          "consent": "BillingSoft stores it encrypted and uses it only to sign in to the portal on your behalf and complete your certification (privacy policy). It is deleted when finished.",
+          "consent": "It is stored encrypted and used only to sign in to the portal on your behalf and complete your certification (privacy policy). It is deleted when finished.",
           "save": "Save and continue",
           "replace": "Change password",
           "kept": "The certification portal password is saved.",
@@ -939,13 +938,13 @@
           "pause": "Pause",
           "updated": "Last update: {time}",
           "accepted": "{accepted} of {total} documents accepted by DGII",
-          "background": "BillingSoft works in the background: you can leave this page and come back whenever you like.",
+          "background": "The process continues in the background: you can leave this page and come back whenever you like.",
           "finishedHeading": "Certification finished",
           "phase": {
-            "idle": "Press «Start» for BillingSoft to complete the certification for you.",
+            "idle": "Press «Start» to have the certification completed for you.",
             "paused": "The automated certification is paused.",
             "needs_password": "The portal password is needed.",
-            "running": "BillingSoft is working on your certification…",
+            "running": "Working on your certification…",
             "waiting": "Processing…",
             "blocked": "Your attention is needed.",
             "complete": "The certification is finished."
@@ -969,15 +968,15 @@
             "uploading_declaration": "Sending the signed sworn declaration to DGII…",
             "declaration_rejected": "DGII did not accept the sworn declaration.",
             "confirming_urls": "Confirming the URLs of your reception and commercial approval services in the portal…",
-            "starting_reception_test": "Asking DGII to send its test documents to BillingSoft…",
+            "starting_reception_test": "Asking DGII to send its test documents…",
             "communication_rejected": "DGII did not accept the communication tests.",
-            "step_not_automated": "BillingSoft does not automate this stage yet. Switch to the step-by-step wizard to continue from here.",
+            "step_not_automated": "This stage is not automatic yet. Contact support to continue from here.",
             "password_rejected": "DGII did not accept the portal password. Enter it again.",
-            "portal_unreachable": "DGII could not be reached. BillingSoft will try again automatically.",
+            "portal_unreachable": "DGII could not be reached. It will be tried again automatically.",
             "portal_unreachable_blocked": "DGII's portal could not be reached after several attempts.",
             "portal_error": "DGII's portal did not allow continuing.",
             "finished": "DGII marks your certification as finished.",
-            "retrying_application": "DGII found a problem in the application file. BillingSoft is generating and sending it again…"
+            "retrying_application": "DGII found a problem in the application file. It is being generated and sent again…"
           },
           "dgiiSaid": "DGII said:",
           "hint": {
@@ -986,10 +985,11 @@
             "certificate": "Check that your digital certificate is valid and belongs to the representative registered with DGII. If you renewed or changed it, upload it again under Digital certificate and press «Retry».",
             "rnc_status": "Bring your RNC and tax obligations up to date in the Oficina Virtual. Then press «Retry».",
             "portal_down": "DGII's portal is not responding. When it is available again, press «Retry».",
-            "support": "BillingSoft could not solve this problem by itself. Contact support; once we confirm it is solved, press «Retry».",
+            "support": "This problem could not be solved automatically. Contact support; once we confirm it is solved, press «Retry».",
             "unknown": "If the message points to something to fix in the Oficina Virtual, fix it and press «Retry». If it is unclear what to do, contact support."
           }
-        }
+        },
+        "noCertificateEmbedded": "To continue, upload your digital certificate first."
       },
       "descriptions": {
         "choose": "To issue electronic tax documents (e-CF), DGII requires your company to pass a certification process. Choose how to complete it: guided step by step, or automated.",
@@ -1963,7 +1963,7 @@
         },
         "partner": {
           "question": "I build software for other businesses. How do I work with BillingSoft?",
-          "answer": "With the Partner plan, described on the pricing page: a monthly platform fee, plus each customer’s plan below its retail price. You create your customers’ organizations and issue documents for them through the API; they only upload their digital certificate and complete their DGII certification in BillingSoft."
+          "answer": "With the Partner plan, described on the pricing page: a monthly platform fee, plus each customer’s plan below its retail price. You create your customers’ organizations and issue documents for them through the API. Your customers upload their digital certificate and complete their DGII certification without leaving your software: with a component you embed, or through the API."
         }
       }
     },
@@ -2121,7 +2121,7 @@
       "partner": {
         "eyebrow": "For software providers",
         "title": "Partner plan: issue e-CF from your own software",
-        "lead": "If your ERP, POS or PMS issues electronic invoices for your customers, connect it once through the API and bill them yourself. Each customer is its own taxpayer: it uploads its digital certificate and completes its DGII certification in BillingSoft, and you do everything else through the API.",
+        "lead": "If your ERP, POS or PMS issues electronic invoices for your customers, connect it once through the API and bill them yourself. Each customer is its own taxpayer: it uploads its digital certificate and completes its DGII certification without leaving your software, with a component you embed or through the API, and you do everything else through the API.",
         "feeLabel": "Platform fee",
         "perMonth": "/month",
         "billedAnnually": "Or {amount} a year, paying up front",
@@ -2129,7 +2129,7 @@
           "api": "REST API, webhooks and sandbox",
           "provisioning": "Create your customers’ organizations through the API",
           "own": "Your own organization: {users} users and {transactions} transactions a month",
-          "certification": "Your customers certify with DGII in BillingSoft, not through your software"
+          "certification": "Your customers upload their certificate and certify with DGII without leaving your software: embeddable component or API"
         },
         "customersTitle": "Your customers’ plans, {discount}% below retail",
         "columns": {
@@ -2787,5 +2787,14 @@
     "wrongAccount": "You are signed in with another account. Sign out and sign in as {email} to accept.",
     "password": "Password",
     "signInToAccept": "Sign in to accept"
+  },
+  "embed": {
+    "title": "Digital certificate and DGII certification",
+    "connecting": "Connecting…",
+    "invalid": "This link is not valid or was already used. Open this page again from the application.",
+    "ended": "The session ended. Open this page again from the application.",
+    "back": "Go back",
+    "certificateHeading": "Digital certificate",
+    "certificationHeading": "DGII certification"
   }
 }

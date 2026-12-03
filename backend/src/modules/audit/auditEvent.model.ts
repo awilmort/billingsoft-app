@@ -10,6 +10,7 @@ export const AUDIT_ACTIONS = [
   'membership.deactivated',
   'membership.reactivated',
   'certificate.uploaded',
+  'embed.session_created',
   'api_key.created',
   'api_key.revoked',
   'webhook.set',

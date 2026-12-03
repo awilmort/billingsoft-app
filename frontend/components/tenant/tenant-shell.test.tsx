@@ -128,13 +128,13 @@ describe('TenantShell', () => {
     }
   });
 
-  it('shows a partner’s customer only the certificate and the certification, besides its home and security', async () => {
+  it('shows a user who may only manage the certificate and the certification just those, besides home and security', async () => {
     stubApi({
       '/api/me': {
         status: 200,
         body: meBody({
           permissions: ['billing.certificates.manage', 'billing.certification.manage'],
-          role: { name: 'certifier', isSystem: true },
+          role: { name: 'Certificaciones', isSystem: false },
           apiAccess: false,
         }),
       },

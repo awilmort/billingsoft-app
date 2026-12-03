@@ -25,6 +25,7 @@ import { BuyerApproval } from './buyerApproval.model';
 import { MAX_PEER_XML_BYTES } from './peer.routes';
 import { ReceivedDocument } from './receivedDocument.model';
 import { createPeerReceiver } from './receiver.service';
+import { userActor } from '../../lib/actor';
 
 useTestDatabase();
 
@@ -53,7 +54,11 @@ async function organizationWithCertificate(
   const organizationId = await createOrganization(rnc);
   const uploadedBy = (await User.create({ email: `admin@${rnc}.example.com`, name: 'Admin' }))._id;
   await runWithTenant(organizationId, () =>
-    custody.upload({ p12: certificate.p12, password: TEST_P12_PASSWORD, uploadedBy }),
+    custody.upload({
+      p12: certificate.p12,
+      password: TEST_P12_PASSWORD,
+      uploadedBy: userActor(uploadedBy),
+    }),
   );
   return { organizationId, certificate };
 }

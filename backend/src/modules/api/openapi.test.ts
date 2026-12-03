@@ -3,7 +3,7 @@ import {
   apiDocumentRequestSchema,
   annulSequencesRequestSchema,
 } from '@billingsoft/shared';
-import type { Express, Router } from 'express';
+import type { Express, RequestHandler, Router } from 'express';
 import request from 'supertest';
 import { describe, expect, it } from 'vitest';
 import { billingTestApp } from '../../../test/billing';
@@ -29,7 +29,12 @@ function routesOf(router: Router): string[] {
 
 describe('the published API documentation', () => {
   it('covers every v1 route, and documents nothing that is not one', () => {
-    const router = v1Router({} as Parameters<typeof v1Router>[0]);
+    // The router only mounts handlers while it is built: these are never called.
+    const handler: RequestHandler = () => undefined;
+    const router = v1Router({
+      certificates: { active: handler, upload: [handler] },
+      embed: { createSession: [handler] },
+    } as unknown as Parameters<typeof v1Router>[0]);
 
     expect(routesOf(router).sort()).toEqual(
       OPERATIONS.map((operation) => `${operation.method} ${operation.path}`).sort(),

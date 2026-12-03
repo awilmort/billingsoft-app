@@ -102,13 +102,6 @@ describe('DashboardHome', () => {
     expect(await screen.findByText('testecf')).toBeDefined();
   });
 
-  it('names the certification role in the reader’s language', async () => {
-    stubApi({ '/api/health': HEALTH });
-    renderAsPage(<DashboardHome />, { role: { name: 'certifier', isSystem: true } });
-
-    expect(screen.getByText('Certificación')).toBeDefined();
-  });
-
   it('offers to send a verification link while the email is unverified', async () => {
     stubApi({ '/api/health': HEALTH, 'POST /api/auth/email-verification': { status: 204 } });
     renderAsPage(<DashboardHome />, { emailVerified: false });

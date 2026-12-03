@@ -98,7 +98,10 @@ const LAST_USED_GRANULARITY_MS = 60_000;
  * Organization the partner itself provisioned qualifies, and only while the partner is one; any
  * other answers 404 exactly as an unknown one, so another partner's customers cannot be probed.
  */
-async function customerOf(partner: Types.ObjectId, header: string): Promise<OrganizationDocument> {
+export async function customerOf(
+  partner: Types.ObjectId,
+  header: string,
+): Promise<OrganizationDocument> {
   const customer =
     isValidObjectId(header) &&
     (await Organization.exists({ _id: partner, plan: PARTNER_PLAN_ID, isActive: true }))

@@ -47,7 +47,8 @@ const certificateSchema = new Schema(
         return this.status === 'active';
       },
     },
-    uploadedBy: { type: Schema.Types.ObjectId, ref: 'User', required: true },
+    /** Who uploaded it, as an actor: `user:<id>` or `apiClient:<id>` (lib/actor.ts). */
+    uploadedBy: { type: String, required: true },
     supersededAt: { type: Date },
     /**
      * The expiry warning last e-mailed, as its threshold in days before expiry (60, 30… 0 when it

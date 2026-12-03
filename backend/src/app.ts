@@ -19,7 +19,10 @@ import { createAuthService } from './modules/auth/auth.service';
 import { createTwoFactorService } from './modules/auth/twoFactor';
 import { twoFactorRouter } from './modules/auth/twoFactor.routes';
 import { createCertificateCustody } from './modules/certificates/certificateCustody';
-import { certificatesRouter } from './modules/certificates/certificates.routes';
+import {
+  certificateHandlers,
+  certificatesRouter,
+} from './modules/certificates/certificates.routes';
 import { dashboardRouter } from './modules/dashboard/dashboard.routes';
 import type { DataKeyProvider } from './modules/certificates/dataKeys';
 import { contactRouter } from './modules/contact/contact.routes';
@@ -47,7 +50,11 @@ import { partnerRouter } from './modules/partners/statement.routes';
 import { createPartnerStatement } from './modules/partners/statement.service';
 import { createAnnulments } from './modules/sequences/annulment.service';
 import { certificationRouter, isSetUpload } from './modules/certification/certification.routes';
+import { createAutomatedCertification } from './modules/certification/automatedCertification';
+import { createCertificationFacts } from './modules/certification/certificationFacts';
 import { createCertification } from './modules/certification/certification.service';
+import { createEmbedSessions } from './modules/embed/embedSessions';
+import { embedHandlers, embedRouter } from './modules/embed/embed.routes';
 import { createCertificationAutomation } from './modules/certification/certificationAutomation';
 import { createPortalClient } from './modules/certification/portalClient';
 import { createSimulation } from './modules/certification/simulation';
@@ -356,9 +363,17 @@ export function createApp(
     sets: certification,
     secrets: totpSecrets,
     custody: certificateCustody,
+    events: webhooks,
     logger,
     now,
   });
+  const automatedCertification = createAutomatedCertification({
+    certification,
+    automation: certificationAutomation,
+  });
+  const certificationFacts = createCertificationFacts({ logger, now });
+  const certificates = certificateHandlers(certificateCustody, logger, now, webhooks);
+  const embedSessions = createEmbedSessions({ appOrigin: config.APP_ORIGIN, now });
   // Commercial approval of received documents (implementation plan 7.2).
   const approvals = createApprovals({
     custody: certificateCustody,
@@ -487,14 +502,24 @@ export function createApp(
         requireAuth,
         tenantFromSession,
         requirePermission('billing.certificates.manage'),
-        certificatesRouter(certificateCustody, logger, now),
+        certificatesRouter(certificates),
       );
       router.use(
         '/certification',
         requireAuth,
         tenantFromSession,
         requirePermission('billing.certification.manage'),
-        certificationRouter(certification, certificationAutomation),
+        certificationRouter(certification, automatedCertification),
+      );
+      // The embeddable component's own front door (§6.5): a token, not a session.
+      router.use(
+        '/embed',
+        embedRouter({
+          sessions: embedSessions,
+          certificates,
+          certification,
+          automated: automatedCertification,
+        }),
       );
       router.use(
         '/dashboard',
@@ -592,7 +617,15 @@ export function createApp(
       onboarding,
       approvals,
       webhooks,
-      partners: createPartners({ logger, auth, billing: partnerCustomers, now }),
+      partners: createPartners({
+        logger,
+        billing: partnerCustomers,
+        facts: certificationFacts,
+        now,
+      }),
+      certificates,
+      certification: { facts: certificationFacts, automated: automatedCertification },
+      embed: embedHandlers(embedSessions, logger),
       statements: partnerStatements,
       subscriptions,
       now,

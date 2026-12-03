@@ -32,7 +32,8 @@ export interface UploadCertificateInput {
   /** The PKCS#12 file (.p12/.pfx). */
   p12: Buffer;
   password: string;
-  uploadedBy: Types.ObjectId;
+  /** Who uploaded it: `user:<id>` or `apiClient:<id>`. */
+  uploadedBy: string;
 }
 
 export interface SignRequest {
@@ -224,7 +225,7 @@ export function createCertificateCustody({
         audit: 'certificate_uploaded',
         organizationId: String(organizationId),
         certificateId: String(certificateId),
-        userId: String(uploadedBy),
+        uploadedBy,
         thumbprintSha256: created.thumbprintSha256,
       },
       'Signing certificate uploaded',

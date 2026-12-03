@@ -3,7 +3,7 @@
 import { useTranslations } from 'next-intl';
 import type { ActiveOrganization } from '@/components/tenant/tenant-session';
 
-const SYSTEM_ROLE_NAMES = ['admin', 'staff', 'certifier'] as const;
+const SYSTEM_ROLE_NAMES = ['admin', 'staff'] as const;
 
 /** A role's display name: system roles in the reader's language, custom roles as named. */
 export function useRoleName(role: ActiveOrganization['role']): string {

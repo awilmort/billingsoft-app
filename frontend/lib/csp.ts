@@ -5,10 +5,16 @@
  * pages, and forms post only here. The one outside party is Cloudflare Turnstile (the password-reset
  * form's person check): its script and the widget's frame.
  *
+ * The one page that may be framed is the embeddable certification component, and only by the
+ * origin its session was made for (`frameAncestor`: BILLINGSOFT_ARCHITECTURE.md §6.5).
+ *
  * Development additionally needs `'unsafe-eval'`: React uses eval there to rebuild server error
  * stacks, never in production.
  */
-export function contentSecurityPolicy(nonce: string, { development }: { development: boolean }) {
+export function contentSecurityPolicy(
+  nonce: string,
+  { development, frameAncestor }: { development: boolean; frameAncestor?: string },
+) {
   return [
     "default-src 'self'",
     `script-src 'self' 'nonce-${nonce}' 'strict-dynamic' https://challenges.cloudflare.com${development ? " 'unsafe-eval'" : ''}`,
@@ -20,7 +26,7 @@ export function contentSecurityPolicy(nonce: string, { development }: { developm
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",
-    "frame-ancestors 'none'",
+    `frame-ancestors ${frameAncestor ?? "'none'"}`,
   ].join('; ');
 }
 

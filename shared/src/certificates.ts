@@ -9,7 +9,7 @@ import { z } from 'zod';
 const MAX_P12_BASE64_LENGTH = 65_536;
 
 /**
- * `POST /api/certificates` — the Organization's signing certificate as a PKCS#12 file (.p12/.pfx,
+ * `POST /api/certificates` and `POST /v1/certificate` — the Organization's signing certificate as a PKCS#12 file (.p12/.pfx,
  * base64) and its password. Becomes the active certificate, superseding the previous one.
  */
 export const uploadCertificateRequestSchema = z.object({
@@ -48,7 +48,7 @@ export const certificateSummarySchema = z.object({
   validFrom: z.iso.datetime(),
   validTo: z.iso.datetime(),
   uploadedAt: z.iso.datetime(),
-  /** The name of the user who uploaded it. */
+  /** Who uploaded it: a user's name, or the name of the API key that did. */
   uploadedBy: z.string(),
   /** When another certificate replaced it (and its private key was deleted). */
   supersededAt: z.iso.datetime().optional(),
@@ -64,6 +64,12 @@ export type ActiveCertificate = z.infer<typeof activeCertificateSchema>;
 /** `POST /api/certificates` (201). */
 export const certificateResponseSchema = z.object({ certificate: activeCertificateSchema });
 export type CertificateResponse = z.infer<typeof certificateResponseSchema>;
+
+/** `GET /v1/certificate` — the active certificate, or `null` when there is none. */
+export const activeCertificateResponseSchema = z.object({
+  certificate: activeCertificateSchema.nullable(),
+});
+export type ActiveCertificateResponse = z.infer<typeof activeCertificateResponseSchema>;
 
 /** `GET /api/certificates` — the active certificate, if any, and the ones it replaced, newest first. */
 export const certificateListResponseSchema = z.object({

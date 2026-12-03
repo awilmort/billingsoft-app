@@ -11,6 +11,7 @@ export * from './dashboard';
 export * from './dgii';
 export * from './documents';
 export * from './ecf';
+export * from './embed';
 export * from './emailAddress';
 export * from './ecfTypes';
 export * from './errors';

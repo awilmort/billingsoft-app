@@ -12,6 +12,7 @@ import { createSequences } from '../sequences/sequences.service';
 import { WebhookDeliveryRecord } from '../webhooks/webhook.model';
 import { Organization } from '../organizations/organization.model';
 import { createFleetChecks, MAX_WEBHOOK_FAILURE_RATE, WEBHOOK_MIN_DELIVERIES } from './fleetChecks';
+import { userActor } from '../../lib/actor';
 
 useTestDatabase();
 
@@ -105,7 +106,7 @@ describe('certificate alerts', () => {
       custody.upload({
         p12: createTestP12({ keyName: String(organizationId) }).p12,
         password: TEST_P12_PASSWORD,
-        uploadedBy,
+        uploadedBy: userActor(uploadedBy),
       }),
     );
     return uploaded.validTo;

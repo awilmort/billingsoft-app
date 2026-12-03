@@ -16,6 +16,7 @@ import {
   type SignRequest,
 } from './certificateCustody';
 import { SigningEvent } from './signingEvent.model';
+import { userActor } from '../../lib/actor';
 
 useTestDatabase();
 
@@ -41,7 +42,7 @@ beforeEach(async () => {
 
 const upload = (organizationId: Types.ObjectId, fixture: TestP12, password = TEST_P12_PASSWORD) =>
   runWithTenant(organizationId, () =>
-    custody.upload({ p12: fixture.p12, password, uploadedBy: userId }),
+    custody.upload({ p12: fixture.p12, password, uploadedBy: userActor(userId) }),
   );
 
 const signRequest = (organizationId: Types.ObjectId): SignRequest => ({
@@ -86,7 +87,7 @@ describe('upload', () => {
       thumbprintSha256: createHash('sha256').update(fixture.certificateDer).digest('hex'),
     });
     expect(certificate.organizationId).toEqual(orgA);
-    expect(certificate.uploadedBy).toEqual(userId);
+    expect(certificate.uploadedBy).toEqual(userActor(userId));
     expect(Buffer.from(certificate.certificateDer)).toEqual(fixture.certificateDer);
 
     // What a database copy holds: neither the key, the P12, nor its password, in any form.
@@ -233,7 +234,11 @@ describe('upload', () => {
   });
 
   it('runs only in a tenant context, never in platform mode or without one', async () => {
-    const input = { p12: createTestP12().p12, password: TEST_P12_PASSWORD, uploadedBy: userId };
+    const input = {
+      p12: createTestP12().p12,
+      password: TEST_P12_PASSWORD,
+      uploadedBy: userActor(userId),
+    };
 
     await expect(custody.upload(input)).rejects.toThrow(TenantIsolationError);
     await expect(

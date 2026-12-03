@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { dgiiEnvironmentSchema } from './dgii';
+import { dgiiEnvironmentSchema, type DgiiEnvironment } from './dgii';
 
 /**
  * Contracts of the e-CF issuer certification wizard: DGII's process for authorizing an Organization
@@ -97,6 +97,13 @@ export const PORTAL_STEP_STAGES = {
   production: [12, 13, 14, 15],
 } as const satisfies Record<CertificationStage, readonly number[]>;
 
+/** The stage a portal step belongs to (`PORTAL_STEP_STAGES`). */
+export function stageOfPortalStep(step: number): CertificationStage | undefined {
+  return CERTIFICATION_STAGES.find((stage) =>
+    (PORTAL_STEP_STAGES[stage] as readonly number[]).includes(step),
+  );
+}
+
 /**
  * Where the automated certification stands. BillingSoft works on it in the background, so the
  * Organization can leave the page:
@@ -185,6 +192,77 @@ export const automationProgressSchema = z.object({
   updatedAt: z.iso.datetime().optional(),
 });
 export type AutomationProgress = z.infer<typeof automationProgressSchema>;
+
+/**
+ * Where an Organization's certification stands, for the software that follows it through the API
+ * (`GET /v1/certification`, a partner's customer list) — in terms that do not change when DGII
+ * changes its portal:
+ * - `not_started`: nothing has begun.
+ * - `in_progress`: BillingSoft is working on it, or DGII is reviewing what it sent.
+ * - `needs_action`: waiting for a person (the portal password, a fix DGII asked for, or starting it).
+ * - `complete`: DGII finished the process; BillingSoft moves the Organization to production.
+ * - `certified`: in production.
+ */
+export const CERTIFICATION_PROCESS_STATUSES = [
+  'not_started',
+  'in_progress',
+  'needs_action',
+  'complete',
+  'certified',
+] as const;
+
+export const certificationProcessSchema = z.object({
+  status: z.enum(CERTIFICATION_PROCESS_STATUSES),
+  /** Where the automation is; absent before it starts and once certified. */
+  phase: z.enum(AUTOMATION_PHASES).optional(),
+  /** The stage it is at: portal steps are DGII's own numbering, which this hides. */
+  stage: certificationStageSchema.optional(),
+  /** What BillingSoft is doing, or did last. */
+  activity: z.enum(AUTOMATION_ACTIVITIES).optional(),
+  /** DGII's own words for what stopped it, when it gave any (`needs_action`). */
+  message: z.string().optional(),
+  /** What the Organization can do about it. */
+  hint: z.enum(AUTOMATION_HINTS).optional(),
+  /** When the process last changed. */
+  updatedAt: z.iso.datetime().optional(),
+});
+export type CertificationProcess = z.infer<typeof certificationProcessSchema>;
+
+const STATUS_OF_PHASE: Record<AutomationPhase, CertificationProcess['status']> = {
+  idle: 'needs_action',
+  needs_password: 'needs_action',
+  blocked: 'needs_action',
+  running: 'in_progress',
+  waiting: 'in_progress',
+  complete: 'complete',
+};
+
+/**
+ * The process as the API reports it, from the Organization's DGII environment, whether it started
+ * the certification, and where the automation stands (`automationProgressOf`).
+ */
+export function certificationProcessOf(
+  environment: DgiiEnvironment,
+  started: boolean,
+  automation: AutomationProgress,
+): CertificationProcess {
+  if (environment === 'ecf') return { status: 'certified' };
+  if (!started) return { status: 'not_started' };
+  const { phase, activity, message, hint, updatedAt, portalStep } = automation;
+  return {
+    status: STATUS_OF_PHASE[phase],
+    phase,
+    stage: portalStep ? stageOfPortalStep(portalStep) : 'requirements',
+    activity,
+    message,
+    hint,
+    updatedAt,
+  };
+}
+
+/** `GET /v1/certification`, and what its other routes answer. */
+export const apiCertificationResponseSchema = z.object({ process: certificationProcessSchema });
+export type ApiCertificationResponse = z.infer<typeof apiCertificationResponseSchema>;
 
 /** The software as DGII's application form asks for it. */
 export const CERTIFICATION_SOFTWARE = { name: 'BillingSoft', version: '1' } as const;

@@ -150,7 +150,7 @@ export function startBackgroundJobs(
     events: webhooks,
     documentEvents,
   });
-  const expiryWarnings = createExpiryWarnings({ emailSender, logger, now });
+  const expiryWarnings = createExpiryWarnings({ emailSender, events: webhooks, logger, now });
   const contingencies = createContingencies({ transmission, logger, now, events: webhooks });
   const directory = createDirectory({ clients, logger, now });
   const approvals = createApprovals({
@@ -181,6 +181,7 @@ export function startBackgroundJobs(
     sets: certification,
     secrets,
     custody,
+    events: webhooks,
     logger,
     now,
   });

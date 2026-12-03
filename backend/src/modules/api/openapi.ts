@@ -114,12 +114,34 @@ function operationObject(operation: Operation): Json {
         'Not found (also for another Organization’s resource, or a customer that is not yours).',
       ),
       '409': errorResponse(
-        'Conflict: no e-NCF range, no certificate, or an Idempotency-Key clash.',
+        'Conflict: no e-NCF range, no certificate, a certification step whose requirement is missing, or an Idempotency-Key clash.',
       ),
       '429': errorResponse('Too many requests for this key and Organization (300 per minute).'),
     },
   };
 }
+
+/** What the `data` of the events that carry any looks like (documents' are built from their type). */
+const EVENT_DATA_EXAMPLES: Partial<Record<(typeof WEBHOOK_EVENTS)[number], Json>> = {
+  'certificate.uploaded': { holder: 'María Pérez', validTo: '2027-10-22T00:00:00.000Z' },
+  'certificate.expiring': {
+    validTo: '2026-11-21T00:00:00.000Z',
+    daysLeft: 30,
+    expired: false,
+  },
+  'certification.progressed': {
+    stage: 'data_tests',
+    phase: 'running',
+    activity: 'sending_test_set',
+  },
+  'certification.needs_action': {
+    stage: 'application',
+    phase: 'blocked',
+    activity: 'application_rejected',
+    message: 'El representante no figura en la Oficina Virtual.',
+    hint: 'representative',
+  },
+};
 
 export function buildOpenApi(): Json {
   const paths: Record<string, Record<string, Json>> = {};
@@ -143,6 +165,7 @@ export function buildOpenApi(): Json {
       { name: 'Received' },
       { name: 'Webhook' },
       { name: 'Account' },
+      { name: 'Certification' },
       { name: 'Partner' },
     ],
     paths,
@@ -166,7 +189,7 @@ export function buildOpenApi(): Json {
                     createdAt: '2026-10-22T14:06:00.000Z',
                     data: event.startsWith('document.')
                       ? { documentId: '…', encf: 'E310000000001', status: event.slice(9) }
-                      : {},
+                      : (EVENT_DATA_EXAMPLES[event] ?? {}),
                   },
                 },
               },

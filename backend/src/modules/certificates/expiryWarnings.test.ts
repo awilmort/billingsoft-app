@@ -1,6 +1,6 @@
 import type { Types } from 'mongoose';
 import { pino } from 'pino';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { TestOutbox } from '../../../test/app';
 import { createTestP12, TEST_P12_PASSWORD } from '../../../test/certificates';
 import { useTestDatabase } from '../../../test/database';
@@ -10,6 +10,7 @@ import { runWithTenant } from '../../tenancy/tenantContext';
 import { User } from '../users/user.model';
 import { createCertificateCustody } from './certificateCustody';
 import { dueWarning, createExpiryWarnings } from './expiryWarnings';
+import { userActor } from '../../lib/actor';
 
 useTestDatabase();
 
@@ -51,7 +52,7 @@ beforeEach(async () => {
   );
   const fixture = createTestP12();
   const uploaded = await runWithTenant(organizationId, () =>
-    custody.upload({ p12: fixture.p12, password: TEST_P12_PASSWORD, uploadedBy: owner }),
+    custody.upload({ p12: fixture.p12, password: TEST_P12_PASSWORD, uploadedBy: userActor(owner) }),
   );
   validTo = uploaded.validTo;
 });
@@ -116,5 +117,40 @@ describe('certificate expiry warnings', () => {
     outbox.send = TestOutbox.prototype.send.bind(outbox);
     expect(await sendAt(59)).toBe(1);
     expect(recipients()).toEqual(['dueno@example.com']);
+  });
+});
+
+describe('certificate expiry warnings, for software that follows the certificate through the API', () => {
+  const emit = vi.fn(() => Promise.resolve());
+
+  beforeEach(() => {
+    emit.mockClear();
+    warnings = createExpiryWarnings({
+      emailSender: outbox,
+      events: { emit },
+      logger,
+      now: () => now,
+    });
+  });
+
+  it('tell the webhook each threshold once, with the days left', async () => {
+    await sendAt(59);
+    await sendAt(58);
+    await sendAt(29);
+
+    expect(emit.mock.calls).toEqual([
+      ['certificate.expiring', { validTo: validTo.toISOString(), daysLeft: 60, expired: false }],
+      ['certificate.expiring', { validTo: validTo.toISOString(), daysLeft: 30, expired: false }],
+    ]);
+  });
+
+  it('tell it when the certificate has expired', async () => {
+    await sendAt(-2);
+
+    expect(emit).toHaveBeenCalledWith('certificate.expiring', {
+      validTo: validTo.toISOString(),
+      daysLeft: 0,
+      expired: true,
+    });
   });
 });

@@ -6,14 +6,17 @@ import { OrganizationMembership } from '../memberships/membership.model';
 import { Organization } from '../organizations/organization.model';
 import { resolvePermissions } from '../roles/permissions';
 import { User } from '../users/user.model';
+import type { WebhookEmitter } from '../webhooks/webhooks.service';
 import { Certificate } from './certificate.model';
 
 /**
  * E-mail warnings before an Organization's signing certificate expires (implementation plan 10.1;
  * BILLINGSOFT_ARCHITECTURE.md §4.4), earlier than the dashboard's 30-day notice: at 60, 30, 14, 7
  * and 1 days before, and once more when it has expired. Each is sent once per certificate, to the
- * users who may manage it (`billing.certificates.manage`). A certificate that expires unnoticed
- * stops the Organization from issuing, so these are the first thing the job does about it.
+ * users who may manage it (`billing.certificates.manage`) and to the Organization's webhook
+ * (`certificate.expiring`), which is how a partner whose customers have no users hears of it. A
+ * certificate that expires unnoticed stops the Organization from issuing, so these are the first
+ * thing the job does about it.
  */
 export const EXPIRY_WARNING_DAYS = [60, 30, 14, 7, 1, 0] as const;
 
@@ -54,11 +57,17 @@ function warningEmail(
 
 export interface ExpiryWarningsDependencies {
   emailSender: EmailSender;
+  events?: WebhookEmitter;
   logger: Logger;
   now: () => Date;
 }
 
-export function createExpiryWarnings({ emailSender, logger, now }: ExpiryWarningsDependencies) {
+export function createExpiryWarnings({
+  emailSender,
+  events,
+  logger,
+  now,
+}: ExpiryWarningsDependencies) {
   /** The e-mail addresses of the current tenant's active users who may manage the certificate. */
   async function recipients(organizationId: Types.ObjectId): Promise<string[]> {
     const memberships = await OrganizationMembership.find({ organizationId, isActive: true });
@@ -95,6 +104,11 @@ export function createExpiryWarnings({ emailSender, logger, now }: ExpiryWarning
     if (claimed.modifiedCount === 0) return 0;
 
     try {
+      await events?.emit('certificate.expiring', {
+        validTo: certificate.validTo.toISOString(),
+        daysLeft: threshold,
+        expired: threshold === 0,
+      });
       const to = await recipients(organizationId);
       for (const address of to) {
         await emailSender.send(

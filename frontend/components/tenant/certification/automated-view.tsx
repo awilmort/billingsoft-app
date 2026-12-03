@@ -11,6 +11,7 @@ import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { useState, type FormEvent } from 'react';
 import { FormError, FormField } from '@/components/auth/form-parts';
+import { useEmbed } from '@/components/embed/embed-context';
 import { OfvGuide } from '@/components/tenant/certification/ofv-guide';
 import {
   StageList,
@@ -91,6 +92,7 @@ function useActivityText() {
 export function AutomatedView({ state }: { state: CertificationState }) {
   const t = useTranslations('tenant.certification');
   const activityText = useActivityText();
+  const { embedded } = useEmbed();
   const stages = automatedStages(state);
   const { automation } = state;
   const complete = automation.phase === 'complete';
@@ -107,13 +109,19 @@ export function AutomatedView({ state }: { state: CertificationState }) {
             role="alert"
             className="rounded-lg border border-destructive/40 bg-destructive/5 p-3 text-sm"
           >
-            {t('automated.noCertificate')}{' '}
-            <Link
-              href={CERTIFICATE_PATH}
-              className="text-primary-deep underline underline-offset-4"
-            >
-              {t('automated.uploadCertificate')}
-            </Link>
+            {embedded ? (
+              t('automated.noCertificateEmbedded')
+            ) : (
+              <>
+                {t('automated.noCertificate')}{' '}
+                <Link
+                  href={CERTIFICATE_PATH}
+                  className="text-primary-deep underline underline-offset-4"
+                >
+                  {t('automated.uploadCertificate')}
+                </Link>
+              </>
+            )}
           </p>
         )}
         {automation.phase === 'needs_password' ? (
@@ -143,7 +151,7 @@ export function AutomatedView({ state }: { state: CertificationState }) {
             {!complete && <PortalPasswordCard />}
           </>
         )}
-        {!complete && <SwitchMode current="automated" />}
+        {!complete && !embedded && <SwitchMode current="automated" />}
       </section>
     </div>
   );

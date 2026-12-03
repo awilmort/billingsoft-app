@@ -16,6 +16,8 @@ const GLOBAL_MODELS = new Set([
   // An invitation is opened by someone with no Organization in context; every query names it.
   'Invitation',
   'ApiClient',
+  // Opened by the one-time secret in a link, before any Organization is in context (§6.5).
+  'EmbedSession',
   'Session',
   'AuthToken',
   // BillingSoft's own operators, deliberately outside every Organization (§5.4).

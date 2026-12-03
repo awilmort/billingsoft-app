@@ -82,11 +82,11 @@ material. This is enforced, not just reviewed:
 
 ## Open items
 
-1. **Certificate–Organization identity.** Upload does not yet check that the certificate belongs to
-   the Organization's taxpayer. DigiFirma issues it to a person (the legal representative) for the
-   RNC's tax procedures, so the right check depends on the fields a real certificate carries. Decide
-   it in 2.2 by looking at BillingSoft's own certificate, and enforce it in 10.1, before Phase 10
-   onboards other Organizations.
+1. **Certificate–Organization identity** — decided 2026-12-03: not BillingSoft's check. DGII itself
+   verifies that the sworn declaration of the certification is signed by the RNC's registered
+   representative and links people to the RNC in its Oficina Virtual, and DigiFirma issues the
+   certificate to a person rather than to the RNC, so a check here would second-guess DGII with
+   less information. A certificate that does not belong to the taxpayer fails at DGII, not silently.
 2. **Regulatory basis for holding client certificates.** DGII's guidance expects a provider that
    holds clients' certificates to either sign inside an INDOTEL-authorized CA's infrastructure or
    hold INDOTEL's "Gestión de Datos de Creación de Firmas en Nombre del Firmante" authorization.
@@ -110,3 +110,20 @@ material. This is enforced, not just reviewed:
   documents DGII refuses rather than forged ones. What is added instead: every upload is
   audit-logged (`certificate.uploaded`, with the certificate's thumbprint), and every signing is
   already logged. Revisit if L4's legal review (item 2) or a client contract requires it.
+
+## Decisions recorded for the embeddable component and the API (2026-12-03)
+
+BILLINGSOFT_ARCHITECTURE.md §6.5. The upload can now arrive through two more front doors: `POST
+/v1/certificate` (a partner's API key, acting for a customer) and `POST /api/embed/certificates`
+(a short-lived embed-session token, from the customer's browser inside the partner's page). Neither
+changes how the key is handled: both call the same `custody.upload()`, so every check, the envelope
+encryption and the audit above apply unchanged.
+
+| #   | Threat                                                           | Mitigation                                                                                                                                                                                                                           |
+| --- | ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| T14 | The `.p12` or its password is exposed on the way in              | TLS; bodies are never logged and validation errors never echo values (tested through both new doors). From the embedded page they go from the customer's browser to BillingSoft, not through the partner.                            |
+| T15 | An embed URL or token is stolen                                  | The URL's secret is in the fragment (no logs, no `Referer`), hashed at rest, single-use and 10 minutes, and exchangeable only from the pinned origin. The token is hashed at rest, in memory only, idle 30 minutes, 8 hours at most. |
+| T16 | Another site frames the page to trick a customer (clickjacking)  | `frame-ancestors` names only the session's origin; every other page is `'none'`. The origin claim in the URL asks for a policy and grants nothing: the API refuses to start the session from any other origin.                       |
+| T17 | A revoked partner key, or a customer that left, keeps a session  | Every request re-verifies the key (active, plan with API access) and the partner↔customer relationship; revoking the key ends its sessions at once (tested).                                                                         |
+| T18 | A session reaches another customer, or more than it was made for | The token resolves to one Organization and runs in its tenant context; `components` are enforced per route; only the certificate and the automated certification are mounted under `/api/embed`.                                     |
+| T19 | A partner's staff act for a customer without a trace             | Sessions and uploads are audited in the customer's trail under the partner's key, with the person the partner named.                                                                                                                 |

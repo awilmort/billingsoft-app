@@ -1,5 +1,7 @@
 import {
   apiErrorBodySchema,
+  embedTokenResponseSchema,
+  type ExchangeEmbedSessionRequest,
   invitationPreviewSchema,
   invitationResponseSchema,
   checkoutQuoteResponseSchema,
@@ -151,18 +153,36 @@ async function readJson(res: Response): Promise<unknown> {
 }
 
 /**
+ * The token of the embeddable component's session (BILLINGSOFT_ARCHITECTURE.md §6.5), once the page
+ * has exchanged its one-time secret. It lives only here, in memory: the page that holds it is a
+ * browsing context of its own (a frame, or a tab), so nothing else shares it, and it is never
+ * written to storage, where it would outlast the session.
+ */
+let embedToken: string | undefined;
+
+/** Makes every call of `api` this component's: to `/api/embed`, with the session's token. */
+export function setEmbedToken(token: string | undefined): void {
+  embedToken = token;
+}
+
+/**
  * Calls the API on this same origin (`/api/*`, forwarded by proxy.ts), with the header the API's
  * CSRF guard requires. A non-2xx answer becomes an `ApiError` from the shared error shape; one that
  * does not follow that shape keeps an empty message, for the caller to replace with its own.
+ *
+ * In the embeddable component the same paths are served under `/api/embed`, and the session's token
+ * stands in for the dashboard's cookie.
  */
 async function send(path: string, method: string, body?: unknown): Promise<Response> {
-  const res = await fetch(`/api${path}`, {
+  const embedded = embedToken !== undefined;
+  const res = await fetch(`/api${embedded ? '/embed' : ''}${path}`, {
     method,
-    credentials: 'same-origin',
+    credentials: embedded ? 'omit' : 'same-origin',
     cache: 'no-store',
     headers: {
       Accept: 'application/json',
       'X-Requested-With': 'XMLHttpRequest',
+      ...(embedToken !== undefined && { Authorization: `Bearer ${embedToken}` }),
       ...(body !== undefined && { 'Content-Type': 'application/json' }),
     },
     ...(body !== undefined && { body: JSON.stringify(body) }),
@@ -289,6 +309,13 @@ function receivedListPath({ page, filter, q }: ReceivedQuery): string {
   if (q) params.set('q', q);
   return `/received?${params.toString()}`;
 }
+
+/**
+ * `POST /api/embed/exchange`: the embeddable component's page trades the one-time secret of its URL
+ * for the session's token. The only call that needs no token: it is made before one is set.
+ */
+export const exchangeEmbedSession = (request: ExchangeEmbedSessionRequest) =>
+  sendForJson('/embed/exchange', embedTokenResponseSchema, 'POST', request);
 
 /** The dashboard's API (app.billingsoft.net). */
 export const api = {

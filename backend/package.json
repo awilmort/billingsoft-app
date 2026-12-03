@@ -11,6 +11,7 @@
     "dev:user": "tsx --env-file-if-exists=.env scripts/create-dev-user.ts",
     "plans:migrate-legacy": "tsx --env-file-if-exists=.env scripts/migrate-legacy-plans.ts",
     "billing:migrate-indexes": "tsx --env-file-if-exists=.env scripts/migrate-billing-indexes.ts",
+    "certificates:migrate-uploaders": "tsx --env-file-if-exists=.env scripts/migrate-certificate-uploaders.ts",
     "plans:migrate-partners": "tsx --env-file-if-exists=.env scripts/migrate-partner-plan.ts",
     "plans:snapshot-contracts": "tsx --env-file-if-exists=.env scripts/snapshot-contracts.ts",
     "received:backfill-environment": "tsx --env-file-if-exists=.env scripts/backfill-received-environment.ts",

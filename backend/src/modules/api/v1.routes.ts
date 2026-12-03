@@ -2,6 +2,7 @@ import {
   annulSequencesRequestSchema,
   apiDocumentRequestSchema,
   certificationStatusOf,
+  portalPasswordRequestSchema,
   DOCUMENT_ROUTES,
   planCatalog,
   rncSchema,
@@ -13,7 +14,9 @@ import {
   type PrintedDocumentResponse,
   type ApiOnboardingResponse,
   type AnnulSequencesResponse,
+  type ApiCertificationResponse,
   type DocumentRoute,
+  type PortalPasswordRequest,
 } from '@billingsoft/shared';
 import { Router } from 'express';
 import type { Types } from 'mongoose';
@@ -21,11 +24,14 @@ import { z } from 'zod';
 import { apiClientActor } from '../../lib/actor';
 import { AppError } from '../../lib/errors';
 import { apiKeyRateLimit, failedApiKeyRateLimit } from '../../middleware/rateLimit';
-import { parseQuery } from '../../middleware/validate';
+import { parseQuery, validateBody } from '../../middleware/validate';
 import { currentOrganizationId } from '../../tenancy/tenantContext';
 import { tenantFromApiKey } from '../../tenancy/organizationResolution';
 import { Certificate } from '../certificates/certificate.model';
+import type { CertificateHandlers } from '../certificates/certificates.routes';
 import { certificateState } from '../certificates/certificateState';
+import type { AutomatedCertification } from '../certification/automatedCertification';
+import type { CertificationFactsReader } from '../certification/certificationFacts';
 import { DgiiRequestError } from '../dgii/http';
 import type { Directory } from '../directory/directory.service';
 import {
@@ -36,6 +42,7 @@ import {
   toDetail,
 } from '../documents/documents.routes';
 import { printOf } from '../documents/documentPdf';
+import type { embedHandlers } from '../embed/embed.routes';
 import type { Invoicing } from '../documents/invoicing.service';
 import type { Onboarding } from '../onboarding/onboarding.service';
 import { currentEnvironment } from '../organizations/environment';
@@ -71,6 +78,12 @@ export interface V1Dependencies {
   approvals: Approvals;
   webhooks: Webhooks;
   partners: Partners;
+  certificates: CertificateHandlers;
+  certification: {
+    facts: Pick<CertificationFactsReader, 'currentProcess'>;
+    automated: AutomatedCertification;
+  };
+  embed: ReturnType<typeof embedHandlers>;
   statements: Pick<PartnerStatementService, 'current'>;
   subscriptions: Pick<Subscriptions, 'current'>;
   now: () => Date;
@@ -97,6 +110,9 @@ export function v1Router({
   approvals,
   webhooks,
   partners,
+  certificates,
+  certification,
+  embed,
   statements,
   subscriptions,
   now,
@@ -159,6 +175,33 @@ export function v1Router({
     };
     res.json(body);
   });
+
+  router.get('/certificate', certificates.active);
+  router.post('/certificate', ...certificates.upload);
+
+  const certificationAnswer = async (): Promise<ApiCertificationResponse> => ({
+    process: await certification.facts.currentProcess(),
+  });
+  router.get('/certification', async (_req, res) => {
+    res.set('Cache-Control', 'no-store').json(await certificationAnswer());
+  });
+  router.put(
+    '/certification/portal-password',
+    validateBody(portalPasswordRequestSchema),
+    async (req, res) => {
+      await certification.automated.savePassword((req.body as PortalPasswordRequest).password);
+      res.json(await certificationAnswer());
+    },
+  );
+  router.post('/certification/start', async (req, res) => {
+    await certification.automated.run(apiClientActor(req.apiClient!._id));
+    res.json(await certificationAnswer());
+  });
+  router.post('/certification/pause', async (_req, res) => {
+    await certification.automated.pause();
+    res.json(await certificationAnswer());
+  });
+  router.post('/certification/sessions', ...embed.createSession);
 
   router.get('/documents', listDocuments);
 

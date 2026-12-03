@@ -13,6 +13,7 @@ import { SigningEvent } from '../certificates/signingEvent.model';
 import { requestToken } from './authentication';
 import { DgiiRequestError } from './http';
 import type { DigestSigner } from './xmlSignature';
+import { userActor } from '../../lib/actor';
 
 useTestDatabase();
 
@@ -158,7 +159,11 @@ describe('requestToken with certificate custody', () => {
     organizationId = await createOrganization('101000001');
     const uploadedBy = await createUser('contadora@example.com');
     await runWithTenant(organizationId, () =>
-      custody.upload({ p12: certificate.p12, password: TEST_P12_PASSWORD, uploadedBy }),
+      custody.upload({
+        p12: certificate.p12,
+        password: TEST_P12_PASSWORD,
+        uploadedBy: userActor(uploadedBy),
+      }),
     );
   });
 

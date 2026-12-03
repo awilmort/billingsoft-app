@@ -813,9 +813,7 @@ describe('the automated certification', () => {
     });
     renderAsTenantPage(<CertificationView />);
 
-    expect(
-      await screen.findAllByText(/BillingSoft lo está generando y enviando de nuevo/),
-    ).not.toHaveLength(0);
+    expect(await screen.findAllByText(/Se está generando y enviando de nuevo/)).not.toHaveLength(0);
     expect(screen.queryByRole('button', { name: 'Reintentar' })).toBeNull();
   });
 
@@ -1011,10 +1009,7 @@ describe('the automated certification', () => {
       'confirming_urls',
       'Confirmando en el portal las URLs de sus servicios de recepción y aprobación comercial…',
     ],
-    [
-      'starting_reception_test',
-      'Pidiendo a la DGII que envíe sus comprobantes de prueba a BillingSoft…',
-    ],
+    ['starting_reception_test', 'Pidiendo a la DGII que envíe sus comprobantes de prueba…'],
   ] as const)('says what it does when it is %s', async (activity, text) => {
     stubApi({
       '/api/certification': {
@@ -1104,7 +1099,7 @@ describe('the automated certification', () => {
     });
     renderAsTenantPage(<CertificationView />);
 
-    expect(await screen.findAllByText(/todavía no automatiza esta etapa/)).not.toHaveLength(0);
+    expect(await screen.findAllByText(/Esta etapa todavía no es automática/)).not.toHaveLength(0);
   });
 
   it('changes the kept password in a modal', async () => {

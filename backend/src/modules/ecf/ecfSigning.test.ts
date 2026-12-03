@@ -19,6 +19,7 @@ import { SigningEvent } from '../certificates/signingEvent.model';
 import { createEcfSigning, type EcfSigning, type UnsignedEcfInvoice } from './ecfSigning';
 import { EcfInvoiceError } from './ecfInvoice';
 import { generateEcfXml } from './ecfXml';
+import { userActor } from '../../lib/actor';
 
 useTestDatabase();
 
@@ -47,7 +48,11 @@ beforeEach(async () => {
 async function uploadCertificate() {
   const uploadedBy = await createUser('admin@billingsoft.net');
   await runWithTenant(organizationId, () =>
-    custody.upload({ p12: certificate.p12, password: TEST_P12_PASSWORD, uploadedBy }),
+    custody.upload({
+      p12: certificate.p12,
+      password: TEST_P12_PASSWORD,
+      uploadedBy: userActor(uploadedBy),
+    }),
   );
 }
 

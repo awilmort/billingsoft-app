@@ -2,7 +2,6 @@ import {
   certificationStatusOf,
   customMonthlyPriceOf,
   type CreatePartnerOrganizationRequest,
-  type CreatePartnerOrganizationResponse,
   type PartnerOrganization,
   type PartnerOrganizationListResponse,
   type UpdatePartnerOrganizationRequest,
@@ -15,24 +14,26 @@ import { pageWindow } from '../../lib/pagination';
 import type { OrganizationDocument } from '../../tenancy/organizationResolution';
 import { currentOrganizationId, runAsPlatform, runWithTenant } from '../../tenancy/tenantContext';
 import { recordAudit } from '../audit/audit';
-import type { AuthService } from '../auth/auth.service';
 import type { PartnerCustomers } from '../billing/partnerCustomers';
 import { currentPrices } from '../billing/planPrices';
 import { startCustomContract } from '../organizations/customContract';
 import { Organization } from '../organizations/organization.model';
 import { createPartnerTrial } from '../subscriptions/partnerTrial';
-import {
-  duplicateOrganizationError,
-  inviteAdmin,
-  provisionOrganization,
-} from '../organizations/provisioning';
+import { duplicateOrganizationError, createOrganization } from '../organizations/provisioning';
+import type {
+  CertificationFacts,
+  CertificationFactsReader,
+} from '../certification/certificationFacts';
 
 export const PARTNER_PAGE_SIZE = 25;
 
 /** The fields a partner may change of a customer, in the order an audit record lists them. */
 const EDITABLE_FIELDS = ['razonSocial', 'address', 'plan', 'isActive'] as const;
 
-export function toPartnerOrganization(organization: OrganizationDocument): PartnerOrganization {
+export function toPartnerOrganization(
+  organization: OrganizationDocument,
+  { certificate, process }: CertificationFacts,
+): PartnerOrganization {
   return {
     id: String(organization._id),
     externalRef: organization.externalRef!,
@@ -45,6 +46,8 @@ export function toPartnerOrganization(organization: OrganizationDocument): Partn
     }),
     environment: organization.ambiente,
     certification: certificationStatusOf(organization.ambiente),
+    certificate,
+    process,
     isActive: organization.isActive,
     createdAt: organization.createdAt.toISOString(),
   };
@@ -52,10 +55,10 @@ export function toPartnerOrganization(organization: OrganizationDocument): Partn
 
 export interface PartnersDependencies {
   logger: Logger;
-  /** Emails a new admin the link to choose their password. */
-  auth: Pick<AuthService, 'sendAccountSetup'>;
   /** Charges the partner for a customer it adds, and tells it. */
   billing: Pick<PartnerCustomers, 'added'>;
+  /** Where its customers' certificates and certifications stand. */
+  facts: Pick<CertificationFactsReader, 'ofOrganizations'>;
   now: () => Date;
 }
 
@@ -65,7 +68,7 @@ export interface PartnersDependencies {
  * `/v1/partner` request — and only ever sees the customers that partner provisioned. Changes are
  * audited in the partner's own trail, attributed to the API key.
  */
-export function createPartners({ logger, auth, billing, now }: PartnersDependencies) {
+export function createPartners({ logger, billing, facts, now }: PartnersDependencies) {
   const partnerId = () => currentOrganizationId('Managing customer Organizations');
   const partnerTrial = createPartnerTrial({ logger, now });
 
@@ -84,8 +87,23 @@ export function createPartners({ logger, auth, billing, now }: PartnersDependenc
     return customer;
   }
 
+  /** The customers as the partner sees them, with where their certificates and certifications stand. */
+  async function present(
+    customers: OrganizationDocument[],
+    apiClientId: Types.ObjectId,
+  ): Promise<PartnerOrganization[]> {
+    const standing = await facts.ofOrganizations(customers, apiClientActor(apiClientId));
+    return customers.map((customer) =>
+      toPartnerOrganization(customer, standing.get(String(customer._id))!),
+    );
+  }
+
   return {
-    async list(page: number, externalRef?: string): Promise<PartnerOrganizationListResponse> {
+    async list(
+      page: number,
+      apiClientId: Types.ObjectId,
+      externalRef?: string,
+    ): Promise<PartnerOrganizationListResponse> {
       const filter = { partnerId: partnerId(), ...(externalRef && { externalRef }) };
       const { skip, limit } = pageWindow(page, PARTNER_PAGE_SIZE);
       const [organizations, total] = await Promise.all([
@@ -93,26 +111,26 @@ export function createPartners({ logger, auth, billing, now }: PartnersDependenc
         Organization.countDocuments(filter),
       ]);
       return {
-        organizations: organizations.map(toPartnerOrganization),
+        organizations: await present(organizations, apiClientId),
         page,
         pageSize: PARTNER_PAGE_SIZE,
         total,
       };
     },
 
-    async get(id: string): Promise<PartnerOrganization> {
-      return toPartnerOrganization(await findCustomer(id));
+    async get(id: string, apiClientId: Types.ObjectId): Promise<PartnerOrganization> {
+      return (await present([await findCustomer(id)], apiClientId))[0]!;
     },
 
     /**
      * Provisions the customer's Organization as the platform console does an operator's, linked to
-     * the partner; its first administrator is emailed a link to choose a password, with which they
-     * sign in to upload the digital certificate and complete the certification.
+     * the partner. It has no users: the customer never signs in to BillingSoft, the partner acts
+     * for it and shows it the certificate upload and the certification.
      */
     async create(
-      { admin, customTransactions, ...customer }: CreatePartnerOrganizationRequest,
+      { customTransactions, ...customer }: CreatePartnerOrganizationRequest,
       apiClientId: Types.ObjectId,
-    ): Promise<CreatePartnerOrganizationResponse> {
+    ): Promise<PartnerOrganization> {
       const partner = partnerId();
       await assertRoomForCustomer();
       const actor = apiClientActor(apiClientId);
@@ -128,9 +146,8 @@ export function createPartners({ logger, auth, billing, now }: PartnersDependenc
           { reason: 'provision a partner’s customer', actor, logger },
           () =>
             mongoose.connection.transaction(async (session) => {
-              const provisioned = await provisionOrganization(
+              const provisioned = await createOrganization(
                 { ...customer, partnerId: partner, ...(contract && { contract }) },
-                admin,
                 session,
               );
               await runWithTenant(partner, () =>
@@ -157,10 +174,7 @@ export function createPartners({ logger, auth, billing, now }: PartnersDependenc
         throw duplicateOrganizationError(err) ?? err;
       }
       await billing.added(created.organization._id, actor);
-      return {
-        organization: toPartnerOrganization(created.organization),
-        admin: await inviteAdmin(auth, created.adminUserId, created.organization, now()),
-      };
+      return (await present([created.organization], apiClientId))[0]!;
     },
 
     /** Applies the partner's changes, recording only those that changed, with old and new values. */
@@ -209,7 +223,7 @@ export function createPartners({ logger, auth, billing, now }: PartnersDependenc
           );
         });
       }
-      return toPartnerOrganization(customer);
+      return (await present([customer], apiClientId))[0]!;
     },
   };
 }

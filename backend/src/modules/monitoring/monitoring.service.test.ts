@@ -23,6 +23,7 @@ import { createSequences } from '../sequences/sequences.service';
 import { OperationalAlertRecord } from './monitoring.model';
 import { createMonitoring } from './monitoring.service';
 import { createRequestMetrics } from './requestMetrics';
+import { userActor } from '../../lib/actor';
 
 useTestDatabase();
 
@@ -133,7 +134,11 @@ describe('operations alerts reach the operators', () => {
     });
     const uploadedBy = await createUser('admin@alfa.example');
     const { validTo } = await runWithTenant(organizationId, () =>
-      custody.upload({ p12: createTestP12().p12, password: TEST_P12_PASSWORD, uploadedBy }),
+      custody.upload({
+        p12: createTestP12().p12,
+        password: TEST_P12_PASSWORD,
+        uploadedBy: userActor(uploadedBy),
+      }),
     );
     now = new Date(validTo.getTime() - 20 * DAY);
 

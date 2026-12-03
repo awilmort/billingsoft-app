@@ -69,6 +69,8 @@ let automation: CertificationAutomation;
 let shownDuring: Record<string, string | undefined>;
 /** How long the run waited, each time, while DGII validated a document. */
 let waits: number[];
+/** What the Organization's webhook would be told. */
+let events: { emit: Mock<(type: string, data: object) => Promise<void>> };
 
 const inTenant = <T>(work: () => Promise<T>) => runWithTenant(organizationId, work);
 const stored = () =>
@@ -162,7 +164,9 @@ beforeEach(async () => {
     }),
   };
   secrets = createSecretBox(Buffer.alloc(32, 7).toString('base64'));
+  events = { emit: vi.fn(() => Promise.resolve()) };
   automation = createCertificationAutomation({
+    events,
     portal,
     sets,
     secrets,
@@ -1565,5 +1569,74 @@ describe('runDue, at the communication tests (steps 7 to 12)', () => {
       message: 'El portal no aceptó las URLs de los servicios: La URL no es válida.',
     });
     expect((await stored()).automation.actedStep).toBeUndefined();
+  });
+});
+
+describe('the events the software following the certification is told', () => {
+  it('says it reached a stage when the portal moves to one, and not again while it stays', async () => {
+    await started();
+
+    await runDue();
+    expect(events.emit).toHaveBeenCalledTimes(1);
+    expect(events.emit).toHaveBeenCalledWith('certification.progressed', {
+      stage: 'application',
+      phase: 'waiting',
+      activity: 'awaiting_review',
+    });
+
+    clock.advance(MINUTE);
+    await runDue();
+    expect(events.emit).toHaveBeenCalledTimes(1);
+  });
+
+  it('says what stopped it and what to do, with DGII’s words', async () => {
+    await started();
+    await runDue();
+    session.status.mockResolvedValue({ step: 1, logs: [INFORMATION, REPRESENTATIVE] });
+    clock.advance(MINUTE);
+
+    await runDue();
+
+    expect(events.emit).toHaveBeenLastCalledWith('certification.needs_action', {
+      stage: 'application',
+      phase: 'blocked',
+      activity: 'application_rejected',
+      message: REPRESENTATIVE,
+      hint: 'representative',
+    });
+  });
+
+  it('asks for the password again when the portal refuses it', async () => {
+    await started();
+    portal.sessionFor.mockRejectedValue(new PortalAuthError('La DGII no aceptó la contraseña.'));
+
+    await runDue();
+
+    expect(events.emit).toHaveBeenCalledWith(
+      'certification.needs_action',
+      expect.objectContaining({ phase: 'needs_password', activity: 'password_rejected' }),
+    );
+  });
+
+  it('says it finished at the portal’s last step', async () => {
+    session.status.mockResolvedValue({ step: 15, logs: [] });
+    await started();
+
+    await runDue();
+
+    expect(events.emit).toHaveBeenCalledWith('certification.progressed', {
+      stage: 'production',
+      phase: 'complete',
+      activity: 'finished',
+    });
+  });
+
+  it('goes on when the webhook cannot be told', async () => {
+    events.emit.mockRejectedValue(new Error('database unavailable'));
+    await started();
+
+    await runDue();
+
+    expect(await progress()).toMatchObject({ phase: 'waiting', activity: 'awaiting_review' });
   });
 });

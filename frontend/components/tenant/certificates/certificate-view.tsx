@@ -60,12 +60,7 @@ export function CertificateView() {
       )}
       {certificates.data && (
         <>
-          {certificates.data.active ? (
-            <ActiveCertificateCard certificate={certificates.data.active} />
-          ) : (
-            <p className="rounded-xl border bg-card p-6 text-muted-foreground">{t('none')}</p>
-          )}
-          <UploadCertificateForm replacing={!!certificates.data.active} />
+          <CertificatePanel active={certificates.data.active} />
           {certificates.data.superseded.length > 0 && (
             <SupersededCertificates certificates={certificates.data.superseded} />
           )}
@@ -73,6 +68,24 @@ export function CertificateView() {
       )}
       <SigningLog />
     </div>
+  );
+}
+
+/**
+ * The certificate the Organization signs with and the way to upload or replace it: all of it that
+ * the embeddable component shows, and the first thing of the dashboard's page.
+ */
+export function CertificatePanel({ active }: { active: ActiveCertificate | null }) {
+  const t = useTranslations('tenant.certificate');
+  return (
+    <>
+      {active ? (
+        <ActiveCertificateCard certificate={active} />
+      ) : (
+        <p className="rounded-xl border bg-card p-6 text-muted-foreground">{t('none')}</p>
+      )}
+      <UploadCertificateForm replacing={!!active} />
+    </>
   );
 }
 

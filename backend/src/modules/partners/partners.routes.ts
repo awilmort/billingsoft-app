@@ -47,12 +47,12 @@ export function partnerHandlers(partners: Partners) {
   return {
     list: (async (req, res) => {
       const { page, externalRef } = parseQuery(listQuerySchema, req.query);
-      res.json(await partners.list(page, externalRef));
+      res.json(await partners.list(page, req.apiClient!._id, externalRef));
     }) satisfies RequestHandler,
 
     get: (async (req, res) => {
       const body: PartnerOrganizationResponse = {
-        organization: await partners.get(String(req.params.id)),
+        organization: await partners.get(String(req.params.id), req.apiClient!._id),
       };
       res.json(body);
     }) satisfies RequestHandler,
@@ -60,11 +60,13 @@ export function partnerHandlers(partners: Partners) {
     create: [
       validateBody(createPartnerOrganizationRequestSchema),
       (async (req, res) => {
-        res
-          .status(201)
-          .json(
-            await partners.create(req.body as CreatePartnerOrganizationRequest, req.apiClient!._id),
-          );
+        const body: PartnerOrganizationResponse = {
+          organization: await partners.create(
+            req.body as CreatePartnerOrganizationRequest,
+            req.apiClient!._id,
+          ),
+        };
+        res.status(201).json(body);
       }) satisfies RequestHandler,
     ],
 

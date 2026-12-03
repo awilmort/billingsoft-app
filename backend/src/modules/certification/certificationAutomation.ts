@@ -2,6 +2,7 @@ import {
   CERTIFICATION_SOFTWARE,
   DGII_PEER_URLS,
   PORTAL_STEP_COUNT,
+  stageOfPortalStep,
   type AutomationActivity,
   type AutomationHint,
   type AutomationPhase,
@@ -21,6 +22,7 @@ import { certificateState } from '../certificates/certificateState';
 import { XmlSigningError } from '../dgii/xmlSignature';
 import { currentEnvironment } from '../organizations/environment';
 import { Organization } from '../organizations/organization.model';
+import type { WebhookEmitter } from '../webhooks/webhooks.service';
 import { Certification, SetDocument, type CertificationAttributes } from './certification.model';
 import type { PrintedRepresentation, SimulationInvoice } from './simulation';
 import {
@@ -150,6 +152,8 @@ export interface CertificationAutomationDependencies {
   /** Seals the portal password for storage. */
   secrets: SecretBox;
   custody: Pick<CertificateCustody, 'sign'>;
+  /** Tells the Organization's webhook when the process moves on or needs a person. */
+  events?: WebhookEmitter;
   logger: Logger;
   now: () => Date;
   /** Waits that long; what the run does while DGII validates a document. */
@@ -180,6 +184,7 @@ export function createCertificationAutomation({
   sets,
   secrets,
   custody,
+  events,
   logger,
   now,
   wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
@@ -837,6 +842,33 @@ export function createCertificationAutomation({
     };
   }
 
+  /**
+   * Tells the Organization's webhook what a run changed, from what the run recorded: the process
+   * reached another stage or finished (`certification.progressed`), or it stopped on something a
+   * person has to do (`certification.needs_action`).
+   */
+  async function announce(portalStepBefore: number | undefined): Promise<void> {
+    if (!events) return;
+    const certification = await Certification.findOne().select('+portalPassword');
+    if (!certification) return;
+    // The phase as `GET /v1/certification` reports it, so the two never disagree.
+    const { phase, activity, portalStep, message, hint } = automationProgressOf(
+      certification.automation,
+      !!certification.portalPassword,
+    );
+    const data = {
+      stage: portalStep ? stageOfPortalStep(portalStep) : 'requirements',
+      phase,
+      activity,
+    };
+    if (portalStep !== portalStepBefore || phase === 'complete') {
+      await events.emit('certification.progressed', data);
+    }
+    if (phase === 'blocked' || phase === 'needs_password') {
+      await events.emit('certification.needs_action', { ...data, message, hint });
+    }
+  }
+
   /** One run for the current Organization, if its automation is due and no other run holds it. */
   async function runOne(): Promise<void> {
     const claimed = await Certification.findOneAndUpdate(
@@ -853,6 +885,7 @@ export function createCertificationAutomation({
       { returnDocument: 'after' },
     ).select('+portalPassword');
     if (!claimed) return;
+    const portalStepBefore = claimed.automation.portalStep ?? undefined;
 
     let outcome: Outcome;
     try {
@@ -873,6 +906,10 @@ export function createCertificationAutomation({
     });
     // A pause during the run leaves the outcome unrecorded; the lock goes all the same.
     await Certification.updateOne({}, { $unset: { 'automation.lockedUntil': '' } });
+    // The process is recorded: failing to say so must not stop other Organizations' runs.
+    await announce(portalStepBefore).catch((err: unknown) => {
+      logger.error({ err }, 'Telling the webhook about the certification failed');
+    });
   }
 
   /** Runs every Organization's automation that is due (the background job). */

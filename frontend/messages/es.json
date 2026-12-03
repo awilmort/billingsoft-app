@@ -224,8 +224,7 @@
     },
     "roleNames": {
       "admin": "Administrador",
-      "staff": "Personal (solo lectura)",
-      "certifier": "Certificación"
+      "staff": "Personal (solo lectura)"
     },
     "documents": {
       "title": "Comprobantes",
@@ -925,7 +924,7 @@
           "replaceHeading": "Cambiar la contraseña del portal",
           "hint": "La que creó con el enlace del mensaje de la DGII. Es distinta de la de la Oficina Virtual.",
           "label": "Contraseña",
-          "consent": "BillingSoft la guarda cifrada y la usa solo para iniciar sesión en el portal en su nombre y completar su certificación (política de privacidad). Se elimina al terminar.",
+          "consent": "Se guarda cifrada y se usa solo para iniciar sesión en el portal en su nombre y completar su certificación (política de privacidad). Se elimina al terminar.",
           "save": "Guardar y continuar",
           "replace": "Cambiar contraseña",
           "kept": "La contraseña del portal de certificación está guardada.",
@@ -939,13 +938,13 @@
           "pause": "Pausar",
           "updated": "Última actualización: {time}",
           "accepted": "{accepted} de {total} comprobantes aceptados por la DGII",
-          "background": "BillingSoft trabaja en segundo plano: puede salir de esta página y volver cuando quiera.",
+          "background": "El proceso continúa en segundo plano: puede salir de esta página y volver cuando quiera.",
           "finishedHeading": "Certificación finalizada",
           "phase": {
-            "idle": "Pulse «Iniciar» para que BillingSoft complete la certificación por usted.",
+            "idle": "Pulse «Iniciar» para que se complete la certificación por usted.",
             "paused": "La certificación automática está en pausa.",
             "needs_password": "Se necesita la contraseña del portal.",
-            "running": "BillingSoft está trabajando en su certificación…",
+            "running": "Trabajando en su certificación…",
             "waiting": "Procesando…",
             "blocked": "Se necesita su atención.",
             "complete": "La certificación terminó."
@@ -969,15 +968,15 @@
             "uploading_declaration": "Enviando la declaración jurada firmada a la DGII…",
             "declaration_rejected": "La DGII no aceptó la declaración jurada.",
             "confirming_urls": "Confirmando en el portal las URLs de sus servicios de recepción y aprobación comercial…",
-            "starting_reception_test": "Pidiendo a la DGII que envíe sus comprobantes de prueba a BillingSoft…",
+            "starting_reception_test": "Pidiendo a la DGII que envíe sus comprobantes de prueba…",
             "communication_rejected": "La DGII no dio por buenas las pruebas de comunicación.",
-            "step_not_automated": "BillingSoft todavía no automatiza esta etapa. Cambie al asistente paso a paso para continuar desde aquí.",
+            "step_not_automated": "Esta etapa todavía no es automática. Contacte a soporte para continuar desde aquí.",
             "password_rejected": "La DGII no aceptó la contraseña del portal. Escríbala de nuevo.",
-            "portal_unreachable": "No se pudo conectar con la DGII. BillingSoft lo intentará de nuevo automáticamente.",
+            "portal_unreachable": "No se pudo conectar con la DGII. Se intentará de nuevo automáticamente.",
             "portal_unreachable_blocked": "No se pudo conectar con el portal de la DGII después de varios intentos.",
             "portal_error": "El portal de la DGII no permitió continuar.",
             "finished": "La DGII marca su certificación como finalizada.",
-            "retrying_application": "La DGII encontró un problema en el archivo de la postulación. BillingSoft lo está generando y enviando de nuevo…"
+            "retrying_application": "La DGII encontró un problema en el archivo de la postulación. Se está generando y enviando de nuevo…"
           },
           "dgiiSaid": "La DGII indicó:",
           "hint": {
@@ -986,10 +985,11 @@
             "certificate": "Verifique que su certificado digital esté vigente y sea del representante registrado ante la DGII. Si lo renovó o cambió, súbalo de nuevo en Certificado digital y pulse «Reintentar».",
             "rnc_status": "Ponga al día su RNC y sus obligaciones tributarias en la Oficina Virtual. Luego pulse «Reintentar».",
             "portal_down": "El portal de la DGII no responde. Cuando vuelva a estar disponible, pulse «Reintentar».",
-            "support": "BillingSoft no pudo resolver este problema por sí solo. Contacte a soporte; cuando le confirmemos que está resuelto, pulse «Reintentar».",
+            "support": "No se pudo resolver este problema automáticamente. Contacte a soporte; cuando le confirmemos que está resuelto, pulse «Reintentar».",
             "unknown": "Si el mensaje indica algo que debe corregir en la Oficina Virtual, hágalo y pulse «Reintentar». Si no está claro qué hacer, contacte a soporte."
           }
-        }
+        },
+        "noCertificateEmbedded": "Para continuar, suba primero su certificado digital."
       },
       "descriptions": {
         "choose": "Para emitir comprobantes fiscales electrónicos (e-CF), la DGII exige que su empresa pase un proceso de certificación. Elija cómo completarlo: guiado paso a paso, o automático.",
@@ -1963,7 +1963,7 @@
         },
         "partner": {
           "question": "Desarrollo software para otras empresas. ¿Cómo trabajo con BillingSoft?",
-          "answer": "Con el plan Socio, que se describe en la página de precios: una tarifa de plataforma mensual, más el plan de cada cliente por debajo de su precio al público. Usted crea las organizaciones de sus clientes y emite comprobantes por ellos mediante la API; ellos solo suben su certificado digital y completan su certificación ante la DGII en BillingSoft."
+          "answer": "Con el plan Socio, que se describe en la página de precios: una tarifa de plataforma mensual, más el plan de cada cliente por debajo de su precio al público. Usted crea las organizaciones de sus clientes y emite comprobantes por ellos mediante la API. Sus clientes suben su certificado digital y completan su certificación ante la DGII sin salir de su software: con un componente que usted incrusta, o con la API."
         }
       }
     },
@@ -2121,7 +2121,7 @@
       "partner": {
         "eyebrow": "Para proveedores de software",
         "title": "Plan Socio: emita e-CF desde su propio software",
-        "lead": "Si su ERP, POS o PMS emite facturas electrónicas para sus clientes, conéctelo una vez mediante la API y cóbreles usted. Cada cliente es su propio contribuyente: sube su certificado digital y completa su certificación ante la DGII en BillingSoft, y usted hace todo lo demás mediante la API.",
+        "lead": "Si su ERP, POS o PMS emite facturas electrónicas para sus clientes, conéctelo una vez mediante la API y cóbreles usted. Cada cliente es su propio contribuyente: sube su certificado digital y completa su certificación ante la DGII sin salir de su software, con un componente que usted incrusta o con la API, y usted hace todo lo demás mediante la API.",
         "feeLabel": "Tarifa de plataforma",
         "perMonth": "/mes",
         "billedAnnually": "O {amount} al año, pagando por adelantado",
@@ -2129,7 +2129,7 @@
           "api": "API REST, webhooks y ambiente de pruebas",
           "provisioning": "Cree las organizaciones de sus clientes mediante la API",
           "own": "Su propia organización: {users} usuarios y {transactions} transacciones al mes",
-          "certification": "Sus clientes se certifican ante la DGII en BillingSoft, no desde su software"
+          "certification": "Sus clientes suben su certificado y se certifican ante la DGII sin salir de su software: componente incrustable o API"
         },
         "customersTitle": "Los planes de sus clientes, {discount}% menos que el precio al público",
         "columns": {
@@ -2787,5 +2787,14 @@
     "wrongAccount": "Entró con otra cuenta. Cierre sesión e inicie con {email} para aceptar.",
     "password": "Contraseña",
     "signInToAccept": "Iniciar sesión para aceptar"
+  },
+  "embed": {
+    "title": "Certificado digital y certificación DGII",
+    "connecting": "Conectando…",
+    "invalid": "Este enlace no es válido o ya fue usado. Vuelva a abrir esta página desde la aplicación.",
+    "ended": "La sesión terminó. Vuelva a abrir esta página desde la aplicación.",
+    "back": "Volver",
+    "certificateHeading": "Certificado digital",
+    "certificationHeading": "Certificación ante la DGII"
   }
 }
