@@ -30,7 +30,8 @@ const organizationSchema = new Schema(
     razonSocial: { type: String, required: true, trim: true },
     /**
      * 9 digits for a company RNC, 11 for a person's cédula. Unique: one Organization per taxpayer.
-     * Immutable: a different taxpayer is a different Organization.
+     * Immutable: a different taxpayer is a different Organization. The one exception is an operator
+     * correcting an Organization that has never been in production (`rncChange.ts`).
      */
     rnc: {
       type: String,

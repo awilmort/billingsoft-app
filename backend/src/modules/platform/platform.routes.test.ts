@@ -10,7 +10,7 @@ import {
   subscriptionResponseSchema,
 } from '@billingsoft/shared';
 import type { Express } from 'express';
-import type { Types } from 'mongoose';
+import { Types } from 'mongoose';
 import { pino } from 'pino';
 import request from 'supertest';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -33,6 +33,12 @@ import {
 import { loginToDashboard, sessionCookie, sessionTokenFrom } from '../../../test/session';
 import { runAsPlatform, runWithTenant } from '../../tenancy/tenantContext';
 import { BASE_LOCK_MS, MAX_FAILED_LOGINS } from '../auth/lockout';
+import { Certificate } from '../certificates/certificate.model';
+import { Certification, SetDocument } from '../certification/certification.model';
+import { EcfDocument } from '../documents/ecfDocument.model';
+import { retainUntil } from '../documents/retention';
+import { ReceivedDocument } from '../receiving/receivedDocument.model';
+import { Sequence } from '../sequences/sequence.model';
 import { OrganizationMembership } from '../memberships/membership.model';
 import { Organization } from '../organizations/organization.model';
 import { Role } from '../roles/role.model';
@@ -955,13 +961,249 @@ describe('PATCH /api/platform/organizations/:id', () => {
     });
   });
 
-  it('refuses to change the RNC', async () => {
-    const res = await asOperator(token).patch(`/organizations/${String(org)}`, {
-      rnc: '101000999',
+  describe('the RNC', () => {
+    const CEDULA = '00112345678';
+    const COMPANY_RNC = '131000002';
+    const patch = (body: Record<string, unknown>) =>
+      asOperator(token).patch(`/organizations/${String(org)}`, body);
+    const inTenant = <T>(fn: () => Promise<T>) => runWithTenant(org, fn);
+    const updates = () => PlatformAuditEvent.find({ action: 'organization.update' });
+    const rncOf = async () => (await Organization.findById(org))!.rnc;
+    const activeCertificates = () =>
+      inTenant(() => Certificate.countDocuments({ status: 'active' }));
+
+    const addCertificate = () =>
+      inTenant(() =>
+        Certificate.create({
+          certificateDer: Buffer.from('der'),
+          subject: `CN=${CEDULA}`,
+          issuer: 'CN=Autoridad',
+          serialNumber: '01',
+          thumbprintSha256: 'a'.repeat(64),
+          validFrom: new Date('2026-01-01'),
+          validTo: new Date('2028-01-01'),
+          privateKey: {
+            masterKeyId: 'key-1',
+            wrappedDataKey: Buffer.from('wrapped'),
+            iv: Buffer.from('iv'),
+            tag: Buffer.from('tag'),
+            ciphertext: Buffer.from('secret'),
+          },
+          uploadedBy: 'user:test',
+        }),
+      );
+    const startCertification = () =>
+      inTenant(async () => {
+        await Certification.create({ _id: org, startedAt: new Date(), mode: 'automated' });
+        await SetDocument.create({
+          set: 'data',
+          key: 'E310000000001',
+          kind: 'ecf',
+          type: '31',
+          fileName: 'a.xml',
+          xml: '<a/>',
+        });
+      });
+    const addSequence = (environment: 'testecf' | 'certecf' | 'ecf') =>
+      inTenant(() =>
+        Sequence.create({ documentType: '32', environment, rangeStart: 1, rangeEnd: 10, next: 1 }),
+      );
+    const addDocument = (environment: 'testecf' | 'ecf') =>
+      inTenant(async () => {
+        const sequence = await Sequence.create({
+          documentType: '32',
+          environment,
+          rangeStart: 1,
+          rangeEnd: 10,
+          next: 2,
+        });
+        await EcfDocument.create({
+          documentType: '32',
+          environment,
+          encf: 'E320000000001',
+          sequenceId: sequence._id,
+          issuedOn: '2026-10-22',
+          total: new Types.Decimal128('2950.00'),
+          securityCode: 'Ab3x+Z',
+          fileName: `${CEDULA}E320000000001.xml`,
+          xml: '<ECF/>',
+          statusChangedAt: new Date(),
+          retainUntil: retainUntil('2026-10-22'),
+          issuedBy: 'user:test',
+        });
+      });
+    const receiveDocument = (environment: 'certecf' | 'ecf') =>
+      inTenant(() =>
+        ReceivedDocument.create({
+          documentType: '31',
+          encf: 'E310000000001',
+          issuerRnc: '101000009',
+          issuerName: 'Proveedor SRL',
+          issuedOn: '2026-10-22',
+          total: new Types.Decimal128('2950.00'),
+          securityCode: 'Ab3x+Z',
+          fileName: '101000009E310000000001.xml',
+          xml: '<ECF/>',
+          acknowledgmentXml: '<ARECF/>',
+          receivedAt: new Date(),
+          environment,
+          retainUntil: retainUntil('2026-10-22'),
+        }),
+      );
+
+    beforeEach(async () => {
+      // A partner who registered with his cédula, still in tests.
+      await Organization.updateOne({ _id: org }, { rnc: CEDULA }, { overwriteImmutable: true });
     });
 
-    expect(res.status).toBe(400);
-    expect((await Organization.findById(org))!.rnc).toBe('101000001');
+    it('changes from a cédula to a company RNC, and records what it was', async () => {
+      const res = await patch({ rnc: COMPANY_RNC });
+
+      expect(res.status).toBe(200);
+      expect(platformOrganizationResponseSchema.parse(res.body).organization.rnc).toBe(COMPANY_RNC);
+      expect(await rncOf()).toBe(COMPANY_RNC);
+      const [event] = await updates();
+      expect(event!.actorId).toEqual(operatorId);
+      expect(event!.details).toEqual({ rnc: { from: CEDULA, to: COMPANY_RNC } });
+    });
+
+    it('is not an update when the RNC is the one it has', async () => {
+      await startCertification();
+
+      const res = await patch({ rnc: CEDULA });
+
+      expect(res.status).toBe(200);
+      expect(await updates()).toHaveLength(0);
+      expect(await inTenant(() => Certification.exists({}))).not.toBeNull();
+    });
+
+    it('resets what was tied to the old taxpayer, and the Organization is back to testecf', async () => {
+      await Organization.updateOne({ _id: org }, { ambiente: 'certecf' });
+      await addCertificate();
+      await startCertification();
+
+      const res = await patch({ rnc: COMPANY_RNC });
+
+      expect(res.status).toBe(200);
+      expect(platformOrganizationResponseSchema.parse(res.body).organization.ambiente).toBe(
+        'testecf',
+      );
+      expect(await activeCertificates()).toBe(0);
+      const [retired] = await inTenant(() => Certificate.find().select('+privateKey'));
+      expect(retired).toMatchObject({ status: 'superseded' });
+      expect(retired!.supersededAt).toBeInstanceOf(Date);
+      expect(retired!.privateKey).toBeUndefined();
+      expect(await inTenant(() => Certification.countDocuments())).toBe(0);
+      expect(await inTenant(() => SetDocument.countDocuments())).toBe(0);
+      expect((await updates())[0]!.details).toEqual({
+        rnc: { from: CEDULA, to: COMPANY_RNC },
+        ambiente: { from: 'certecf', to: 'testecf' },
+        reset: {
+          from: { certificate: true, certification: true, testSetDocuments: 1 },
+          to: null,
+        },
+      });
+    });
+
+    it('keeps the documents and sequences it made in tests, which are not fiscal records', async () => {
+      await Organization.updateOne({ _id: org }, { ambiente: 'certecf' });
+      await addDocument('testecf');
+      await addSequence('certecf');
+      await receiveDocument('certecf');
+
+      const res = await patch({ rnc: COMPANY_RNC });
+
+      expect(res.status).toBe(200);
+      expect(await inTenant(() => EcfDocument.countDocuments())).toBe(1);
+      expect(await inTenant(() => Sequence.countDocuments())).toBe(2);
+      expect(await inTenant(() => ReceivedDocument.countDocuments())).toBe(1);
+    });
+
+    it('leaves the certificate and certification of another Organization alone', async () => {
+      const other = await createOrganization('101000005');
+      await runWithTenant(other, () =>
+        Certification.create({ _id: other, startedAt: new Date(), mode: 'guided' }),
+      );
+
+      await patch({ rnc: COMPANY_RNC });
+
+      expect(await runWithTenant(other, () => Certification.countDocuments())).toBe(1);
+    });
+
+    it('is refused in production, and nothing is reset', async () => {
+      await Organization.updateOne({ _id: org }, { ambiente: 'ecf' });
+      await addCertificate();
+      await startCertification();
+
+      const res = await patch({ rnc: COMPANY_RNC });
+
+      expect(res.status).toBe(409);
+      expect(errorOf(res).fields).toHaveProperty('rnc');
+      expect(await rncOf()).toBe(CEDULA);
+      expect(await activeCertificates()).toBe(1);
+      expect(await inTenant(() => Certification.countDocuments())).toBe(1);
+      expect(await updates()).toHaveLength(0);
+    });
+
+    it.each([
+      ['a document', () => addDocument('ecf')],
+      ['a sequence', () => addSequence('ecf')],
+      ['a received document', () => receiveDocument('ecf')],
+    ])(
+      'is refused once it has %s of production, even if it was moved out of production',
+      async (_, addProductionData) => {
+        await addProductionData();
+        await Organization.updateOne({ _id: org }, { ambiente: 'certecf' });
+        await addCertificate();
+
+        const res = await patch({ rnc: COMPANY_RNC });
+
+        expect(res.status).toBe(409);
+        expect(await rncOf()).toBe(CEDULA);
+        expect(await activeCertificates()).toBe(1);
+        expect((await Organization.findById(org))!.ambiente).toBe('certecf');
+      },
+    );
+
+    it('refuses the RNC of another Organization, and undoes the reset', async () => {
+      await createOrganization(COMPANY_RNC);
+      await addCertificate();
+      await startCertification();
+
+      const res = await patch({ rnc: COMPANY_RNC });
+
+      expect(res.status).toBe(409);
+      expect(errorOf(res).fields).toHaveProperty('rnc');
+      expect(await rncOf()).toBe(CEDULA);
+      expect(await activeCertificates()).toBe(1);
+      expect(await inTenant(() => Certification.countDocuments())).toBe(1);
+      expect(await inTenant(() => SetDocument.countDocuments())).toBe(1);
+      expect(await updates()).toHaveLength(0);
+    });
+
+    it.each([['12345'], ['13100000A'], ['']])('refuses %j', async (rnc) => {
+      const res = await patch({ rnc });
+
+      expect(res.status).toBe(400);
+      expect(await rncOf()).toBe(CEDULA);
+    });
+
+    it('refuses to be sent with an ambiente: changing it returns the Organization to testecf', async () => {
+      const res = await patch({ rnc: COMPANY_RNC, ambiente: 'ecf' });
+
+      expect(res.status).toBe(400);
+      expect(await rncOf()).toBe(CEDULA);
+    });
+
+    it('changes along with the other fields of the same update', async () => {
+      const res = await patch({ rnc: COMPANY_RNC, razonSocial: 'Empresa SRL' });
+
+      expect(res.status).toBe(200);
+      expect((await updates())[0]!.details).toEqual({
+        rnc: { from: CEDULA, to: COMPANY_RNC },
+        razonSocial: { from: 'Primera', to: 'Empresa SRL' },
+      });
+    });
   });
 
   it('answers 404 for an unknown Organization', async () => {

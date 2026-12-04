@@ -139,12 +139,15 @@ export const createOrganizationResponseSchema = z.object({
 export type CreateOrganizationResponse = z.infer<typeof createOrganizationResponseSchema>;
 
 /**
- * `PATCH /api/platform/organizations/:id`. The RNC never changes: it is the taxpayer. There is no
- * DELETE — retention obligations forbid it (§3.8) — so deactivating is `isActive: false`.
+ * `PATCH /api/platform/organizations/:id`. The RNC is the taxpayer, so it changes only for an
+ * Organization that has never been in production, and doing so resets its certificate and
+ * certification and returns it to `testecf` (rncChange.ts): `ambiente` cannot be sent with it. There
+ * is no DELETE — retention obligations forbid it (§3.8) — so deactivating is `isActive: false`.
  */
 export const updateOrganizationRequestSchema = z
   .object({
     razonSocial: razonSocialSchema,
+    rnc: rncSchema,
     plan: planIdSchema,
     billingInterval: billingIntervalSchema,
     /** `null` ends the trial: the Organization has subscribed. */
@@ -178,6 +181,10 @@ export const updateOrganizationRequestSchema = z
   .partial()
   .strict()
   .refine((update) => Object.keys(update).length > 0, 'Indique al menos un cambio.')
+  .refine(
+    (update) => !(update.rnc && update.ambiente),
+    'Cambiar el RNC devuelve la organización al ambiente de pruebas (testecf): no envíe también el ambiente.',
+  )
   .refine(
     (update) => !(update.customContract && update.plan),
     'Un contrato personalizado ya pone la organización en el plan personalizado: no envíe también el plan.',

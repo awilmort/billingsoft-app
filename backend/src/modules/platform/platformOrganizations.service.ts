@@ -24,6 +24,7 @@ import { toAccountLock } from '../billing/locks';
 import { currentPrices } from '../billing/planPrices';
 import { isPartnerPlan } from '../organizations/apiAccess';
 import { startCustomContract } from '../organizations/customContract';
+import { changeRnc } from '../organizations/rncChange';
 import { planDiscountOf } from '../organizations/planDiscount';
 import {
   duplicateOrganizationError,
@@ -275,12 +276,22 @@ export function createPlatformOrganizationsService({
       changes: UpdateOrganizationRequest,
       operatorId: Types.ObjectId,
     ): Promise<PlatformOrganization> {
-      const { organization, certified } = await asOperator(
-        operatorId,
-        'update an Organization',
-        async (session) => {
+      let updated;
+      try {
+        updated = await asOperator(operatorId, 'update an Organization', async (session) => {
           const current = await findOrganization(id, session);
           const diff: Record<string, { from: unknown; to: unknown }> = {};
+          if (changes.rnc !== undefined && current.rnc !== changes.rnc) {
+            const { rnc: from, ambiente } = current;
+            const reset = await changeRnc(current, changes.rnc, new Date(), session);
+            diff.rnc = { from, to: changes.rnc };
+            if (ambiente !== current.ambiente) {
+              diff.ambiente = { from: ambiente, to: current.ambiente };
+            }
+            if (reset.certificate || reset.certification || reset.testSetDocuments > 0) {
+              diff.reset = { from: reset, to: null };
+            }
+          }
           for (const field of EDITABLE_FIELDS) {
             const to = changes[field];
             if (to !== undefined && current[field] !== to) {
@@ -356,8 +367,12 @@ export function createPlatformOrganizationsService({
             session,
           );
           return { organization: current, certified: diff.ambiente?.to === 'ecf' };
-        },
-      );
+        });
+      } catch (err) {
+        // The new RNC is another Organization's.
+        throw duplicateOrganizationError(err) ?? err;
+      }
+      const { organization, certified } = updated;
       if (
         changes.customContract &&
         endCardSubscription &&

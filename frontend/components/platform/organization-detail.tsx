@@ -89,6 +89,7 @@ function OrganizationEditor({ organization }: { organization: PlatformOrganizati
     DEFAULT_MONTHLY_PRICES.partner;
   const queryClient = useQueryClient();
   const [razonSocial, setRazonSocial] = useState(organization.razonSocial);
+  const [rnc, setRnc] = useState(organization.rnc);
   const [plan, setPlan] = useState<PlanId>(organization.plan);
   const [billingInterval, setBillingInterval] = useState<BillingInterval>(
     organization.billingInterval,
@@ -119,7 +120,9 @@ function OrganizationEditor({ organization }: { organization: PlatformOrganizati
         billingInterval: intervalFor(plan, billingInterval),
       }),
       ...(address !== (organization.address ?? '') && { address }),
-      ...(ambiente !== organization.ambiente && { ambiente }),
+      // Changing the RNC sets the environment itself (back to testecf), so it is not sent with it.
+      ...(rnc !== organization.rnc && { rnc }),
+      ...(rnc === organization.rnc && ambiente !== organization.ambiente && { ambiente }),
     };
     if (Object.keys(changes).length > 0) await update(changes);
     setSaved(true);
@@ -158,9 +161,12 @@ function OrganizationEditor({ organization }: { organization: PlatformOrganizati
         />
         <FormField
           label={t('organizations.rnc')}
-          value={organization.rnc}
-          hint={t('form.rncFixed')}
-          readOnly
+          value={rnc}
+          onChange={(event) => setRnc(event.target.value)}
+          hint={t('form.rncHint')}
+          error={save.fieldErrors.rnc}
+          inputMode="numeric"
+          required
         />
         <FormField
           label={t('organizations.ownerEmail')}

@@ -1115,7 +1115,7 @@
       "createdInvited": "Se creó {name}. Enviamos a {email} un enlace para elegir su contraseña.",
       "createdExisting": "Se creó {name}. {email} ya tenía cuenta y ahora tiene acceso.",
       "editTitle": "Datos de la organización",
-      "rncFixed": "El RNC identifica al contribuyente y no se puede cambiar.",
+      "rncHint": "El RNC identifica al contribuyente. Solo puede cambiarse mientras la organización no haya estado en producción (ecf). Al cambiarlo se retira su certificado, se borra su certificación y vuelve al ambiente de pruebas; sus documentos de prueba se conservan.",
       "saved": "Cambios guardados.",
       "statusTitle": "Estado",
       "deactivate": "Desactivar organización",
@@ -2140,7 +2140,7 @@
         "note": "Usted fija el precio que sus clientes le pagan y se queda con la diferencia. Las transacciones adicionales cuestan el precio habitual del plan. Solo cuentan los comprobantes emitidos en producción: los de los ambientes de pruebas y de certificación no cuentan.",
         "cta": "Hacerme socio"
       },
-      "paymentNote": "Los precios no incluyen ITBIS. Pasada la prueba gratuita, el plan se paga por adelantado con tarjeta y se renueva automáticamente el mismo día de cada mes (o de cada año). El procesador de pagos cobra un cargo por el pago con tarjeta, que se muestra antes de pagar. BillingSoft puede cambiar sus precios avisando con al menos 30 días de anticipación."
+      "paymentNote": "Pasada la prueba gratuita, el plan se paga por adelantado con tarjeta y se renueva automáticamente el mismo día de cada mes (o de cada año). El procesador de pagos cobra un cargo por el pago con tarjeta, que se muestra antes de pagar. BillingSoft puede cambiar sus precios avisando con al menos 30 días de anticipación."
     },
     "about": {
       "eyebrow": "Nosotros",

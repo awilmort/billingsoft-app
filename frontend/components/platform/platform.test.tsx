@@ -382,13 +382,65 @@ describe('OrganizationDetail', () => {
     renderWithProviders(<OrganizationDetail id={ORGANIZATION.id} />);
 
     await screen.findByRole('heading', { name: 'Hotel Ejemplo SRL' });
-    expect((screen.getByLabelText('RNC') as HTMLInputElement).readOnly).toBe(true);
     type('Plan', 'pro');
     fireEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }));
 
     expect((await screen.findByRole('status')).textContent).toBe('Cambios guardados.');
     const index = requestsMade(fetchMock).indexOf(`PATCH ${ORGANIZATION_PATH}`);
     expect(sentBody(fetchMock, index)).toEqual({ plan: 'pro' });
+  });
+
+  describe('the RNC', () => {
+    const open = (patch: Record<string, unknown>) =>
+      stubApi({
+        ...SUBSCRIPTION_ROUTE,
+        [ORGANIZATION_PATH]: { status: 200, body: { organization: ORGANIZATION } },
+        [`PATCH ${ORGANIZATION_PATH}`]: patch as never,
+      });
+
+    it('is changed on its own, saying what the change resets', async () => {
+      const fetchMock = open({
+        status: 200,
+        body: { organization: { ...ORGANIZATION, rnc: '131000002' } },
+      });
+      renderWithProviders(<OrganizationDetail id={ORGANIZATION.id} />);
+
+      await screen.findByRole('heading', { name: 'Hotel Ejemplo SRL' });
+      expect(
+        screen.getByText(/Solo puede cambiarse mientras la organización no haya estado/),
+      ).toBeTruthy();
+      type('RNC', '131000002');
+      type('Ambiente DGII', 'ecf');
+      fireEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }));
+
+      expect((await screen.findByRole('status')).textContent).toBe('Cambios guardados.');
+      const index = requestsMade(fetchMock).indexOf(`PATCH ${ORGANIZATION_PATH}`);
+      expect(sentBody(fetchMock, index)).toEqual({ rnc: '131000002' });
+    });
+
+    it('shows the API’s refusal next to the field', async () => {
+      open({
+        status: 409,
+        body: {
+          error: {
+            code: 'CONFLICT',
+            message: 'No se puede cambiar el RNC: la organización ya ha estado en producción.',
+            fields: {
+              rnc: 'No se puede cambiar el RNC: la organización ya ha estado en producción.',
+            },
+          },
+        },
+      });
+      renderWithProviders(<OrganizationDetail id={ORGANIZATION.id} />);
+
+      await screen.findByRole('heading', { name: 'Hotel Ejemplo SRL' });
+      type('RNC', '131000002');
+      fireEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }));
+
+      await waitFor(() =>
+        expect(screen.getByLabelText('RNC').getAttribute('aria-invalid')).toBe('true'),
+      );
+    });
   });
 
   it('adds the address an Organization provisioned before it was asked for lacks', async () => {

@@ -1115,7 +1115,7 @@
       "createdInvited": "{name} was created. We sent {email} a link to choose a password.",
       "createdExisting": "{name} was created. {email} already had an account and now has access.",
       "editTitle": "Organization details",
-      "rncFixed": "The RNC identifies the taxpayer and cannot be changed.",
+      "rncHint": "The RNC identifies the taxpayer. It can only be changed while the organization has not been in production (ecf). Changing it retires its certificate, deletes its certification and returns it to the testing environment; its test documents are kept.",
       "saved": "Changes saved.",
       "statusTitle": "Status",
       "deactivate": "Deactivate organization",
@@ -2140,7 +2140,7 @@
         "note": "You set the price your customers pay you and keep the difference. Extra transactions cost the plan’s usual price. Only documents issued in production count: those of the test and certification environments do not.",
         "cta": "Become a partner"
       },
-      "paymentNote": "Prices do not include ITBIS. After the free trial, the plan is paid in advance by card and renews automatically on the same day of every month (or year). The payment processor charges a fee on card payments, which is shown before you pay. BillingSoft may change its prices with at least 30 days’ notice."
+      "paymentNote": "After the free trial, the plan is paid in advance by card and renews automatically on the same day of every month (or year). The payment processor charges a fee on card payments, which is shown before you pay. BillingSoft may change its prices with at least 30 days’ notice."
     },
     "about": {
       "eyebrow": "About",

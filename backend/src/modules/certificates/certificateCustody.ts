@@ -1,6 +1,6 @@
 import { constants, createPrivateKey, privateEncrypt, type X509Certificate } from 'node:crypto';
 import type { SigningOutcome } from '@billingsoft/shared';
-import mongoose, { Types, type HydratedDocument } from 'mongoose';
+import mongoose, { Types, type ClientSession, type HydratedDocument } from 'mongoose';
 import { AppError } from '../../lib/errors';
 import type { Logger } from '../../lib/logger';
 import { currentOrganizationId, TenantIsolationError } from '../../tenancy/tenantContext';
@@ -152,6 +152,24 @@ function signSha256Digest(privateKeyDer: Buffer, digest: Buffer): Buffer {
   );
 }
 
+/**
+ * Retires the Organization's active certificate, if it has one: it keeps its metadata for the
+ * record, its private key is deleted, and it can never sign again. Returns whether there was one.
+ * Takes the Organization explicitly so that it works in platform mode too.
+ */
+export async function supersedeActiveCertificate(
+  organizationId: Types.ObjectId,
+  at: Date,
+  session: ClientSession,
+): Promise<boolean> {
+  const { modifiedCount } = await Certificate.updateOne(
+    { organizationId, status: 'active' },
+    { $set: { status: 'superseded', supersededAt: at }, $unset: { privateKey: 1 } },
+    { session },
+  );
+  return modifiedCount > 0;
+}
+
 export function createCertificateCustody({
   dataKeys,
   logger,
@@ -195,11 +213,7 @@ export function createCertificateCustody({
     }
 
     const created = await mongoose.connection.transaction(async (session) => {
-      await Certificate.updateOne(
-        { status: 'active' },
-        { $set: { status: 'superseded', supersededAt: at }, $unset: { privateKey: 1 } },
-        { session },
-      );
+      await supersedeActiveCertificate(organizationId, at, session);
       const [document] = await Certificate.create(
         [
           {

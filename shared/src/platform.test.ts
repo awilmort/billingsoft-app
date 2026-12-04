@@ -104,8 +104,27 @@ describe('updateOrganizationRequestSchema', () => {
     expect(updateOrganizationRequestSchema.safeParse({}).success).toBe(false);
   });
 
-  it('refuses to change the RNC or anything else not editable', () => {
-    expect(updateOrganizationRequestSchema.safeParse({ rnc: '101000002' }).success).toBe(false);
+  it('accepts a new RNC, a company’s or a cédula, and refuses one that is neither', () => {
+    expect(updateOrganizationRequestSchema.parse({ rnc: '101000002' })).toEqual({
+      rnc: '101000002',
+    });
+    expect(updateOrganizationRequestSchema.parse({ rnc: '00112345678' })).toEqual({
+      rnc: '00112345678',
+    });
+    expect(updateOrganizationRequestSchema.safeParse({ rnc: '1010' }).success).toBe(false);
+  });
+
+  it('refuses a new RNC sent with an ambiente, which the change itself sets', () => {
+    expect(
+      updateOrganizationRequestSchema.safeParse({ rnc: '101000002', ambiente: 'ecf' }).success,
+    ).toBe(false);
+    expect(
+      updateOrganizationRequestSchema.safeParse({ rnc: '101000002', razonSocial: 'Nueva SRL' })
+        .success,
+    ).toBe(true);
+  });
+
+  it('refuses anything else not editable', () => {
     expect(
       updateOrganizationRequestSchema.safeParse({ onboardingStatus: 'complete' }).success,
     ).toBe(false);
