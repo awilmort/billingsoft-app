@@ -391,11 +391,104 @@ describe('a locked Organization', () => {
     expect(screen.getByText(/Sus documentos y sus datos siguen disponibles/)).toBeDefined();
   });
 
+  it('pays the plan it has selected, rather than being asked to choose one', async () => {
+    show(
+      {
+        ...TRIAL,
+        plan: 'max',
+        status: 'locked',
+        lockedReason: 'payment_required',
+        trialEndsAt: undefined,
+      },
+      {
+        '/api/subscription/payment-method/quote?plan=max&billingInterval=monthly': {
+          status: 200,
+          body: { ...QUOTE, plan: 'max' },
+        },
+      },
+    );
+
+    expect(await screen.findByText('Pague su plan o elija otro')).toBeDefined();
+    expect(screen.queryByText('Elija su plan')).toBeNull();
+    // Its own plan is payable, not "this is your plan"; another plan is still a choice.
+    expect(screen.getByRole('button', { name: 'Suscribirme a Pro' })).toBeDefined();
+    const pay = screen.getByRole('button', { name: 'Pagar el plan Max' });
+    expect((pay as HTMLButtonElement).disabled).toBe(false);
+
+    fireEvent.click(pay);
+    expect(await screen.findByRole('heading', { name: 'Pagar el plan Max' })).toBeDefined();
+  });
+
+  it('can pay its plan again when the term it paid ended and was not renewed', async () => {
+    show({ ...PAID, status: 'locked', lockedReason: 'payment_required' });
+
+    const pay = await screen.findByRole('button', { name: 'Pagar el plan Pro' });
+    expect((pay as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it('can subscribe again to the plan it cancelled once the term it paid ended', async () => {
+    show({ ...PAID, status: 'locked', lockedReason: 'canceled' });
+
+    const again = await screen.findByRole('button', { name: 'Suscribirme a Pro' });
+    expect((again as HTMLButtonElement).disabled).toBe(false);
+  });
+
   it('is told how long it can still issue when a renewal could not be charged', async () => {
     show({ ...PAID, status: 'grace', graceEndsAt: '2026-12-16T04:00:00.000Z' });
 
     expect(await screen.findByText('No pudimos cobrar su renovación')).toBeDefined();
     expect(screen.getByText(/Puede seguir emitiendo hasta el/)).toBeDefined();
+  });
+});
+
+describe('an Organization whose plan costs nothing', () => {
+  const FREE: Subscription = {
+    ...TRIAL,
+    plan: 'max',
+    status: 'active',
+    trialEndsAt: undefined,
+    term: null,
+    discount: { kind: 'percent', value: 100 },
+    charge: { price: 1750, discountAmount: 1750, total: 0 },
+  };
+
+  it('is told it has nothing to pay, and is not asked to pay, subscribe or pick a plan', async () => {
+    show(FREE);
+
+    expect(await screen.findByText('Su suscripción está al día')).toBeDefined();
+    expect(screen.getByText(/no tiene nada que pagar/)).toBeDefined();
+    expect(screen.getByText(/Su plan no tiene costo y no se paga/)).toBeDefined();
+    expect(screen.queryByText('Elija su plan')).toBeNull();
+    expect(
+      screen.queryByRole('button', { name: /Suscribirme|Pagar el plan|Cambiar a/ }),
+    ).toBeNull();
+    expect(screen.queryByText('Cobro automático con tarjeta')).toBeNull();
+  });
+
+  it('still buys more transactions: only the plan is free', async () => {
+    show(FREE);
+
+    expect(await screen.findByText('Su suscripción está al día')).toBeDefined();
+    expect(screen.getByRole('button', { name: /Comprar/ })).toBeDefined();
+  });
+});
+
+describe('an Organization whose discount stopped covering its plan', () => {
+  it('is told it has a few days to pay, and pays the plan it has', async () => {
+    show({
+      ...TRIAL,
+      plan: 'max',
+      status: 'grace',
+      graceEndsAt: '2026-11-16T04:00:00.000Z',
+      trialEndsAt: undefined,
+      term: null,
+    });
+
+    expect(await screen.findByText('Su plan ahora tiene costo')).toBeDefined();
+    expect(screen.getAllByText(/ya no está cubierto por un descuento/).length).toBeGreaterThan(0);
+    expect(screen.queryByText(/No pudimos cobrar su renovación/)).toBeNull();
+    expect(screen.getByText('Pague su plan o elija otro')).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Pagar el plan Max' })).toBeDefined();
   });
 });
 

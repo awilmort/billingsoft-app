@@ -21,7 +21,9 @@ import { BillingCharge, type BillingChargeAttributes } from './billingCharge.mod
 import { BillingPayment, type BillingPaymentAttributes } from './billingPayment.model';
 import { toAccountLock } from './locks';
 import { TransferRequest } from './transferRequest.model';
+import { isFreePlan } from '../subscriptions/billing';
 import { accessOf, isPrepaid } from '../subscriptions/entitlement';
+import { currentPrices } from './planPrices';
 import { ownerEmails } from './recipient';
 import { DgiiSubmission } from '../transmission/dgiiSubmission.model';
 import { notChargedReason, type ChargeDocument } from './charges.service';
@@ -253,6 +255,7 @@ export function createBillingReads({ issuer, logger, now }: BillingReadsDependen
     organizations: OrganizationDocument[],
   ): Promise<BillingOrganization[]> {
     const issuerId = await issuer.organizationId();
+    const prices = await currentPrices();
     const owed = await BillingCharge.aggregate<{ _id: Types.ObjectId; balance: number }>([
       {
         $match: {
@@ -290,7 +293,9 @@ export function createBillingReads({ issuer, logger, now }: BillingReadsDependen
         ...toAccountLock(organization),
         isActive: organization.isActive,
         ...(notCharged && { notCharged }),
-        ...(prepaid && { access: accessOf(organization, now()).status }),
+        ...(prepaid && {
+          access: accessOf(organization, now(), isFreePlan(organization, prices)).status,
+        }),
         ...(prepaid &&
           organization.term && { paidThrough: organization.term.paidThrough.toISOString() }),
         ...(organization.cancellationRequest && {

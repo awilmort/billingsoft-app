@@ -1005,6 +1005,7 @@
       "trialEnded": "Your free trial has ended: BillingSoft will not issue documents until you subscribe.",
       "locked": "Your subscription is not up to date: BillingSoft will not issue documents until you pay.",
       "grace": "We could not charge your renewal. You can keep issuing until {date}.",
+      "discountEnded": "Your plan is no longer covered by a discount. You can keep issuing until {date}: pay before then so BillingSoft does not stop issuing.",
       "exhausted": "Your transactions are used up: buy more to keep issuing.",
       "trialEnding": "Your free trial ends on {date}. Subscribe so you do not stop issuing.",
       "warn80": "You have used 80% of your transactions.",
@@ -1153,6 +1154,13 @@
       },
       "discountValue": "Value",
       "saveDiscount": "Save discount",
+      "confirmDiscountTitle": "Confirm discount",
+      "confirmDiscountBody": "{discount} will be taken off the price of {name}’s {plan} plan on every charge, until you remove it. This is a deliberate change to what this organization pays.",
+      "confirmDiscountFree": "At 100% the plan costs nothing: the organization has nothing to pay and is never locked for payment. If it pays by card, its card subscription is cancelled.",
+      "confirmDiscountMaybeFree": "If the discount covers the plan’s whole price, the same happens: nothing to pay, and its card subscription, if it has one, is cancelled.",
+      "confirmDiscountAction": "Confirm discount",
+      "confirmDiscountCancel": "Cancel",
+      "confirmDiscountClose": "Close",
       "removeDiscount": "Remove discount",
       "discountCustom": "A custom plan has no published price to discount.",
       "discountPartner": "This customer of a partner already has the partner’s wholesale price: no other discount applies.",
@@ -2502,10 +2510,13 @@
       "partnerManaged": "Your plan is managed by your provider. To change it, talk to them.",
       "customManaged": "Your plan is custom. To change it, contact us.",
       "partnerPlanManaged": "Your plan is the partner plan. To change it, contact us.",
+      "freeManaged": "Your plan costs nothing and is not paid for. To change it, contact us.",
       "yourPlan": "This is your plan",
       "subscribeTitle": "Choose your plan",
+      "payTitle": "Pay your plan or choose another",
       "plansLeadPrepaid": "The plan is paid in advance by card and renews by itself on the same day of every month (or year). Changing plan is charged in full from today.",
       "subscribe": "Subscribe to {plan}",
+      "payPlan": "Pay the {plan} plan",
       "changeTo": "Change to {plan}"
     },
     "card": {
@@ -2568,6 +2579,7 @@
       }
     },
     "graceShort": "We could not charge your renewal. You can keep issuing for a few days while it is retried.",
+    "discountEndedShort": "Your plan is no longer covered by a discount. You can keep issuing for a few days: pay before they run out.",
     "lockedShort": "BillingSoft will not issue documents until you subscribe or pay.",
     "packsLeft": "{count, plural, one {You have # extra transaction available.} other {You have # extra transactions available.}}",
     "usageWarn80": "You have used 80% of your transactions. You can buy more whenever you like.",
@@ -2580,11 +2592,16 @@
       },
       "active": {
         "title": "Your subscription is up to date",
-        "body": "Your plan is paid through {date}."
+        "body": "Your plan is paid through {date}.",
+        "free": "Your plan costs nothing: BillingSoft gave you a discount that covers its whole price, so there is nothing to pay."
       },
       "grace": {
         "title": "We could not charge your renewal",
         "body": "You can keep issuing until {date}. Update your card or subscribe again so BillingSoft does not stop issuing."
+      },
+      "discountEnded": {
+        "title": "Your plan now has a cost",
+        "body": "Your plan is no longer covered by a discount. You can keep issuing until {date}: pay before then so BillingSoft does not stop issuing."
       },
       "locked": {
         "trial_ended": {
@@ -2618,6 +2635,7 @@
     },
     "subscribe": {
       "title": "Subscribe to the {plan} plan",
+      "titlePay": "Pay the {plan} plan",
       "titlePriceChange": "Confirm the new price",
       "description": "Review what you will pay. {interval} payment.",
       "chargedToday": "{amount} is charged today, when you enter your card.",

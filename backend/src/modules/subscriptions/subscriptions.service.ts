@@ -28,7 +28,7 @@ import { notChargedReason } from '../billing/charges.service';
 import { nextChargeDay } from '../billing/cycles';
 import { currentPrices } from '../billing/planPrices';
 import { quotaWindow } from '../billing/usageMonths';
-import { billingOf, transactionsFilter, trialDocumentsFilter } from './billing';
+import { billingOf, isFreePlan, transactionsFilter, trialDocumentsFilter } from './billing';
 import { accessOf, cycleAnchorOf, isPrepaid, lockReasonOf } from './entitlement';
 import { createPartnerTrial, startCustomerContracts } from './partnerTrial';
 import { priceChangeNoticeOf } from './priceChangeNotice';
@@ -109,7 +109,7 @@ export function createSubscriptions({ logger, now, issuer }: SubscriptionsDepend
     const access = locked
       ? { status: 'locked' as const, lockedReason: locked }
       : prepaid
-        ? accessOf(organization, instant)
+        ? accessOf(organization, instant, isFreePlan(organization, prices))
         : trial
           ? trial.ended
             ? { status: 'locked' as const, lockedReason: 'trial_ended' as const }

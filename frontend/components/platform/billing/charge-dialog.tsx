@@ -97,7 +97,7 @@ export function ChargeDialog({
           title={charge ? t('title', { number: charge.number }) : t('title', { number: '…' })}
           description={charge ? t('due', { date: calendarDate(charge.dueDate) }) : undefined}
           closeLabel={tCommon('close')}
-          className="max-h-[90vh] max-w-2xl overflow-y-auto"
+          className="max-w-2xl"
         >
           {detail.isPending && (
             <Loader2 className="size-5 animate-spin text-muted-foreground" aria-hidden />

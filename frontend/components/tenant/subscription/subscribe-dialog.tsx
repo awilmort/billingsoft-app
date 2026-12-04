@@ -19,6 +19,7 @@ import { Dialog, DialogContent } from '@/components/ui/dialog';
 import { api } from '@/lib/api';
 import { formatPesos } from '@/lib/money';
 import { goTo } from '@/lib/navigate';
+import { paymentIsDue } from '@/lib/subscription';
 import { useCalendarDate } from '@/lib/use-moment';
 import { useSubmit } from '@/lib/use-submit';
 import { cn } from '@/lib/utils';
@@ -67,10 +68,16 @@ export function SubscribeDialog({
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent
-        title={priceChange ? t('titlePriceChange') : t('title', { plan: tNames(plan) })}
+        title={
+          priceChange
+            ? t('titlePriceChange')
+            : plan === subscription.plan && paymentIsDue(subscription)
+              ? t('titlePay', { plan: tNames(plan) })
+              : t('title', { plan: tNames(plan) })
+        }
         description={t('description', { interval: tIntervals(billingInterval).toLowerCase() })}
         closeLabel={t('close')}
-        className="max-h-[90vh] max-w-lg overflow-y-auto"
+        className="max-w-lg"
       >
         {!loaded ? (
           <QueryStatus

@@ -129,6 +129,50 @@ describe('an Organization with nothing paid', () => {
   });
 });
 
+describe('an Organization whose plan costs nothing', () => {
+  const FREE = { discount: { kind: 'percent', value: 100 } };
+
+  it('issues with nothing paid and no trial: it owes nothing, so there is nothing to lapse', async () => {
+    await setup();
+    await organization(FREE);
+
+    expect((await issue()).encf).toMatch(/^E31/);
+  });
+
+  it('still has the plan’s transactions to use, and buys more when they are gone', async () => {
+    await setup();
+    await organization(FREE);
+    // With no payment to date it from, its transactions count from the day it signed up.
+    await Organization.collection.updateOne(
+      { _id: organizationId },
+      { $set: { createdAt: new Date('2026-10-01T12:00:00Z') } },
+    );
+    await issuedBefore(300, '2026-10-05');
+
+    expect(await refusal(issue())).toMatchObject({ status: 402, code: 'QUOTA_EXCEEDED' });
+
+    await Organization.updateOne({ _id: organizationId }, { $set: { packBalance: 1 } });
+    expect((await issue()).encf).toMatch(/^E31/);
+  });
+
+  it('is stopped by an operator’s lock, which is not about payment', async () => {
+    await setup();
+    await organization({
+      ...FREE,
+      lock: { reason: 'operator', at: new Date(), by: 'ops@billingsoft.net' },
+    });
+
+    expect(await refusal(issue())).toMatchObject({ code: 'PAYMENT_REQUIRED' });
+  });
+
+  it('is locked like anyone once its discount no longer covers the price', async () => {
+    await setup();
+    await organization({ discount: { kind: 'percent', value: 50 } });
+
+    expect(await refusal(issue())).toMatchObject({ code: 'PAYMENT_REQUIRED' });
+  });
+});
+
 describe('a lock', () => {
   const lockedBy = (reason: 'overdue' | 'operator') => ({
     lock: { reason, at: new Date(), by: 'ops@billingsoft.net' },

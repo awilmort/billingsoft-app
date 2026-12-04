@@ -115,6 +115,11 @@ const organizationSchema = new Schema(
       ),
     },
     /**
+     * Until when it may keep issuing after its discount stopped covering the whole price of its plan
+     * (`PAST_DUE_GRACE_DAYS` days to pay for it). Set by an operator's change, absent otherwise.
+     */
+    paymentGraceUntil: { type: Date },
+    /**
      * The last renewal reminder it was sent for the term ending at `paidThrough`, when nothing
      * charges it by itself (no card on file): so each is sent once.
      */

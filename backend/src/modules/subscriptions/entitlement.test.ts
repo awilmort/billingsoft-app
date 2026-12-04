@@ -75,6 +75,37 @@ describe('what an Organization may do', () => {
     });
   });
 
+  it('is never locked for payment when its plan costs nothing: it owes nothing, so it has no term to run out', () => {
+    const now = at('2027-06-01T12:00:00Z');
+
+    expect(accessOf({}, now, true)).toEqual({ status: 'active' });
+    expect(accessOf({ term: TERM }, now, true)).toEqual({ status: 'active' });
+    expect(
+      accessOf({ term: { ...TERM, canceledAt: at('2026-11-20T15:00:00Z') } }, now, true),
+    ).toEqual({
+      status: 'active',
+    });
+    // Not free is the rule above.
+    expect(accessOf({ term: TERM }, now, false).status).toBe('locked');
+  });
+
+  it('gets a few days to pay when an operator’s change made its free plan cost something, then is locked', () => {
+    const paymentGraceUntil = at('2026-11-16T04:00:00Z');
+
+    expect(accessOf({ paymentGraceUntil }, at('2026-11-15T20:00:00Z'))).toEqual({
+      status: 'grace',
+      graceEndsAt: paymentGraceUntil,
+    });
+    expect(accessOf({ paymentGraceUntil }, at('2026-11-16T04:00:00Z'))).toEqual({
+      status: 'locked',
+      lockedReason: 'payment_required',
+    });
+    // A term it paid for, or its trial, are what they were.
+    expect(accessOf({ paymentGraceUntil, term: TERM }, at('2026-11-20T12:00:00Z')).status).toBe(
+      'active',
+    );
+  });
+
   it('a payment ends the trial’s hold on it: a lapsed term is not a trial that ended', () => {
     expect(
       accessOf({ trialEndsAt: at('2026-11-01T00:00:00Z'), term: TERM }, at('2027-02-01T00:00:00Z')),

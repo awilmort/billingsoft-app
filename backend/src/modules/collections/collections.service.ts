@@ -37,6 +37,7 @@ import { createOperatorAlert } from '../billing/operatorAlert';
 import { getBillingSettings } from '../billing/settings';
 import { OrganizationMembership } from '../memberships/membership.model';
 import { Organization } from '../organizations/organization.model';
+import { FREE_PLAN_MESSAGE, isFreePlan } from '../subscriptions/billing';
 import { accessOf, graceEnd, termAfterPayment } from '../subscriptions/entitlement';
 import type { OrganizationDocument } from '../../tenancy/organizationResolution';
 import { cardQuote } from './cardPricing';
@@ -256,7 +257,7 @@ export function createCollections({
       await currentPrices(),
       now(),
     );
-    if (!plan) throw new AppError(409, 'CONFLICT', 'Su plan no tiene un precio para cobrar.');
+    if (!plan) throw new AppError(409, 'CONFLICT', FREE_PLAN_MESSAGE);
     return { plan, change };
   }
 
@@ -558,7 +559,8 @@ export function createCollections({
     const priced = pricedPlanOf(organization.plan);
     if (!priced)
       throw new AppError(409, 'CONFLICT', 'Su plan no admite transacciones adicionales.');
-    const { status: access } = accessOf(organization, now());
+    const prices = await currentPrices();
+    const { status: access } = accessOf(organization, now(), isFreePlan(organization, prices));
     if (access === 'trial' || access === 'locked') {
       throw new AppError(
         409,
@@ -567,7 +569,7 @@ export function createCollections({
       );
     }
     const mandate = await liveMandate(organizationId);
-    const monthlyPrice = mandate?.snapshot.monthlyPrice ?? (await currentPrices())[priced];
+    const monthlyPrice = mandate?.snapshot.monthlyPrice ?? prices[priced];
     const unitPrice = overageUnitPriceOf(priced, monthlyPrice);
     const { tax, cardFee } = await settings();
     return {

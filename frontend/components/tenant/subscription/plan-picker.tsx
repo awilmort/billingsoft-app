@@ -15,6 +15,7 @@ import { SubscribeDialog } from '@/components/tenant/subscription/subscribe-dial
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { formatPesos } from '@/lib/money';
+import { paymentIsDue } from '@/lib/subscription';
 import { cn } from '@/lib/utils';
 
 /**
@@ -39,8 +40,13 @@ export function PlanPicker({
   );
   const [subscribing, setSubscribing] = useState<OfferedPlanId | null>(null);
 
-  // Nothing paid yet: every plan, its own included, is subscribed to.
-  const unpaid = subscription.prepaid && !subscription.term;
+  // Payment is due on the plan it has selected: it pays that one, or picks another.
+  const paymentDue = paymentIsDue(subscription);
+  // Nothing paid for it now (never paid, lapsed or cancelled): every plan, its own included, is
+  // subscribed to.
+  const unpaid =
+    subscription.prepaid &&
+    (!subscription.term || paymentDue || subscription.lockedReason === 'canceled');
 
   return (
     <div className="flex flex-col gap-6" id="planes">
@@ -117,13 +123,17 @@ export function PlanPicker({
                 disabled={isCurrent && sameInterval && !unpaid}
                 onClick={() => setSubscribing(plan)}
               >
-                {unpaid
-                  ? t('subscribe', { plan: tNames(plan) })
-                  : isCurrent && sameInterval
-                    ? t('yourPlan')
-                    : isCurrent
-                      ? t('switchInterval', { interval: tIntervals(billingInterval).toLowerCase() })
-                      : t('changeTo', { plan: tNames(plan) })}
+                {isCurrent && paymentDue
+                  ? t('payPlan', { plan: tNames(plan) })
+                  : unpaid
+                    ? t('subscribe', { plan: tNames(plan) })
+                    : isCurrent && sameInterval
+                      ? t('yourPlan')
+                      : isCurrent
+                        ? t('switchInterval', {
+                            interval: tIntervals(billingInterval).toLowerCase(),
+                          })
+                        : t('changeTo', { plan: tNames(plan) })}
               </Button>
             </li>
           );

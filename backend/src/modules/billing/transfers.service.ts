@@ -20,7 +20,7 @@ import { recordAudit } from '../audit/audit';
 import { CollectionMandate } from '../collections/collectionMandate.model';
 import { OrganizationMembership } from '../memberships/membership.model';
 import { Organization } from '../organizations/organization.model';
-import { billingOf } from '../subscriptions/billing';
+import { billingOf, contractFor, FREE_PLAN_MESSAGE } from '../subscriptions/billing';
 import { BillingCharge } from './billingCharge.model';
 import { PLAN_NAME_ES } from './chargeLines';
 import { chargeTotals, dayEs, pesos } from './chargeMath';
@@ -113,14 +113,12 @@ export function createTransfers({
         billingInterval,
         discount: organization.discount,
         partnerId: undefined,
-        contract: undefined,
+        contract: contractFor(organization, plan, billingInterval),
       },
       0,
       await currentPrices(),
     );
-    if (!charge || charge.total <= 0) {
-      throw new AppError(409, 'CONFLICT', 'Su plan no tiene un precio para cobrar.');
-    }
+    if (!charge || charge.total <= 0) throw new AppError(409, 'CONFLICT', FREE_PLAN_MESSAGE);
     const { tax } = await getBillingSettings();
     const totals = chargeTotals([charge.total], tax);
     return {
@@ -232,11 +230,14 @@ export function createTransfers({
         await endCardSubscription(organizationId, actor);
       }
       const from = { plan: organization.plan, billingInterval: organization.billingInterval };
+      // The price it contracted, when it pays for the plan and interval it has (as `quote` said).
+      const contracted = contractFor(organization, plan, billingInterval)?.monthlyPrice;
       organization.set({ plan, billingInterval, 'billing.manual': true });
       organization.set('trialEndsAt', undefined);
-      // A new plan starts a new cycle today at today's price, even when it is the same plan.
+      // A new cycle starts today, even for the same plan, at the price it contracted or, for a new
+      // plan or interval, today's.
       organization.set('contract', {
-        monthlyPrice: (await currentPrices())[pricedPlanOf(plan)!],
+        monthlyPrice: contracted ?? (await currentPrices())[pricedPlanOf(plan)!],
         startedAt: now(),
       });
       await organization.save();

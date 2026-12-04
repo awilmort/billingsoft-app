@@ -53,7 +53,9 @@ export function SubscriptionNotice() {
     message = t(subscription.lockedReason === 'trial_ended' ? 'trialEnded' : 'locked');
     urgent = true;
   } else if (status === 'grace') {
-    message = t('grace', { date: moment(subscription.graceEndsAt!) });
+    message = t(subscription.term ? 'grace' : 'discountEnded', {
+      date: moment(subscription.graceEndsAt!),
+    });
     urgent = true;
   } else if (level >= 100) {
     message =

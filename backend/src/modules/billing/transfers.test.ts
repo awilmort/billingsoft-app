@@ -194,6 +194,31 @@ describe('choosing to pay by transfer', () => {
     expect(await organization()).toMatchObject({ billingInterval: 'annual' });
   });
 
+  it('charges the price it contracted for the plan and interval it has, and today’s for another', async () => {
+    await Organization.updateOne(
+      { _id: customerId },
+      {
+        plan: 'pro',
+        billingInterval: 'monthly',
+        contract: { monthlyPrice: 700, startedAt: new Date('2026-10-01T04:00:00Z') },
+      },
+    );
+
+    expect((await choose()).status).toBe(201);
+
+    expect(await BillingCharge.findOne({ organizationId: customerId })).toMatchObject({
+      subtotal: 700,
+    });
+    expect(await organization()).toMatchObject({
+      contract: { monthlyPrice: 700, startedAt: clock.now() },
+    });
+
+    await BillingCharge.deleteMany({ organizationId: customerId });
+    await TransferRequest.deleteMany({ organizationId: customerId });
+    expect((await choose({ plan: 'max' })).status).toBe(201);
+    expect(await organization()).toMatchObject({ contract: { monthlyPrice: 1500 } });
+  });
+
   it('applies the discount an operator granted it', async () => {
     await Organization.updateOne({ _id: customerId }, { discount: { kind: 'percent', value: 10 } });
 

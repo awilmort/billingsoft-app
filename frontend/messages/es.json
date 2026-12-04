@@ -1005,6 +1005,7 @@
       "trialEnded": "Su prueba gratuita terminó: BillingSoft no emitirá comprobantes hasta que se suscriba.",
       "locked": "Su suscripción no está al día: BillingSoft no emitirá comprobantes hasta que pague.",
       "grace": "No pudimos cobrar su renovación. Puede seguir emitiendo hasta el {date}.",
+      "discountEnded": "Su plan ya no está cubierto por un descuento. Puede seguir emitiendo hasta el {date}: pague antes para que BillingSoft no deje de emitir.",
       "exhausted": "Se agotaron sus transacciones: compre más para seguir emitiendo.",
       "trialEnding": "Su prueba gratuita termina el {date}. Suscríbase para no dejar de emitir.",
       "warn80": "Ha usado el 80 % de sus transacciones.",
@@ -1153,6 +1154,13 @@
       },
       "discountValue": "Valor",
       "saveDiscount": "Guardar descuento",
+      "confirmDiscountTitle": "Confirmar descuento",
+      "confirmDiscountBody": "Se descontará {discount} del precio del plan {plan} de {name} en cada cobro, hasta que usted lo quite. Es un cambio deliberado de lo que paga esta organización.",
+      "confirmDiscountFree": "Con el 100 % el plan no tendrá costo: la organización no tendrá nada que pagar y nunca se bloqueará por falta de pago. Si paga con tarjeta, su suscripción con tarjeta se cancelará.",
+      "confirmDiscountMaybeFree": "Si el descuento cubre todo el precio del plan, ocurre lo mismo: no tendrá nada que pagar y su suscripción con tarjeta, si la tiene, se cancelará.",
+      "confirmDiscountAction": "Confirmar descuento",
+      "confirmDiscountCancel": "Cancelar",
+      "confirmDiscountClose": "Cerrar",
       "removeDiscount": "Quitar descuento",
       "discountCustom": "Un plan personalizado no tiene precio publicado que descontar.",
       "discountPartner": "Este cliente de un socio ya tiene el precio de mayorista: no admite otro descuento.",
@@ -2502,10 +2510,13 @@
       "partnerManaged": "Su plan lo gestiona su proveedor. Para cambiarlo, hable con él.",
       "customManaged": "Su plan es personalizado. Para cambiarlo, escríbanos.",
       "partnerPlanManaged": "Su plan es el de socio. Para cambiarlo, escríbanos.",
+      "freeManaged": "Su plan no tiene costo y no se paga. Para cambiarlo, escríbanos.",
       "yourPlan": "Es su plan",
       "subscribeTitle": "Elija su plan",
+      "payTitle": "Pague su plan o elija otro",
       "plansLeadPrepaid": "El plan se paga por adelantado con tarjeta y se renueva solo el mismo día de cada mes (o de cada año). Cambiar de plan se cobra completo desde hoy.",
       "subscribe": "Suscribirme a {plan}",
+      "payPlan": "Pagar el plan {plan}",
       "changeTo": "Cambiar a {plan}"
     },
     "card": {
@@ -2568,6 +2579,7 @@
       }
     },
     "graceShort": "No pudimos cobrar su renovación. Puede seguir emitiendo unos días mientras se reintenta.",
+    "discountEndedShort": "Su plan ya no está cubierto por un descuento. Puede seguir emitiendo unos días: pague antes de que se acaben.",
     "lockedShort": "BillingSoft no emitirá comprobantes hasta que se suscriba o pague.",
     "packsLeft": "{count, plural, one {Tiene # transacción adicional disponible.} other {Tiene # transacciones adicionales disponibles.}}",
     "usageWarn80": "Ha usado el 80 % de sus transacciones. Puede comprar más cuando quiera.",
@@ -2580,11 +2592,16 @@
       },
       "active": {
         "title": "Su suscripción está al día",
-        "body": "Su plan está pagado hasta el {date}."
+        "body": "Su plan está pagado hasta el {date}.",
+        "free": "Su plan no tiene costo: BillingSoft le dio un descuento que cubre todo su precio, así que no tiene nada que pagar."
       },
       "grace": {
         "title": "No pudimos cobrar su renovación",
         "body": "Puede seguir emitiendo hasta el {date}. Actualice su tarjeta o suscríbase de nuevo para evitar que BillingSoft deje de emitir."
+      },
+      "discountEnded": {
+        "title": "Su plan ahora tiene costo",
+        "body": "Su plan ya no está cubierto por un descuento. Puede seguir emitiendo hasta el {date}: pague antes para que BillingSoft no deje de emitir."
       },
       "locked": {
         "trial_ended": {
@@ -2618,6 +2635,7 @@
     },
     "subscribe": {
       "title": "Suscribirse al plan {plan}",
+      "titlePay": "Pagar el plan {plan}",
       "titlePriceChange": "Confirmar el nuevo precio",
       "description": "Revise lo que va a pagar. Pago {interval}.",
       "chargedToday": "Se cobran {amount} hoy, al ingresar la tarjeta.",

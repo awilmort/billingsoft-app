@@ -68,13 +68,22 @@ export const graceEnd = (paidThrough: Date): Date =>
 /**
  * What a prepaid Organization may do at `now`: work while a term it paid for runs, or its trial,
  * and for a few days after a term ends while the payment is retried (not if it cancelled);
- * otherwise it is locked.
+ * otherwise it is locked (an operator's change that made a free plan cost something gives it
+ * `paymentGraceUntil` first). One whose plan costs nothing (`free`: its discount covers the whole
+ * price, which an operator grants deliberately and removes by hand) owes no payment, so it is
+ * never locked for one and has no term to run out.
  */
 export function accessOf(
-  organization: { trialEndsAt?: Date | null; term?: Term | null },
+  organization: {
+    trialEndsAt?: Date | null;
+    term?: Term | null;
+    paymentGraceUntil?: Date | null;
+  },
   now: Date,
+  free = false,
 ): Access {
-  const { term, trialEndsAt } = organization;
+  if (free) return { status: 'active' };
+  const { term, trialEndsAt, paymentGraceUntil } = organization;
   if (term && now < term.paidThrough) return { status: 'active' };
   // The few days of grace are for a renewal that could not be charged. An Organization that
   // cancelled has what it paid for, to the day, and then it stops.
@@ -82,6 +91,10 @@ export function accessOf(
     return { status: 'grace', graceEndsAt: graceEnd(term.paidThrough) };
   }
   if (trialEndsAt && now < trialEndsAt) return { status: 'trial' };
+  // A plan that was free and now costs something: a few days to pay before it is locked.
+  if (paymentGraceUntil && now < paymentGraceUntil) {
+    return { status: 'grace', graceEndsAt: paymentGraceUntil };
+  }
   return {
     status: 'locked',
     lockedReason: term?.canceledAt

@@ -9,7 +9,7 @@ import {
 import { daysBetween, dominicanDate } from '../../lib/dominicanTime';
 import type { OrganizationDocument } from '../../tenancy/organizationResolution';
 import { PLAN_NAME_ES } from '../billing/chargeLines';
-import { billingOf } from '../subscriptions/billing';
+import { billingOf, contractFor } from '../subscriptions/billing';
 import { cardQuote, type CardFee } from './cardPricing';
 
 /**
@@ -58,13 +58,14 @@ export interface CheckoutRequest {
 
 /**
  * The subscription `organization` would pay, for the plan and interval asked for (its own by
- * default), at the price list's prices, or a price change's when it authorizes one. `null` when
- * the plan costs nothing (a discount covers it all): there is nothing to charge.
+ * default): at the price it contracted when it is the plan and interval it has, otherwise (a new
+ * contract) at the price list's, or a price change's when it authorizes one. `null` when the plan
+ * costs nothing (a discount covers it all): there is nothing to charge.
  */
 export function planCheckout(
   organization: Pick<
     OrganizationDocument,
-    'plan' | 'billingInterval' | 'discount' | 'partnerId' | 'term'
+    'plan' | 'billingInterval' | 'discount' | 'partnerId' | 'term' | 'contract'
   >,
   request: CheckoutRequest,
   settings: { tax: BillingTax; cardFee: CardFee },
@@ -83,19 +84,20 @@ export function planCheckout(
       billingInterval,
       discount: organization.discount,
       partnerId: organization.partnerId,
-      contract: undefined,
+      contract: priceChange ? undefined : contractFor(organization, plan, billingInterval),
     },
     0,
     prices,
   );
-  if (!billing.charge || billing.charge.total <= 0) return null;
+  const { charge, monthlyPrice } = billing;
+  if (!charge || monthlyPrice === undefined || charge.total <= 0) return null;
 
   const periodMonths = billingInterval === 'annual' ? 12 : 1;
   const quote = cardQuote(
     {
       kind: 'plan',
       description: `Suscripción BillingSoft — plan ${PLAN_NAME_ES[plan]} (${billingInterval === 'annual' ? 'anual' : 'mensual'})`,
-      amount: billing.charge.total,
+      amount: charge.total,
     },
     settings.tax,
     settings.cardFee,
@@ -122,7 +124,7 @@ export function planCheckout(
     snapshot: {
       plan,
       billingInterval,
-      monthlyPrice: prices[plan],
+      monthlyPrice,
       tax: settings.tax,
       lines: quote.lines
         .filter((line): line is typeof line & { kind: 'plan' | 'fee' } => line.kind !== 'pack')

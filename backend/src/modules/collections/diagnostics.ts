@@ -16,6 +16,8 @@ import { BillingPayment } from '../billing/billingPayment.model';
 import { pesos } from '../billing/chargeMath';
 import type { IssuerResolver } from '../billing/issuer';
 import { Organization } from '../organizations/organization.model';
+import { currentPrices } from '../billing/planPrices';
+import { isFreePlan } from '../subscriptions/billing';
 import { accessOf } from '../subscriptions/entitlement';
 import { CollectionMandate } from './collectionMandate.model';
 import { eventEnvelopeSchema, readEvent, WEBHOOK_EVENTS, type Fact } from './events';
@@ -1043,7 +1045,7 @@ export function createCollectionDiagnostics({
         }
       }
 
-      const access = accessOf(organization, at);
+      const access = accessOf(organization, at, isFreePlan(organization, await currentPrices()));
       const events = await this.events({ organizationId, limit: 20 });
       return {
         generatedAt: at.toISOString(),

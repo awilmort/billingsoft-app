@@ -11,6 +11,8 @@ import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { FormError, FormField, SelectField } from '@/components/auth/form-parts';
 import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent } from '@/components/ui/dialog';
+import { formatPesos } from '@/lib/money';
 import { useSubmit } from '@/lib/use-submit';
 
 type DiscountKind = PlanDiscount['kind'];
@@ -28,9 +30,18 @@ export function PlanDiscountSection({
   onChange: (changes: UpdateOrganizationRequest) => Promise<void>;
 }) {
   const t = useTranslations('platform.form');
+  const tPlans = useTranslations('plans.names');
   const [kind, setKind] = useState<DiscountKind>(organization.discount?.kind ?? 'percent');
   const [value, setValue] = useState(String(organization.discount?.value ?? ''));
-  const save = useSubmit(onChange);
+  const [confirming, setConfirming] = useState(false);
+  const save = useSubmit(async () => {
+    // Whatever the answer, the form below says it (what was refused, on which field).
+    try {
+      await onChange({ discount: { kind, value: amount } });
+    } finally {
+      setConfirming(false);
+    }
+  });
   const remove = useSubmit(onChange);
 
   const amount = Number(value);
@@ -70,10 +81,9 @@ export function PlanDiscountSection({
           <div className="flex flex-wrap gap-2">
             <Button
               className="h-11"
-              onClick={() => void save.submit({ discount: { kind, value: amount } })}
+              onClick={() => setConfirming(true)}
               disabled={!valid || save.pending}
             >
-              {save.pending && <Loader2 className="animate-spin" aria-hidden />}
               {t('saveDiscount')}
             </Button>
             {organization.discount && (
@@ -90,6 +100,36 @@ export function PlanDiscountSection({
           <FormError error={save.error ?? remove.error} />
         </>
       )}
+      <Dialog
+        open={confirming}
+        onOpenChange={(open) => !open && !save.pending && setConfirming(false)}
+      >
+        <DialogContent title={t('confirmDiscountTitle')} closeLabel={t('confirmDiscountClose')}>
+          <p className="text-sm">
+            {t('confirmDiscountBody', {
+              name: organization.razonSocial,
+              plan: tPlans(organization.plan),
+              discount: kind === 'percent' ? `${amount} %` : formatPesos(amount),
+            })}
+          </p>
+          <p className="text-sm text-muted-foreground">
+            {t(
+              kind === 'percent' && amount >= 100
+                ? 'confirmDiscountFree'
+                : 'confirmDiscountMaybeFree',
+            )}
+          </p>
+          <div className="flex justify-end gap-2">
+            <Button variant="outline" onClick={() => setConfirming(false)} disabled={save.pending}>
+              {t('confirmDiscountCancel')}
+            </Button>
+            <Button onClick={() => void save.submit()} disabled={save.pending}>
+              {save.pending && <Loader2 className="animate-spin" aria-hidden />}
+              {t('confirmDiscountAction')}
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
     </section>
   );
 }

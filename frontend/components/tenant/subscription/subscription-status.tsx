@@ -7,6 +7,7 @@ import { useState } from 'react';
 import { SubscribeDialog } from '@/components/tenant/subscription/subscribe-dialog';
 import { Button } from '@/components/ui/button';
 import { formatPesos } from '@/lib/money';
+import { planIsFree } from '@/lib/subscription';
 import { useMoment } from '@/lib/use-moment';
 import { cn } from '@/lib/utils';
 
@@ -54,15 +55,18 @@ export function SubscriptionStatus({ subscription }: { subscription: Subscriptio
           <h2 className="text-base font-semibold">
             {status === 'locked'
               ? t(`locked.${lockedReason ?? 'payment_required'}.title`)
-              : t(`${status}.title`)}
+              : t(`${status === 'grace' && !term ? 'discountEnded' : status}.title`)}
           </h2>
           <p className="text-muted-foreground">
             {status === 'trial' &&
               t('trial.body', { date: moment(trialEndsAt!), limit: TRIAL_MAX_DOCUMENTS })}
             {status === 'active' &&
-              term &&
-              t('active.body', { date: moment(term.end), interval: term.periodMonths })}
-            {status === 'grace' && t('grace.body', { date: moment(graceEndsAt!) })}
+              (planIsFree(subscription)
+                ? t('active.free')
+                : term &&
+                  t('active.body', { date: moment(term.end), interval: term.periodMonths }))}
+            {status === 'grace' &&
+              t(term ? 'grace.body' : 'discountEnded.body', { date: moment(graceEndsAt!) })}
             {status === 'locked' && t(`locked.${lockedReason ?? 'payment_required'}.body`)}
           </p>
         </div>

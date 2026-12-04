@@ -658,6 +658,45 @@ describe('GET /api/subscription of an Organization charged by card, in advance',
     expect(current.transactions.overageUnitPrice).toBe(4.75);
   });
 
+  it.each([[{ kind: 'percent', value: 100 }], [{ kind: 'amount', value: 800 }]] as const)(
+    'is never locked when the discount %o leaves nothing to pay, with or without a term',
+    async (discount) => {
+      await setPrepaid('pro', { discount });
+      expect(await subscription()).toMatchObject({
+        prepaid: true,
+        status: 'active',
+        term: null,
+        charge: { price: 800, discountAmount: 800, total: 0 },
+        nextChargeOn: null,
+      });
+
+      // A term that ran out long ago changes nothing: there was never anything to pay.
+      await setPrepaid('pro', {
+        discount,
+        term: { ...TERM, paidThrough: new Date('2026-01-10T04:00:00Z') },
+      });
+      expect(await subscription()).toMatchObject({ status: 'active' });
+    },
+  );
+
+  it('is still locked when the discount leaves something to pay', async () => {
+    await setPrepaid('pro', { discount: { kind: 'percent', value: 99 } });
+
+    expect(await subscription()).toMatchObject({
+      status: 'locked',
+      lockedReason: 'payment_required',
+    });
+  });
+
+  it('is still locked by an operator when its plan costs nothing: that lock is not about payment', async () => {
+    await setPrepaid('pro', {
+      discount: { kind: 'percent', value: 100 },
+      lock: { reason: 'operator', at: new Date(), by: 'ops@billingsoft.net' },
+    });
+
+    expect(await subscription()).toMatchObject({ status: 'locked', lockedReason: 'operator' });
+  });
+
   it('says the day the term renews as the day it is charged next', async () => {
     await setPrepaid('pro', { term: TERM });
 

@@ -21,6 +21,7 @@ import { TermsPrompt } from '@/components/tenant/subscription/terms-prompt';
 import { SUBSCRIPTION_QUERY_KEY } from '@/components/tenant/subscription-card';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { api } from '@/lib/api';
+import { paymentIsDue, planIsFree } from '@/lib/subscription';
 import { useConfirmationWindow } from '@/lib/use-confirmation-window';
 
 const PARTNER_STATEMENT_QUERY_KEY = ['partner-statement'] as const;
@@ -47,6 +48,7 @@ export function SubscriptionView() {
   if (!query.data) return <QueryStatus isPending={query.isPending} error={query.error} />;
   const { subscription } = query.data;
   // Who changes the plan instead, when the Organization cannot (as the API refuses it too).
+  const free = planIsFree(subscription);
   const managedBy =
     subscription.billedBy === 'partner'
       ? 'partnerManaged'
@@ -54,7 +56,9 @@ export function SubscriptionView() {
         ? 'customManaged'
         : subscription.plan === PARTNER_PLAN_ID
           ? 'partnerPlanManaged'
-          : null;
+          : free
+            ? 'freeManaged'
+            : null;
 
   return (
     <div className="flex max-w-5xl flex-col gap-6">
@@ -94,7 +98,11 @@ export function SubscriptionView() {
       <section className="flex flex-col gap-4">
         <div className="flex flex-col gap-1">
           <h2 className="text-lg font-semibold">
-            {subscription.prepaid && !subscription.term ? t('subscribeTitle') : t('plansTitle')}
+            {paymentIsDue(subscription)
+              ? t('payTitle')
+              : subscription.prepaid && !subscription.term && !free
+                ? t('subscribeTitle')
+                : t('plansTitle')}
           </h2>
           <p className="text-muted-foreground">
             {t(managedBy ?? (subscription.prepaid ? 'plansLeadPrepaid' : 'plansLead'))}
@@ -112,7 +120,7 @@ export function SubscriptionView() {
         subscription.plan !== PARTNER_PLAN_ID &&
         plans.data && <CustomPlanRequest subscription={subscription} catalog={plans.data} />}
 
-      <CardCollection subscription={subscription} />
+      {!free && <CardCollection subscription={subscription} />}
       <CancelSubscription subscription={subscription} />
       <OwnCharges />
     </div>

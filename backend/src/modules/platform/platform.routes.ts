@@ -156,6 +156,7 @@ export function platformRouter({
           req.params.id as string,
           req.body as UpdateOrganizationRequest,
           req.operator!.platformUserId,
+          now(),
         ),
       };
       res.json(body);

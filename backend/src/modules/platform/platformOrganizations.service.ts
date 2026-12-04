@@ -32,6 +32,8 @@ import {
   provisionOrganization,
 } from '../organizations/provisioning';
 import type { PartnerStatementService } from '../partners/statement.service';
+import { isFreePlan } from '../subscriptions/billing';
+import { graceEnd, isPrepaid } from '../subscriptions/entitlement';
 import { startCustomerContracts } from '../subscriptions/partnerTrial';
 import type { Subscriptions } from '../subscriptions/subscriptions.service';
 import type { WebhookEmitter } from '../webhooks/webhooks.service';
@@ -275,15 +277,21 @@ export function createPlatformOrganizationsService({
       id: string,
       changes: UpdateOrganizationRequest,
       operatorId: Types.ObjectId,
+      now: Date,
     ): Promise<PlatformOrganization> {
       let updated;
       try {
         updated = await asOperator(operatorId, 'update an Organization', async (session) => {
           const current = await findOrganization(id, session);
           const diff: Record<string, { from: unknown; to: unknown }> = {};
+          // Whether BillingSoft asks it for nothing, before and after: that decides its card
+          // subscription and the days it is given to pay.
+          const prices = await currentPrices();
+          const isFree = () => isPrepaid(current) && isFreePlan(current, prices);
+          const wasFree = isFree();
           if (changes.rnc !== undefined && current.rnc !== changes.rnc) {
             const { rnc: from, ambiente } = current;
-            const reset = await changeRnc(current, changes.rnc, new Date(), session);
+            const reset = await changeRnc(current, changes.rnc, now, session);
             diff.rnc = { from, to: changes.rnc };
             if (ambiente !== current.ambiente) {
               diff.ambiente = { from: ambiente, to: current.ambiente };
@@ -332,7 +340,7 @@ export function createPlatformOrganizationsService({
                 }
               : null;
             const wasPlan = current.plan;
-            if (startCustomContract(current, { transactions, monthlyPrice }, new Date())) {
+            if (startCustomContract(current, { transactions, monthlyPrice }, now)) {
               if (wasPlan !== 'custom') diff.plan = { from: wasPlan, to: 'custom' };
               diff.customContract = { from: was, to: { transactions, monthlyPrice } };
             }
@@ -350,11 +358,20 @@ export function createPlatformOrganizationsService({
           if (diff.discount && changes.discount) {
             assertDiscountWithinPrice(changes.discount, current);
           }
-          if (Object.keys(diff).length === 0) return { organization: current, certified: false };
+          if (Object.keys(diff).length === 0) {
+            return { organization: current, certified: false, becameFree: false };
+          }
+          const becameFree = !wasFree && isFree();
+          if (wasFree && !isFree()) {
+            // It owes something now: it is given a few days to pay before it is locked.
+            const until = graceEnd(now);
+            diff.paymentGraceUntil = { from: current.paymentGraceUntil ?? null, to: until };
+            current.set('paymentGraceUntil', until);
+          }
 
           await current.save({ session });
           if (diff.trialEndsAt && !current.trialEndsAt && isPartnerPlan(current.plan)) {
-            await startCustomerContracts(current._id, new Date(), session);
+            await startCustomerContracts(current._id, now, session);
           }
           await recordPlatformAudit(
             {
@@ -366,15 +383,17 @@ export function createPlatformOrganizationsService({
             logger,
             session,
           );
-          return { organization: current, certified: diff.ambiente?.to === 'ecf' };
+          return { organization: current, certified: diff.ambiente?.to === 'ecf', becameFree };
         });
       } catch (err) {
         // The new RNC is another Organization's.
         throw duplicateOrganizationError(err) ?? err;
       }
-      const { organization, certified } = updated;
+      const { organization, certified, becameFree } = updated;
+      // A plan on a custom contract is paid by transfer, and one that costs nothing is not paid:
+      // a card still charging either would charge it for what it does not owe.
       if (
-        changes.customContract &&
+        (changes.customContract || becameFree) &&
         endCardSubscription &&
         (await CollectionMandate.exists({
           organizationId: organization._id,

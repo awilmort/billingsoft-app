@@ -46,6 +46,35 @@ export const trialDocumentsFilter = () => ({
 });
 
 /**
+ * Whether the plan costs nothing once the Organization's discount is taken off (a 100% discount,
+ * or an amount as large as the price): there is nothing to charge it, so nothing to pay.
+ */
+export const isFreePlan = (
+  organization: Parameters<typeof billingOf>[0],
+  listPrices: MonthlyPrices,
+): boolean => {
+  const charge = billingOf(organization, 0, listPrices).charge;
+  return !!charge && charge.total <= 0;
+};
+
+/** What a payment is refused with when the plan costs nothing: the page does not offer one. */
+export const FREE_PLAN_MESSAGE = 'Su plan no tiene costo: no hay nada que pagar.';
+
+/**
+ * The price an Organization contracted, when it pays for the plan and interval it already has: that
+ * is what it is charged, whatever the price list says now. Another plan or interval is a new
+ * contract, at the price list's price.
+ */
+export const contractFor = (
+  organization: Pick<OrganizationAttributes, 'plan' | 'billingInterval' | 'contract'>,
+  plan: string,
+  billingInterval: string,
+) =>
+  plan === organization.plan && billingInterval === organization.billingInterval
+    ? organization.contract
+    : undefined;
+
+/**
  * What an Organization's plan comes to once it has issued `used` transactions in a month: the
  * discount on its price (an operator's, or a partner's customer's wholesale one), what one billing
  * period costs, and the transactions beyond those the plan includes with their cost. A priced plan

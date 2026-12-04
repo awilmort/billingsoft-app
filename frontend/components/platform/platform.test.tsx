@@ -743,6 +743,11 @@ describe('OrganizationDetail', () => {
   });
 
   describe('discount', () => {
+    /** Every discount is confirmed first, in a dialog that says what it means. */
+    const confirmDiscount = async () =>
+      within(await screen.findByRole('dialog')).getByRole('button', {
+        name: 'Confirmar descuento',
+      });
     const open = (organization: PlatformOrganization = ORGANIZATION, patched = organization) => {
       const fetchMock = stubApi({
         ...SUBSCRIPTION_ROUTE,
@@ -761,6 +766,7 @@ describe('OrganizationDetail', () => {
       await screen.findByRole('heading', { name: 'Descuento' });
       type('Valor', '20');
       fireEvent.click(screen.getByRole('button', { name: 'Guardar descuento' }));
+      fireEvent.click(await confirmDiscount());
 
       await vi.waitFor(() =>
         expect(requestsMade(fetchMock)).toContain(`PATCH ${ORGANIZATION_PATH}`),
@@ -775,11 +781,41 @@ describe('OrganizationDetail', () => {
       type('Tipo de descuento', 'amount');
       type('Valor', '99.50');
       fireEvent.click(screen.getByRole('button', { name: 'Guardar descuento' }));
+      fireEvent.click(await confirmDiscount());
 
       await vi.waitFor(() =>
         expect(requestsMade(fetchMock)).toContain(`PATCH ${ORGANIZATION_PATH}`),
       );
       expect(lastPatch(fetchMock)).toEqual({ discount: { kind: 'amount', value: 99.5 } });
+    });
+
+    it('is confirmed first, saying what it takes off, and changes nothing until it is', async () => {
+      const fetchMock = open();
+
+      await screen.findByRole('heading', { name: 'Descuento' });
+      type('Valor', '20');
+      fireEvent.click(screen.getByRole('button', { name: 'Guardar descuento' }));
+
+      const dialog = await screen.findByRole('dialog');
+      expect(within(dialog).getByText(/20 % del precio del plan/)).toBeDefined();
+      expect(within(dialog).queryByText(/no tendrá costo/)).toBeNull();
+      expect(requestsMade(fetchMock)).not.toContain(`PATCH ${ORGANIZATION_PATH}`);
+
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Cancelar' }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      expect(requestsMade(fetchMock)).not.toContain(`PATCH ${ORGANIZATION_PATH}`);
+    });
+
+    it('warns that 100% leaves nothing to pay, and that the card subscription ends', async () => {
+      open();
+
+      await screen.findByRole('heading', { name: 'Descuento' });
+      type('Valor', '100');
+      fireEvent.click(screen.getByRole('button', { name: 'Guardar descuento' }));
+
+      const dialog = await screen.findByRole('dialog');
+      expect(within(dialog).getByText(/el plan no tendrá costo/)).toBeDefined();
+      expect(within(dialog).getByText(/nunca se bloqueará por falta de pago/)).toBeDefined();
     });
 
     it('cannot be saved without a value, nor with one that is not a number', async () => {
@@ -840,6 +876,7 @@ describe('OrganizationDetail', () => {
       type('Tipo de descuento', 'amount');
       type('Valor', '900');
       fireEvent.click(screen.getByRole('button', { name: 'Guardar descuento' }));
+      fireEvent.click(await confirmDiscount());
 
       expect(
         await screen.findByText('El monto no puede pasar del precio del plan (475).'),

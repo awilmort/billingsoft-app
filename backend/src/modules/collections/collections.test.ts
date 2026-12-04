@@ -804,6 +804,123 @@ describe('changing plan', () => {
   });
 });
 
+describe('an Organization whose plan costs nothing', () => {
+  const status = async () => {
+    customer = await dashboardUser(app, customerId, ['billing.subscription.manage']);
+    const res = await customer.get('/subscription');
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    return subscriptionResponseSchema.parse(res.body).subscription;
+  };
+  const grant = (discount: object | null) =>
+    operator.patch(`/organizations/${String(customerId)}`, { discount });
+  const quote = (query: string) => customer.get(`/subscription/payment-method/quote?${query}`);
+
+  it('has its card subscription ended when a discount makes the plan free, and is never locked after', async () => {
+    await subscribe();
+    await deliver('invoice.paid', invoicePaid(PRO_CENTS));
+
+    expect((await grant({ kind: 'percent', value: 100 })).status).toBe(200);
+
+    expect(provider.canceled).toContain('sub_1');
+    expect(await CollectionMandate.findOne({ hpSubscriptionId: 'sub_1' })).toMatchObject({
+      status: 'canceled',
+    });
+    clock.advance(90 * DAY);
+    expect(await status()).toMatchObject({ status: 'active' });
+  });
+
+  it('keeps its card subscription when the discount still leaves something to pay', async () => {
+    await subscribe();
+    await deliver('invoice.paid', invoicePaid(PRO_CENTS));
+
+    expect((await grant({ kind: 'percent', value: 50 })).status).toBe(200);
+
+    expect(provider.canceled).toHaveLength(0);
+  });
+
+  it('is refused a payment, saying there is nothing to pay', async () => {
+    await grant({ kind: 'percent', value: 100 });
+    customer = await dashboardUser(app, customerId, ['billing.subscription.manage']);
+
+    const res = await quote('plan=pro&billingInterval=monthly');
+
+    expect(res.status).toBe(409);
+    expect((res.body as { error: { message: string } }).error.message).toBe(
+      'Su plan no tiene costo: no hay nada que pagar.',
+    );
+  });
+
+  it('is given 3 days to pay when its discount stops covering the plan, then is locked', async () => {
+    await Organization.updateOne({ _id: customerId }, { $unset: { trialEndsAt: 1 } });
+    await grant({ kind: 'percent', value: 100 });
+    expect(await status()).toMatchObject({ status: 'active' });
+
+    await grant({ kind: 'percent', value: 50 });
+
+    // 13 November: until the end of the 15th (16 November, midnight Dominican time).
+    expect(await status()).toMatchObject({
+      status: 'grace',
+      graceEndsAt: '2026-11-16T04:00:00.000Z',
+    });
+    clock.advance(2 * DAY);
+    expect(await status()).toMatchObject({ status: 'grace' });
+    clock.advance(DAY);
+    expect(await status()).toMatchObject({ status: 'locked', lockedReason: 'payment_required' });
+  });
+
+  it('is not given days when the discount was never free, or changes from one amount to another', async () => {
+    await grant({ kind: 'percent', value: 20 });
+    await grant({ kind: 'percent', value: 10 });
+
+    expect((await organization()).paymentGraceUntil).toBeUndefined();
+  });
+});
+
+describe('the price an Organization is charged', () => {
+  const quoteOf = async (query: string) => {
+    customer = await dashboardUser(app, customerId, ['billing.subscription.manage']);
+    const res = await customer.get(`/subscription/payment-method/quote?${query}`);
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    return (res.body as { quote: { lines: { kind: string; amount: number }[] } }).quote;
+  };
+  const planLine = (quote: { lines: { kind: string; amount: number }[] }) =>
+    quote.lines.find((line) => line.kind === 'plan')!.amount;
+
+  beforeEach(async () => {
+    await Organization.updateOne(
+      { _id: customerId },
+      { contract: { monthlyPrice: 800, startedAt: new Date('2026-10-01T04:00:00Z') } },
+    );
+    expect((await operator.put('/billing/plans/pro', { monthlyPrice: 900 })).status).toBe(200);
+  });
+
+  it('is the one it contracted, for the plan and interval it has, whatever the price list says now', async () => {
+    expect(planLine(await quoteOf('plan=pro&billingInterval=monthly'))).toBe(800);
+  });
+
+  it('is the price list’s for another interval or another plan: that is a new contract', async () => {
+    expect(planLine(await quoteOf('plan=pro&billingInterval=annual'))).toBe(9720);
+    expect(planLine(await quoteOf('plan=max&billingInterval=monthly'))).toBe(1500);
+  });
+
+  it('can still be paid when the contract is above what the list charges now and a discount equals the list price', async () => {
+    await Organization.updateOne({ _id: customerId }, { $unset: { trialEndsAt: 1 } });
+    await Organization.updateOne(
+      { _id: customerId },
+      {
+        contract: { monthlyPrice: 1000, startedAt: new Date('2026-10-01T04:00:00Z') },
+        discount: { kind: 'amount', value: 900 },
+      },
+    );
+
+    expect(planLine(await quoteOf('plan=pro&billingInterval=monthly'))).toBe(100);
+    expect(await status()).toMatchObject({ status: 'locked', lockedReason: 'payment_required' });
+  });
+
+  const status = async () =>
+    subscriptionResponseSchema.parse((await customer.get('/subscription')).body).subscription;
+});
+
 describe('an Organization that pays by transfer subscribing by card', () => {
   it('leaves the transfers: the card is charged, the charge it had yet to pay is cancelled, and what locked it is lifted', async () => {
     // It was paying by transfer, and did not pay: its charge is overdue and it is locked for it.

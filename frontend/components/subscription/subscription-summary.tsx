@@ -90,7 +90,9 @@ export function SubscriptionSummary({
         </p>
       )}
       {status === 'grace' && (
-        <p className="rounded-lg border border-warning/40 bg-warning/5 p-3">{t('graceShort')}</p>
+        <p className="rounded-lg border border-warning/40 bg-warning/5 p-3">
+          {t(subscription.term ? 'graceShort' : 'discountEndedShort')}
+        </p>
       )}
       {status === 'locked' && (
         <p className="rounded-lg border border-destructive/40 bg-destructive/5 p-3">

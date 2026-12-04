@@ -269,9 +269,24 @@ describe('SubscriptionSummary', () => {
     });
 
     it('says a renewal could not be charged while it can still issue', () => {
-      show({ prepaid: true, status: 'grace' });
+      show({
+        prepaid: true,
+        status: 'grace',
+        term: {
+          start: '2026-11-13T04:00:00.000Z',
+          end: '2026-12-13T04:00:00.000Z',
+          periodMonths: 1,
+        },
+      });
 
       expect(screen.getByText(/No pudimos cobrar su renovación/)).toBeDefined();
+    });
+
+    it('says a discount stopped covering the plan, when it has days to pay and no term', () => {
+      show({ prepaid: true, status: 'grace', term: null });
+
+      expect(screen.getByText(/ya no está cubierto por un descuento/)).toBeDefined();
+      expect(screen.queryByText(/No pudimos cobrar su renovación/)).toBeNull();
     });
   });
 

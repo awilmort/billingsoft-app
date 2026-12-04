@@ -9,7 +9,13 @@ import { billingRecipient } from '../billing/recipient';
 import { quotaWindow } from '../billing/usageMonths';
 import type { IssuerResolver } from '../billing/issuer';
 import { Organization } from '../organizations/organization.model';
-import { COUNTED_ENVIRONMENTS, transactionsFilter, trialDocumentsFilter } from './billing';
+import { currentPrices } from '../billing/planPrices';
+import {
+  COUNTED_ENVIRONMENTS,
+  isFreePlan,
+  transactionsFilter,
+  trialDocumentsFilter,
+} from './billing';
 import {
   accessOf,
   cycleAnchorOf,
@@ -147,7 +153,12 @@ export function createEntitlements({
       }
 
       const instant = now();
-      const access = accessOf(organization, instant);
+      let access = accessOf(organization, instant);
+      // A plan that costs nothing owes no payment. The price list is read only for an Organization
+      // that would be locked for one, not on every document issued.
+      if (access.status === 'locked' && isFreePlan(organization, await currentPrices())) {
+        access = accessOf(organization, instant, true);
+      }
       if (access.status === 'locked') {
         throw new AppError(
           402,
