@@ -14,6 +14,7 @@ import {
   ShieldAlert,
   ShieldCheck,
   UserCog,
+  Building2,
   Users,
 } from 'lucide-react';
 import { useRouter } from 'next/navigation';
@@ -38,6 +39,7 @@ import {
   CUSTOMERS_PATH,
   DOCUMENTS_PATH,
   INTEGRATIONS_PATH,
+  PARTNER_ORGANIZATIONS_PATH,
   RECEIVED_PATH,
   SEQUENCES_PATH,
   SETTINGS_PATH,
@@ -132,6 +134,13 @@ export function TenantShell({ children }: { children: ReactNode }) {
       label: t('tenant.nav.users'),
       icon: UserCog,
       visible: organization.permissions.includes('billing.users'),
+    },
+    {
+      href: PARTNER_ORGANIZATIONS_PATH,
+      label: t('tenant.nav.partnerOrganizations'),
+      icon: Building2,
+      visible:
+        organization.isPartner && organization.permissions.includes('billing.subscription.manage'),
     },
     {
       href: SUBSCRIPTION_PATH,

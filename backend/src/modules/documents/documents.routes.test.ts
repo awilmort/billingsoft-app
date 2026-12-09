@@ -1,6 +1,7 @@
 import {
   apiErrorBodySchema,
   customerResponseSchema,
+  documentPreviewResponseSchema,
   documentResponseSchema,
   INVOICE_TYPES,
   issueDocumentResponseSchema,
@@ -500,5 +501,163 @@ describe('another Organization’s documents', () => {
 
     expect(res.status).toBe(400);
     expect(apiErrorBodySchema.parse(res.body).error.fields).toHaveProperty('customerId');
+  });
+});
+
+describe('the legal tip, prices with ITBIS, discounts and surcharges', () => {
+  const food = (changes: Partial<IssueInvoiceRequest['lines'][number]> = {}) => ({
+    name: 'Parrillada',
+    kind: 'good' as const,
+    quantity: '2',
+    unitPrice: '500',
+    tax: 'itbis18' as const,
+    ...changes,
+  });
+  const takeout = food({ name: 'Para llevar', quantity: '1', unitPrice: '100', legalTip: false });
+  const restaurant = (changes: Partial<IssueInvoiceRequest> = {}): IssueInvoiceRequest =>
+    subscription({
+      payment: { type: 'cash' },
+      legalTip: true,
+      lines: [food(), takeout],
+      ...changes,
+    });
+
+  const issuedFrom = async (request: IssueInvoiceRequest) => {
+    const res = await user.post('/invoices', request);
+    expect(res.status).toBe(201);
+    return issueDocumentResponseSchema.parse(res.body).document;
+  };
+
+  it('charges the legal tip on the lines that carry it, apart from the ITBIS, and states it', async () => {
+    const document = await issuedFrom(restaurant());
+
+    // 10% of the 1,000.00 consumed there; ITBIS on all 1,100.00; the tip is not taxed.
+    expect(document.total).toBe('1398.00');
+    expect(document.totals).toEqual({
+      taxed: '1100.00',
+      itbis: '198.00',
+      legalTip: '100.00',
+      total: '1398.00',
+    });
+    expect(document.lines.map((line) => line.legalTip)).toEqual([true, undefined]);
+    const [kept] = await stored();
+    expect(await dgiiXsdErrors('31', kept!.xml, { signed: true })).toEqual([]);
+    expect(kept!.xml).toContain('<TipoImpuesto>001</TipoImpuesto>');
+  });
+
+  it('charges no tip unless asked: omitted means off', async () => {
+    const document = await issuedFrom(restaurant({ legalTip: undefined, lines: [food()] }));
+
+    expect(document.totals.legalTip).toBeUndefined();
+    expect(document.lines[0]!.legalTip).toBeUndefined();
+    expect(document.total).toBe('1180.00');
+  });
+
+  it('issues prices that include ITBIS with a discount, and reads both back', async () => {
+    const document = await issuedFrom(
+      subscription({
+        payment: { type: 'cash' },
+        pricesIncludeTax: true,
+        lines: [food({ quantity: '1', unitPrice: '590' })],
+        adjustments: [
+          {
+            kind: 'discount',
+            description: 'Cortesía',
+            tax: 'itbis18',
+            mode: 'percent',
+            value: '10',
+          },
+        ],
+      }),
+    );
+
+    // 590 with ITBIS is 500; less 10% is 450; ITBIS 81.
+    expect(document.totals).toEqual({ taxed: '450.00', itbis: '81.00', total: '531.00' });
+    expect(document.pricesIncludeTax).toBe(true);
+    expect(document.adjustments).toEqual([
+      {
+        kind: 'discount',
+        description: 'Cortesía',
+        tax: 'itbis18',
+        mode: 'percent',
+        value: '10.00',
+        amount: '50.00',
+      },
+    ]);
+    const [kept] = await stored();
+    expect(await dgiiXsdErrors('31', kept!.xml, { signed: true })).toEqual([]);
+  });
+
+  it('refuses a tip on a type that does not admit it, naming the field, and issues nothing', async () => {
+    const res = await user.post('/invoices', {
+      type: '43',
+      payment: { type: 'cash' },
+      legalTip: true,
+      lines: [food({ tax: 'exempt' })],
+    });
+
+    expect(res.status).toBe(400);
+    expect(apiErrorBodySchema.parse(res.body).error.fields).toHaveProperty(['legalTip']);
+    expect(await stored()).toEqual([]);
+  });
+
+  describe('POST /api/invoices/preview', () => {
+    it('answers what issuing would state, and issues nothing', async () => {
+      const res = await user.post('/invoices/preview', restaurant());
+
+      expect(res.status).toBe(200);
+      const { preview } = documentPreviewResponseSchema.parse(res.body);
+      expect(preview).toEqual({
+        lines: [{ amount: '1000.00' }, { amount: '100.00' }],
+        adjustments: [],
+        totals: { taxed: '1100.00', itbis: '198.00', legalTip: '100.00', total: '1398.00' },
+      });
+      expect(await stored()).toEqual([]);
+      expect(dgii.callsTo('recepcion')).toEqual([]);
+      expect(await nextNumber('31')).toBe(1);
+    });
+
+    it('states exactly what issuing then states, ITBIS-inclusive centavo included', async () => {
+      // DGII derives the base and the ITBIS itself: 100 with ITBIS comes to 100.01 (84.75 + 15.26).
+      const request = subscription({
+        payment: { type: 'cash' },
+        pricesIncludeTax: true,
+        lines: [food({ quantity: '1', unitPrice: '100' })],
+      });
+
+      const { preview } = documentPreviewResponseSchema.parse(
+        (await user.post('/invoices/preview', request)).body,
+      );
+      const document = await issuedFrom(request);
+
+      expect(preview.totals.total).toBe('100.01');
+      expect(preview.totals).toEqual(document.totals);
+    });
+
+    it('applies the rules issuing applies: the same refusal, with its field', async () => {
+      const res = await user.post(
+        '/invoices/preview',
+        restaurant({
+          adjustments: [
+            {
+              kind: 'discount',
+              description: 'Cortesía',
+              tax: 'exempt',
+              mode: 'percent',
+              value: '10',
+            },
+          ],
+        }),
+      );
+
+      expect(res.status).toBe(400);
+      expect(apiErrorBodySchema.parse(res.body).error.fields).toHaveProperty(['adjustments.0.tax']);
+    });
+
+    it('is for those who issue: a viewer cannot', async () => {
+      const viewer = await dashboardUser(app, organizationId, ['billing.invoices.view']);
+
+      expect((await viewer.post('/invoices/preview', restaurant())).status).toBe(403);
+    });
   });
 });

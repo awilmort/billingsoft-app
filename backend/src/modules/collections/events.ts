@@ -54,6 +54,8 @@ export type Fact =
       payment?: {
         paymentRef: string;
         chargeId?: string;
+        /** What the pay link added to the charge's balance for the card's fee, in centavos. */
+        cardFee?: { netCents: number; grossCents: number };
         /** A pack being bought (`PackOrder`). */
         orderId?: string;
         amountCents: number;
@@ -115,6 +117,19 @@ const metadataOf = (object: Obj): Record<string, string> =>
  */
 export const EVENT_SOURCE = 'billingsoft';
 export const SOURCE_METADATA = { source: EVENT_SOURCE } as const;
+
+/**
+ * The fee a pay link added to the charge's balance for the card, which travels with the payment
+ * (`cardFeeNetCents` for the e-CF's line, `cardFeeGrossCents` with its ITBIS); none when the link
+ * carried none.
+ */
+function cardFeeOf(metadata: Record<string, string>): { netCents: number; grossCents: number } | undefined {
+  const netCents = Number(metadata.cardFeeNetCents);
+  const grossCents = Number(metadata.cardFeeGrossCents);
+  return Number.isInteger(netCents) && Number.isInteger(grossCents) && netCents > 0 && grossCents > 0
+    ? { netCents, grossCents }
+    : undefined;
+}
 
 /** The `source` the event's object (or the subscription behind an invoice) was tagged with. */
 export function sourceOf(event: EventEnvelope): string | undefined {
@@ -236,6 +251,7 @@ export function readEvent(event: EventEnvelope, received: Date): Fact {
             payment: {
               paymentRef: idOf(object.payment_intent) ?? sessionId,
               ...(metadata.chargeId && { chargeId: metadata.chargeId }),
+              ...(cardFeeOf(metadata) && { cardFee: cardFeeOf(metadata) }),
               ...(metadata.orderId && { orderId: metadata.orderId }),
               amountCents,
               ...(str(object.currency) && { currency: str(object.currency) }),

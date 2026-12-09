@@ -34,3 +34,16 @@ export function Logo({
     </div>
   );
 }
+
+/** The logo's symbol alone, as tall as `<Logo />`: for spaces too narrow for the horizontal logo. */
+export function LogoSymbol({ className }: { className?: string }) {
+  return (
+    <Image
+      src="/brand/billingsoft-symbol-color.svg"
+      alt="BillingSoft"
+      width={RENDER_HEIGHT}
+      height={RENDER_HEIGHT}
+      className={className}
+    />
+  );
+}

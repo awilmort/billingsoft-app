@@ -1,6 +1,6 @@
 import type { MonthlyPrices } from '@billingsoft/shared';
 import { describe, expect, it } from 'vitest';
-import { chargedAtOnce, customerLines, prorationLines, prorationOf } from './chargeLines';
+import { customerLines, prorationLines, prorationOf } from './chargeLines';
 
 const PRICES: MonthlyPrices = {
   essential: 475,
@@ -69,15 +69,6 @@ describe('what a customer owes for the days left in the partner’s cycle', () =
 
   it('is nothing for a custom plan with no contract: it has no price', () => {
     expect(prorationOf(customer('custom'), ANCHOR, ANCHOR, PRICES)).toBeNull();
-  });
-
-  it.each([
-    [15, true],
-    [14, false],
-    [31, true],
-    [1, false],
-  ])('is charged at once with %i days left: %s', (days, atOnce) => {
-    expect(chargedAtOnce({ days })).toBe(atOnce);
   });
 });
 
@@ -152,5 +143,11 @@ describe('the lines of the days customers were added in', () => {
       ['Clientes agregados — plan Pro, prorrateo de 7 de 31 días', 2, 252.9],
       ['Clientes agregados — plan Pro, prorrateo de 3 de 31 días', 1, 54.19],
     ]);
+  });
+
+  it('says a whole cycle is one, not a proration of all its days', () => {
+    const [line] = prorationLines([{ plan: 'essential', days: 31, cycleDays: 31, amount: 332.5 }]);
+
+    expect(line!.description).toBe('Clientes agregados — plan Esencial, ciclo completo de 31 días');
   });
 });

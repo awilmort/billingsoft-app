@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+import type { Permission } from '@billingsoft/shared';
 import { fireEvent, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { requestsMade, sentBody, stubApi, UNAUTHENTICATED } from '@/test/api-stub';
@@ -187,6 +188,36 @@ describe('TenantShell', () => {
     await screen.findByText('Contenido de la página');
     expect(screen.getByRole('link', { name: 'Suscripción' })).toBeDefined();
     expect(screen.queryByRole('link', { name: 'Integraciones' })).toBeNull();
+  });
+
+  it('offers the Organizaciones page to a partner that manages its subscription, and to no one else', async () => {
+    const shell = (isPartner: boolean, permissions: Permission[]) => {
+      stubApi({
+        '/api/me': { status: 200, body: meBody({ permissions, isPartner }) },
+        '/api/health': HEALTH,
+      });
+      return renderWithProviders(
+        <TenantShell>
+          <Page />
+        </TenantShell>,
+      );
+    };
+
+    const partner = shell(true, ['billing.subscription.manage']);
+    await screen.findByText('Contenido de la página');
+    expect(screen.getByRole('link', { name: 'Organizaciones' }).getAttribute('href')).toBe(
+      '/organizaciones',
+    );
+    partner.unmount();
+
+    const staff = shell(true, ['billing.invoices.view']);
+    await screen.findByText('Contenido de la página');
+    expect(screen.queryByRole('link', { name: 'Organizaciones' })).toBeNull();
+    staff.unmount();
+
+    shell(false, ['billing.subscription.manage']);
+    await screen.findByText('Contenido de la página');
+    expect(screen.queryByRole('link', { name: 'Organizaciones' })).toBeNull();
   });
 
   it('hides the subscription from a role that does not manage it', async () => {

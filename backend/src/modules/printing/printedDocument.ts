@@ -3,11 +3,13 @@ import {
   ECF_TYPE_RULES,
   ecfTypeSchema,
   type DgiiEnvironment,
+  type PrintedAdjustment,
   type PrintedDocument,
   type PrintedLine,
 } from '@billingsoft/shared';
 import { DOMParser, type Element } from '@xmldom/xmldom';
 import Big from 'big.js';
+import { LINE_ADJUSTMENT_TAGS } from '../ecf/ecfXml';
 import { securityCode } from '../ecf/rfce';
 import { EXEMPT_INDICATOR, ITBIS_RATES } from '../ecf/totals';
 import { timbreUrl } from './timbre';
@@ -44,7 +46,23 @@ function text(parent: Element, name: string): string {
   return value;
 }
 
-function line(item: Element): PrintedLine {
+/** Each line's ITBIS: its amount at its rate, or the part of it that is ITBIS when prices include it. */
+function itbisOf(amount: string, rate: number, pricesIncludeTax: boolean) {
+  const itbis = pricesIncludeTax
+    ? new Big(amount).times(rate).div(100 + rate)
+    : new Big(amount).times(rate).div(100);
+  return itbis.round(2, Big.roundHalfUp).toFixed(2);
+}
+
+function adjustment(element: Element): PrintedAdjustment {
+  return {
+    kind: text(element, 'TipoAjuste') === 'D' ? 'discount' : 'surcharge',
+    description: text(element, 'DescripcionDescuentooRecargo'),
+    amount: text(element, 'MontoDescuentooRecargo'),
+  };
+}
+
+function line(item: Element, pricesIncludeTax: boolean): PrintedLine {
   const indicator = text(item, 'IndicadorFacturacion');
   const amount = text(item, 'MontoItem');
   const rate = RATE_BY_INDICATOR.get(indicator);
@@ -53,15 +71,14 @@ function line(item: Element): PrintedLine {
     exempt: indicator === String(EXEMPT_INDICATOR),
     name: text(item, 'NombreItem'),
     unitPrice: text(item, 'PrecioUnitarioItem'),
-    itbis:
-      rate === undefined
-        ? undefined
-        : new Big(amount).times(rate).div(100).round(2, Big.roundHalfUp).toFixed(2),
+    itbis: rate === undefined ? undefined : itbisOf(amount, rate, pricesIncludeTax),
+    discount: optionalText(item, LINE_ADJUSTMENT_TAGS.discount.total),
+    surcharge: optionalText(item, LINE_ADJUSTMENT_TAGS.surcharge.total),
     amount,
   };
 }
 
-export type { PrintedDocument, PrintedLine };
+export type { PrintedAdjustment, PrintedDocument, PrintedLine };
 
 export interface PrintOptions {
   /** The DGII environment the document is checked against. */
@@ -102,6 +119,7 @@ export function printedDocument(
   const buyer = named && Object.values(named).some(Boolean) ? named : undefined;
   const issuedOn = text(emisor, 'FechaEmision');
   const total = text(totales, 'MontoTotal');
+  const pricesIncludeTax = optionalText(encabezado, 'IndicadorMontoGravado') === '1';
   const signedAt = text(root, 'FechaHoraFirma');
   const code = securityCode(signedXml);
 
@@ -116,11 +134,16 @@ export function printedDocument(
     issuer,
     issuedOn,
     buyer,
-    lines: Array.from(root.getElementsByTagName('Item')).map(line),
+    lines: Array.from(root.getElementsByTagName('Item')).map((item) =>
+      line(item, pricesIncludeTax),
+    ),
+    pricesIncludeTax,
+    adjustments: Array.from(root.getElementsByTagName('DescuentoORecargo')).map(adjustment),
     totals: {
       taxed: optionalText(totales, 'MontoGravadoTotal'),
       exempt: optionalText(totales, 'MontoExento'),
       itbis: optionalText(totales, 'TotalITBIS'),
+      legalTip: optionalText(totales, 'MontoImpuestoAdicional'),
       total,
       itbisWithheld: optionalText(totales, 'TotalITBISRetenido'),
       isrWithheld: optionalText(totales, 'TotalISRRetencion'),

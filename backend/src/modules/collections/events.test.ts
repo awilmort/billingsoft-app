@@ -77,6 +77,29 @@ describe('readEvent', () => {
     });
   });
 
+  it('reads the fee a pay link added to the balance, when it carried one', () => {
+    const payment = (metadata: Record<string, string>) =>
+      readEvent(
+        event('checkout.session.completed', {
+          id: 'cs_1',
+          mode: 'payment',
+          payment_status: 'paid',
+          amount_total: 99_000,
+          payment_intent: 'pi_9',
+          metadata: { chargeId: 'abc', ...metadata },
+        }),
+        RECEIVED,
+      );
+
+    expect(payment({ cardFeeNetCents: '4000', cardFeeGrossCents: '4720' })).toMatchObject({
+      payment: { cardFee: { netCents: 4000, grossCents: 4720 } },
+    });
+    expect(payment({})).not.toHaveProperty('payment.cardFee');
+    expect(payment({ cardFeeNetCents: 'x', cardFeeGrossCents: '4720' })).not.toHaveProperty(
+      'payment.cardFee',
+    );
+  });
+
   it('reads a subscription checkout without treating it as a payment', () => {
     const fact = readEvent(
       event('checkout.session.completed', {

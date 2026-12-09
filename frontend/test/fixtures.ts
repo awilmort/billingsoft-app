@@ -5,6 +5,11 @@ export const BETA = { id: '0123456789abcdef01234568', razonSocial: 'Beta SRL', r
 
 const USER = { id: 'u1', email: 'ana@example.com', name: 'Ana' };
 
+/** What an Organization sets for new invoices (Settings). */
+export type DocumentDefaults = Partial<
+  Pick<NonNullable<MeResponse['activeOrganization']>, 'pricesIncludeTax' | 'legalTip' | 'fees'>
+>;
+
 /** A `GET /api/me` body: the user acting for `active` (or none) among `organizations`. */
 export function meBody({
   organizations = [ALFA],
@@ -14,6 +19,8 @@ export function meBody({
   totpEnabled = false,
   apiAccess = true,
   role = { name: 'admin', isSystem: true },
+  documentDefaults = {},
+  isPartner = false,
 }: {
   organizations?: (typeof ALFA)[];
   active?: typeof ALFA | null;
@@ -22,6 +29,9 @@ export function meBody({
   totpEnabled?: boolean;
   apiAccess?: boolean;
   role?: { name: string; isSystem: boolean };
+  /** What the Organization set for new invoices (Settings). */
+  documentDefaults?: DocumentDefaults;
+  isPartner?: boolean;
 } = {}): MeResponse {
   return {
     user: { ...USER, emailVerified, totpEnabled },
@@ -32,6 +42,11 @@ export function meBody({
       isOrgOwner: false,
       permissions,
       defaultTax: 'itbis18',
+      pricesIncludeTax: false,
+      legalTip: false,
+      fees: [],
+      ...documentDefaults,
+      isPartner,
       apiAccess,
     },
   };

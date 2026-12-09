@@ -10,8 +10,8 @@ const isBodyTooLarge = (err: unknown) =>
   (err as { type?: unknown }).type === 'entity.too.large';
 
 /**
- * Last middleware: turns any thrown error into the shared `{ error: { code, message, fields? } }`
- * body.
+ * Last middleware: turns any thrown error into the shared `{ error: { code, message, fields?,
+ * details? } }` body.
  * Only `AppError`s reach the client as written; anything else is logged and answered with a
  * generic 500, so internals (stack traces, driver messages) never leak.
  */
@@ -19,7 +19,12 @@ export function errorHandler(logger: Logger): ErrorRequestHandler {
   return (err: unknown, _req, res, _next) => {
     if (err instanceof AppError) {
       const body: ApiErrorBody = {
-        error: { code: err.code, message: err.message, ...(err.fields && { fields: err.fields }) },
+        error: {
+          code: err.code,
+          message: err.message,
+          ...(err.fields && { fields: err.fields }),
+          ...(err.details && { details: err.details }),
+        },
       };
       res.status(err.status).json(body);
       return;

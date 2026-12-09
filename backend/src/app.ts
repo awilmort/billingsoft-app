@@ -238,7 +238,6 @@ export function createApp(
     now,
     emailSender,
     appOrigin: config.APP_ORIGIN,
-    charges: billingCharges,
   });
   const billingReads = createBillingReads({ issuer: billingIssuer, logger, now });
   const partnerStatements = createPartnerStatement({ logger, now });
@@ -372,6 +371,12 @@ export function createApp(
     automation: certificationAutomation,
   });
   const certificationFacts = createCertificationFacts({ logger, now });
+  const partners = createPartners({
+    logger,
+    billing: partnerCustomers,
+    facts: certificationFacts,
+    now,
+  });
   const certificates = certificateHandlers(certificateCustody, logger, now, webhooks);
   const embedSessions = createEmbedSessions({ appOrigin: config.APP_ORIGIN, now });
   // Commercial approval of received documents (implementation plan 7.2).
@@ -579,7 +584,12 @@ export function createApp(
           billingTransfers,
         ),
       );
-      router.use('/partner', requireAuth, tenantFromSession, partnerRouter(partnerStatements));
+      router.use(
+        '/partner',
+        requireAuth,
+        tenantFromSession,
+        partnerRouter(partnerStatements, partners),
+      );
       router.use(
         '/contingencies',
         requireAuth,
@@ -617,12 +627,7 @@ export function createApp(
       onboarding,
       approvals,
       webhooks,
-      partners: createPartners({
-        logger,
-        billing: partnerCustomers,
-        facts: certificationFacts,
-        now,
-      }),
+      partners,
       certificates,
       certification: { facts: certificationFacts, automated: automatedCertification },
       embed: embedHandlers(embedSessions, logger),

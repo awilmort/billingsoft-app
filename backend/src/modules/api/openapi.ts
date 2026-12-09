@@ -114,7 +114,7 @@ function operationObject(operation: Operation): Json {
         'Not found (also for another Organization’s resource, or a customer that is not yours).',
       ),
       '409': errorResponse(
-        'Conflict: no e-NCF range, no certificate, a certification step whose requirement is missing, or an Idempotency-Key clash.',
+        'Conflict: no e-NCF range, no certificate, a certification step whose requirement is missing, or an Idempotency-Key clash. `TOTAL_MISMATCH` (issuing and previewing documents): the `expectedTotal` sent is not the total BillingSoft states; nothing was issued, and `error.details` carries its `totals`.',
       ),
       '429': errorResponse('Too many requests for this key and Organization (300 per minute).'),
     },
@@ -154,7 +154,7 @@ export function buildOpenApi(): Json {
       title: 'BillingSoft API',
       version: '1.0.0',
       description:
-        'Issue and follow Dominican e-CF documents on behalf of one Organization. The API is part of the Pro and Max plans, the Partner plan and custom plans, not Esencial (a key of any other Organization answers 403). Authenticate with `Authorization: Bearer <API key>` (create keys in the dashboard, under Integraciones). Amounts are decimal strings, never numbers. Additive changes keep `/v1`; breaking ones go to `/v2`. A key acts for its whole Organization. A partner (such as a software vendor issuing for its customers) provisions their Organizations with `/partner/organizations` and then acts for each one with the same key, naming it in the `BillingSoft-Organization` header; each customer completes DGII’s certification and manages its digital certificate in the BillingSoft dashboard. The guides below (also `x-guides` in the OpenAPI document) explain how to integrate a point of sale, retry safely, behave when DGII is down, and serve many businesses.',
+        'Issue and follow Dominican e-CF documents on behalf of one Organization. The API is part of the Pro and Max plans, the Partner plan and custom plans, not Esencial (a key of any other Organization answers 403). Authenticate with `Authorization: Bearer <API key>` (create keys in the dashboard, under Integraciones). Amounts are decimal strings, never numbers. Additive changes keep `/v1`; breaking ones go to `/v2`. A key acts for its whole Organization. A partner (such as a software vendor issuing for its customers) provisions their Organizations with `/partner/organizations` and then acts for each one with the same key, naming it in the `BillingSoft-Organization` header; each customer completes DGII’s certification and manages its digital certificate in the BillingSoft dashboard. The guides below (also `x-guides` in the OpenAPI document) explain how to integrate a point of sale, how BillingSoft computes amounts (with a file of cases to check your own arithmetic against), refunds with credit notes, how to retry safely, how to behave when DGII is down, and how to serve many businesses.',
     },
     'x-guides': GUIDES,
     servers: [{ url: 'https://api.billingsoft.net/v1' }],

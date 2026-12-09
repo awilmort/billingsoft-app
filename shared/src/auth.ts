@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { LINE_TAXES } from './ecf';
+import { adjustmentSchema } from './documents';
 import { objectIdSchema } from './ids';
 import { permissionSchema } from './permissions';
 import { turnstileTokenSchema } from './turnstile';
@@ -111,6 +112,12 @@ export const meResponseSchema = z.object({
       permissions: z.array(permissionSchema),
       /** The tax a new document line starts with (Settings). */
       defaultTax: z.enum(LINE_TAXES),
+      /** What a new invoice starts with, and its named fees (Settings). */
+      pricesIncludeTax: z.boolean(),
+      legalTip: z.boolean(),
+      fees: z.array(adjustmentSchema),
+      /** It is a partner: it provisions Organizations for its own customers (the Organizaciones page). */
+      isPartner: z.boolean(),
       /** Whether its plan includes API access (keys and webhook); the dashboard hides them if not. */
       apiAccess: z.boolean(),
     })

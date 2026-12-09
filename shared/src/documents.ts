@@ -1,6 +1,16 @@
 import { z } from 'zod';
 import { ecfTypeSchema, type EcfType } from './dgii';
-import { ecfTextSchema, INCOME_TYPES, LINE_KINDS, LINE_TAXES } from './ecf';
+import {
+  ADJUSTMENT_DESCRIPTION_MAX,
+  ADJUSTMENT_KINDS,
+  ADJUSTMENT_MODES,
+  ecfTextSchema,
+  INCOME_TYPES,
+  LINE_KINDS,
+  LINE_TAXES,
+  MAX_ADJUSTMENTS,
+  maxPercent,
+} from './ecf';
 import { ECF_TYPE_RULES, type Modification, type Presence } from './ecfTypes';
 import { blankToAbsent } from './forms';
 import { objectIdSchema } from './ids';
@@ -80,7 +90,7 @@ export const NOTE_MODIFICATIONS = [
 export type NoteModification = (typeof NOTE_MODIFICATIONS)[number];
 
 /** A non-negative decimal string with up to `decimals` decimals, as DGII allows. */
-const decimalSchema = (decimals: number, message: string) =>
+export const decimalSchema = (decimals: number, message: string) =>
   z
     .string()
     .trim()
@@ -107,6 +117,31 @@ const withholdingSchema = z.preprocess(
   z.object({ itbis: withheldAmountSchema, isr: withheldAmountSchema }).optional(),
 );
 
+/**
+ * A discount or surcharge on one line (`DescuentoMonto`, `RecargoMonto`): a `percent` of the line's
+ * amount (quantity × unit price), or an `amount`, in the document's price terms (with ITBIS when
+ * its prices include it). A blank value, as a form leaves it, states none.
+ */
+export const lineAdjustmentSchema = z.preprocess(
+  (value) =>
+    typeof value === 'object' &&
+    value !== null &&
+    typeof (value as { value?: unknown }).value === 'string' &&
+    (value as { value: string }).value.trim() === ''
+      ? undefined
+      : value,
+  z
+    .object({
+      mode: z.enum(ADJUSTMENT_MODES),
+      value: decimalSchema(2, 'Ingrese un valor con hasta 2 decimales.').refine(
+        (value) => /[1-9]/.test(value),
+        'El valor debe ser mayor que cero.',
+      ),
+    })
+    .optional(),
+);
+export type LineAdjustment = NonNullable<z.output<typeof lineAdjustmentSchema>>;
+
 export const invoiceLineSchema = z.object({
   name: ecfTextSchema(80, 'Ingrese la descripción del producto o servicio.'),
   kind: z.enum(LINE_KINDS),
@@ -118,8 +153,30 @@ export const invoiceLineSchema = z.object({
   unitPrice: decimalSchema(4, 'Ingrese un precio con hasta 4 decimales.'),
   tax: z.enum(LINE_TAXES),
   withholding: withholdingSchema,
+  /** Charges the legal tip on this line, or not, whatever the document says (`legalTip`). */
+  legalTip: z.boolean().optional(),
+  /** Takes this off the line, in the price terms of the document. At most the line's amount. */
+  discount: lineAdjustmentSchema,
+  /** Adds this to the line, in the price terms of the document. */
+  surcharge: lineAdjustmentSchema,
 });
 export type InvoiceLine = z.infer<typeof invoiceLineSchema>;
+
+/**
+ * A global discount or surcharge on the lines of one tax category: a `percent` of what they come
+ * to, or an `amount` (as the prices are: with ITBIS when the document's prices include it).
+ */
+export const adjustmentSchema = z.object({
+  kind: z.enum(ADJUSTMENT_KINDS),
+  description: ecfTextSchema(ADJUSTMENT_DESCRIPTION_MAX, 'Describa el concepto.'),
+  tax: z.enum(LINE_TAXES),
+  mode: z.enum(ADJUSTMENT_MODES),
+  value: decimalSchema(2, 'Ingrese un valor con hasta 2 decimales.').refine(
+    (value) => /[1-9]/.test(value),
+    'El valor debe ser mayor que cero.',
+  ),
+});
+export type Adjustment = z.infer<typeof adjustmentSchema>;
 
 const paymentSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('cash') }),
@@ -132,13 +189,124 @@ export const documentFields = {
   /** `TipoIngresos`: required or refused by the type's rules. */
   incomeType: z.enum(INCOME_TYPES).optional(),
   payment: paymentSchema,
+  /** The unit prices include ITBIS (`IndicadorMontoGravado` 1); by default they do not. */
+  pricesIncludeTax: z.boolean().optional(),
+  /**
+   * Charges the legal tip (10%, Código de Trabajo art. 228) on every line that does not say
+   * otherwise. Only for what is consumed at the establishment: never for takeout or delivery.
+   */
+  legalTip: z.boolean().optional(),
+  /** Global discounts and surcharges. */
+  adjustments: z
+    .array(adjustmentSchema)
+    .max(
+      MAX_ADJUSTMENTS,
+      `Un comprobante tiene como máximo ${MAX_ADJUSTMENTS} descuentos o cargos.`,
+    )
+    .optional(),
   lines: z
     .array(invoiceLineSchema)
     .min(1, 'Agregue al menos una línea.')
     .max(1000, 'Un comprobante tiene como máximo 1,000 líneas.'),
 };
 
+/**
+ * The lines of a document with its legal-tip default applied: a line that says whether it carries
+ * the tip keeps its own answer.
+ */
+export function linesWithTip<Line extends { legalTip?: boolean }>(document: {
+  legalTip?: boolean;
+  lines: Line[];
+}): (Line & { legalTip: boolean })[] {
+  return document.lines.map((line) => ({
+    ...line,
+    legalTip: line.legalTip ?? document.legalTip ?? false,
+  }));
+}
+
 const DOES_NOT_APPLY = 'No corresponde a este tipo de comprobante.';
+
+/**
+ * What the legal tip, prices with ITBIS and discounts and surcharges may be (docs/DOCUMENT_CHARGES_PLAN.md
+ * says where each rule comes from); the engine checks them again, and the amounts that depend on
+ * the arithmetic (a base below zero, a tip that rounds to nothing).
+ */
+function checkCharges(
+  document: {
+    type: EcfType;
+    payment: { type: string };
+    pricesIncludeTax?: boolean;
+    legalTip?: boolean;
+    adjustments?: Adjustment[];
+    lines: InvoiceLine[];
+  },
+  issue: (path: (string | number)[], message: string) => void,
+) {
+  const rules = ECF_TYPE_RULES[document.type];
+  const taxes = new Set(document.lines.map((line) => line.tax));
+  const lines = linesWithTip(document);
+  const adjustments = document.adjustments ?? [];
+
+  if (document.pricesIncludeTax && !rules.pricesIndicator) {
+    issue(['pricesIncludeTax'], DOES_NOT_APPLY);
+  }
+  let tipped = false;
+  lines.forEach((line, index) => {
+    if (!line.legalTip) return;
+    tipped = true;
+    // A line that does not say follows the document: the mistake is the document's.
+    const path =
+      document.lines[index]!.legalTip === undefined ? ['legalTip'] : ['lines', index, 'legalTip'];
+    if (!rules.additionalTaxes) issue(path, DOES_NOT_APPLY);
+    else if (document.pricesIncludeTax && line.tax !== 'itbis18') {
+      issue(
+        path,
+        'Con precios que incluyen ITBIS, la propina legal solo aplica a líneas con ITBIS 18%.',
+      );
+    }
+  });
+  if (tipped && document.payment.type === 'free') {
+    issue(['payment', 'type'], 'Un comprobante gratuito no lleva propina legal.');
+  }
+
+  if (adjustments.length > 0 && !rules.adjustments) issue(['adjustments'], DOES_NOT_APPLY);
+  // A line's own discount or surcharge is the same format's, so it needs a type that admits it. That
+  // a discount is no more than its line is arithmetic, which the engine checks.
+  document.lines.forEach((line, index) => {
+    for (const kind of ADJUSTMENT_KINDS) {
+      const adjustment = line[kind];
+      if (!adjustment) continue;
+      const path = ['lines', index, kind];
+      if (!rules.adjustments) issue(path, DOES_NOT_APPLY);
+      else if (adjustment.mode === 'percent' && Number(adjustment.value) > maxPercent(kind)) {
+        issue([...path, 'value'], `El porcentaje no puede pasar de ${maxPercent(kind)}%.`);
+      }
+    }
+  });
+  adjustments.forEach((adjustment, index) => {
+    const path = ['adjustments', index];
+    if (!taxes.has(adjustment.tax)) {
+      issue([...path, 'tax'], 'Ninguna línea tiene este impuesto.');
+    }
+    if (adjustment.mode === 'percent') {
+      const limit = maxPercent(adjustment.kind);
+      if (Number(adjustment.value) > limit) {
+        issue([...path, 'value'], `El porcentaje no puede pasar de ${limit}%.`);
+      }
+    } else if (taxes.size > 1) {
+      issue(
+        [...path, 'mode'],
+        'Con líneas de varios impuestos, el descuento o cargo es un porcentaje.',
+      );
+    }
+  });
+  if (tipped && adjustments.length > 0 && taxes.size > 1) {
+    issue(
+      ['adjustments'],
+      'Con propina legal y líneas de varios impuestos no se admiten descuentos ni cargos.',
+    );
+  }
+}
 
 /**
  * Checks a document's fields against its type's rules (shared/src/ecfTypes.ts), in the user's
@@ -150,6 +318,9 @@ export function checkTypeRules(
     type: EcfType;
     incomeType?: string;
     payment: { type: string };
+    pricesIncludeTax?: boolean;
+    legalTip?: boolean;
+    adjustments?: Adjustment[];
     lines: InvoiceLine[];
   },
   ctx: z.RefinementCtx,
@@ -172,6 +343,7 @@ export function checkTypeRules(
   if (document.payment.type === 'credit' && !rules.credit) {
     issue(['payment', 'type'], 'Este tipo de comprobante no admite pago a crédito.');
   }
+  checkCharges(document, issue);
   document.lines.forEach((line, index) => {
     const path = ['lines', index];
     if (!rules.lineTaxes.includes(line.tax)) issue([...path, 'tax'], DOES_NOT_APPLY);
@@ -273,8 +445,83 @@ export const issuedLineSchema = z.object({
   unitPrice: z.string(),
   tax: z.enum(LINE_TAXES),
   withholding: z.object({ itbis: z.string().optional(), isr: z.string().optional() }).optional(),
+  /** The legal tip is charged on it. */
+  legalTip: z.boolean().optional(),
+  /** Its discount and surcharge as stated: a percentage as written, an amount as `DescuentoMonto`. */
+  discount: lineAdjustmentSchema,
+  surcharge: lineAdjustmentSchema,
 });
 export type IssuedLine = z.infer<typeof issuedLineSchema>;
+
+/**
+ * What a document comes to, DOP: the totals of its XML. The legal tip is not ITBIS-taxed and is not
+ * the business's income (DGII Consulta Técnica 22): it is collected for the workers.
+ */
+export const documentTotalsSchema = z.object({
+  /** `MontoGravadoTotal`: what ITBIS is charged on, after discounts and surcharges. */
+  taxed: z.string().optional(),
+  /** `MontoExento`. */
+  exempt: z.string().optional(),
+  /** `TotalITBIS`. */
+  itbis: z.string().optional(),
+  /** The legal tip (`MontoImpuestoAdicional`), when the document charges it. */
+  legalTip: z.string().optional(),
+  /** `MontoTotal`. */
+  total: z.string(),
+});
+export type DocumentTotals = z.infer<typeof documentTotalsSchema>;
+
+/** A discount or surcharge as a document states it, with its amount (net of ITBIS), DOP. */
+export const issuedAdjustmentSchema = z.object({
+  kind: z.enum(ADJUSTMENT_KINDS),
+  description: z.string(),
+  tax: z.enum(LINE_TAXES),
+  mode: z.enum(ADJUSTMENT_MODES),
+  /** The percentage, or the amount (`MontoDescuentooRecargo`). */
+  value: z.string(),
+  amount: z.string(),
+});
+export type IssuedAdjustment = z.infer<typeof issuedAdjustmentSchema>;
+
+/**
+ * The amounts a document states besides its totals, DOP: each line's, with the discount and the
+ * surcharge it carries, and each global discount and surcharge (net of ITBIS).
+ */
+export const documentAmountsSchema = z.object({
+  lines: z.array(
+    z.object({
+      /** `MontoItem`: the line's quantity × unit price, less its discount, plus its surcharge. */
+      amount: z.string(),
+      /** `DescuentoMonto`, when the line has a discount: in the document's price terms. */
+      discount: z.string().optional(),
+      /** `RecargoMonto`, when the line has a surcharge. */
+      surcharge: z.string().optional(),
+    }),
+  ),
+  adjustments: z.array(
+    z.object({
+      kind: z.enum(ADJUSTMENT_KINDS),
+      description: z.string(),
+      tax: z.enum(LINE_TAXES),
+      amount: z.string(),
+    }),
+  ),
+});
+export type DocumentAmounts = z.infer<typeof documentAmountsSchema>;
+
+/**
+ * What issuing a document would state, without issuing it (`POST /api/invoices/preview`,
+ * `POST /v1/documents/preview`): its amounts and totals, validated against the type's rules exactly
+ * as issuing validates them. A point of sale shows its customer this, and charges the `total`:
+ * with prices that include ITBIS it can differ by a centavo from the sum of the prices, as DGII
+ * rounds the base and the ITBIS.
+ */
+export const documentPreviewSchema = documentAmountsSchema.extend({
+  totals: documentTotalsSchema,
+});
+export type DocumentPreview = z.infer<typeof documentPreviewSchema>;
+export const documentPreviewResponseSchema = z.object({ preview: documentPreviewSchema });
+export type DocumentPreviewResponse = z.infer<typeof documentPreviewResponseSchema>;
 
 /** One transmission to DGII and its latest answer. */
 export const submissionSchema = z.object({
@@ -300,6 +547,11 @@ export const documentDetailSchema = documentSummarySchema.extend({
   incomeType: z.enum(INCOME_TYPES).optional(),
   /** As issued: where a note on it starts. */
   lines: z.array(issuedLineSchema),
+  /** Its unit prices include ITBIS. */
+  pricesIncludeTax: z.boolean().optional(),
+  /** Its global discounts and surcharges, as issued. */
+  adjustments: z.array(issuedAdjustmentSchema),
+  totals: documentTotalsSchema,
   /** The document it modifies, when that is one of the Organization's own. */
   referencedDocumentId: z.string().optional(),
   /** The notes issued on it, oldest first. */

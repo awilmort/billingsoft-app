@@ -1,5 +1,6 @@
 import {
   apiErrorBodySchema,
+  documentPreviewResponseSchema,
   documentResponseSchema,
   issueDocumentResponseSchema,
   type DocumentStatus,
@@ -294,5 +295,79 @@ describe('another Organization’s document', () => {
 
     expect(res.status).toBe(404);
     expect(await runWithTenant(organizationId, () => EcfDocument.countDocuments())).toBe(1);
+  });
+});
+
+describe('a note on a document that charged the legal tip', () => {
+  const food = (unitPrice: string, legalTip?: boolean) => ({
+    ...line(unitPrice),
+    name: 'Parrillada',
+    kind: 'good' as const,
+    ...(legalTip !== undefined && { legalTip }),
+  });
+  /** 1,000.00 + 180.00 ITBIS + 100.00 tip. */
+  const dinner = (): IssueInvoiceRequest => ({
+    type: '31',
+    customerId,
+    incomeType: '01',
+    payment: { type: 'cash' },
+    legalTip: true,
+    lines: [food('1000')],
+  });
+
+  it('credits the tip with the lines, as part of what the document came to', async () => {
+    const original = await issued('accepted', dinner());
+    expect(original.total).toBe('1280.00');
+
+    const res = await noteOn(original.id, creditNote({ legalTip: true, lines: [food('500')] }));
+
+    expect(res.status).toBe(201);
+    const { document: note } = issueDocumentResponseSchema.parse(res.body);
+    // 500.00 + 90.00 ITBIS + 50.00 tip.
+    expect(note.totals).toEqual({
+      taxed: '500.00',
+      itbis: '90.00',
+      legalTip: '50.00',
+      total: '640.00',
+    });
+    expect((await detail(original.id)).creditable).toBe('640.00');
+    expect(await dgiiXsdErrors('34', (await stored(note.encf))!.xml, { signed: true })).toEqual([]);
+  });
+
+  it('refuses a note that credits more than is left once its tip counts', async () => {
+    const original = await issued('accepted', dinner());
+
+    // 1,100.00 + 198.00 + 110.00 is more than the 1,280.00 the document came to.
+    const res = await noteOn(original.id, creditNote({ legalTip: true, lines: [food('1100')] }));
+
+    expect(res.status).toBe(400);
+    expect(apiErrorBodySchema.parse(res.body).error.fields).toHaveProperty(['lines']);
+    expect(await nextNumber('34')).toBe(1);
+  });
+
+  it('previews the note without issuing it, under the same limit', async () => {
+    const original = await issued('accepted', dinner());
+
+    const preview = await user.post(
+      `/documents/${original.id}/notes/preview`,
+      creditNote({ legalTip: true, lines: [food('500')] }),
+    );
+
+    expect(preview.status).toBe(200);
+    expect(documentPreviewResponseSchema.parse(preview.body).preview.totals.total).toBe('640.00');
+    expect(await nextNumber('34')).toBe(1);
+    const tooMuch = await user.post(
+      `/documents/${original.id}/notes/preview`,
+      creditNote({ legalTip: true, lines: [food('1100')] }),
+    );
+    expect(tooMuch.status).toBe(400);
+  });
+
+  it('does not preview a note on a document no note can modify', async () => {
+    const original = await issued('rejected');
+
+    const res = await user.post(`/documents/${original.id}/notes/preview`, creditNote());
+
+    expect(res.status).toBe(409);
   });
 });

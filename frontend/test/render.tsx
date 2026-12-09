@@ -6,7 +6,7 @@ import type { ReactElement, ReactNode } from 'react';
 import { TenantSessionProvider } from '@/components/tenant/tenant-session';
 import en from '@/messages/en.json';
 import es from '@/messages/es.json';
-import { meBody } from './fixtures';
+import { meBody, type DocumentDefaults } from './fixtures';
 
 const MESSAGES = { es, en } as const;
 
@@ -28,8 +28,12 @@ export function renderWithProviders(ui: ReactElement, { locale = 'es' as 'es' | 
  * Renders `ui` as a dashboard page sees it, for a session granting `permissions` (every one, as the
  * API expands the master permission, unless given).
  */
-export function renderAsTenantPage(ui: ReactNode, permissions?: Permission[]) {
-  const me = meBody({ permissions });
+export function renderAsTenantPage(
+  ui: ReactNode,
+  permissions?: Permission[],
+  documentDefaults?: DocumentDefaults,
+) {
+  const me = meBody({ permissions, documentDefaults });
   return renderWithProviders(
     <TenantSessionProvider value={{ me, organization: me.activeOrganization! }}>
       {ui}

@@ -43,6 +43,10 @@ export interface EcfTypeRules {
   credit: boolean;
   /** It says whether its prices include ITBIS (`IndicadorMontoGravado`), when a line is taxed. */
   pricesIndicator: boolean;
+  /** Its lines may carry additional taxes, the legal tip among them (`TablaImpuestoAdicional`). */
+  additionalTaxes: boolean;
+  /** It admits global discounts and surcharges (`DescuentosORecargos`). */
+  adjustments: boolean;
   /** How its lines may be taxed (`IndicadorFacturacion`). */
   lineTaxes: readonly LineTax[];
   /** What its lines may be (`IndicadorBienoServicio`). */
@@ -118,6 +122,8 @@ const SALE = {
   incomeType: 'required',
   credit: true,
   pricesIndicator: true,
+  additionalTaxes: true,
+  adjustments: true,
   lineTaxes: ALL_TAXES,
   lineKinds: ALL_KINDS,
   buyer: TAXPAYER_BUYER,
@@ -177,6 +183,7 @@ export const ECF_TYPE_RULES: Record<EcfType, EcfTypeRules> = {
   '41': {
     ...SALE,
     name: 'Compras Electrónico',
+    additionalTaxes: false,
     incomeType: 'forbidden',
     withholding: { lines: 'required', itbis: 'optional', isr: 'optional' },
   },
@@ -184,6 +191,8 @@ export const ECF_TYPE_RULES: Record<EcfType, EcfTypeRules> = {
   '43': {
     ...SALE,
     name: 'Gastos Menores Electrónico',
+    additionalTaxes: false,
+    adjustments: false,
     incomeType: 'forbidden',
     credit: false,
     pricesIndicator: false,
@@ -210,6 +219,7 @@ export const ECF_TYPE_RULES: Record<EcfType, EcfTypeRules> = {
   '46': {
     ...SALE,
     name: 'Comprobante de Exportaciones Electrónico',
+    additionalTaxes: false,
     pricesIndicator: false,
     lineTaxes: ['itbis0'],
     buyer: { ...TAXPAYER_BUYER, ids: ['rnc', 'foreignId'], idRequired: false },
@@ -221,6 +231,8 @@ export const ECF_TYPE_RULES: Record<EcfType, EcfTypeRules> = {
   '47': {
     ...SALE,
     name: 'Comprobante para Pagos al Exterior Electrónico',
+    additionalTaxes: false,
+    adjustments: false,
     incomeType: 'forbidden',
     pricesIndicator: false,
     lineTaxes: ['exempt'],

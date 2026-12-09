@@ -13,6 +13,8 @@ export const ERROR_CODES = [
   'QUOTA_EXCEEDED',
   'NOT_FOUND',
   'CONFLICT',
+  /** The total a request expected is not the one BillingSoft would issue: nothing was issued. */
+  'TOTAL_MISMATCH',
   'RATE_LIMITED',
   /** DGII could not be reached, or refused what was sent: nothing is lost, it can be retried. */
   'DGII_ERROR',
@@ -28,12 +30,17 @@ export const fieldErrorsSchema = z.record(z.string(), z.string());
 
 export type FieldErrors = z.infer<typeof fieldErrorsSchema>;
 
+/** What an error adds to its message when the caller needs it to act (`TOTAL_MISMATCH`: the totals). */
+export const errorDetailsSchema = z.record(z.string(), z.unknown());
+export type ErrorDetails = z.infer<typeof errorDetailsSchema>;
+
 /** The body of every non-2xx API response. */
 export const apiErrorBodySchema = z.object({
   error: z.object({
     code: errorCodeSchema,
     message: z.string(),
     fields: fieldErrorsSchema.optional(),
+    details: errorDetailsSchema.optional(),
   }),
 });
 

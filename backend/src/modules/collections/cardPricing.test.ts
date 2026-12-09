@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cardQuote } from './cardPricing';
+import { cardFeeOn, cardQuote } from './cardPricing';
 
 const FEE = { percent: 4.9, fixed: 24 };
 
@@ -43,5 +43,60 @@ describe('card pricing', () => {
       const subtotal = quote.lines.reduce((sum, line) => sum + Math.round(line.amount * 100), 0);
       expect(Math.round(quote.subtotal * 100)).toBe(subtotal);
     }
+  });
+});
+
+describe('the fee on a charge paid by card', () => {
+  const charge = (lines: number[], tax: 'exempt' | 'itbis18', paid = 0) => {
+    const subtotal = lines.reduce((sum, amount) => sum + amount, 0);
+    const total = tax === 'itbis18' ? Math.round(subtotal * 118) / 100 : subtotal;
+    return {
+      lines: lines.map((amount) => ({ kind: 'plan', amount })),
+      subtotal,
+      total,
+      balance: total - paid,
+      tax,
+    };
+  };
+
+  it('is the fee of the whole charge, which the payer adds to the balance', () => {
+    // RD$1,500 with no ITBIS: 4.9% of (1,500 + fee) plus RD$24 is the fee.
+    const { net, gross } = cardFeeOn(charge([1500], 'exempt'), FEE);
+
+    expect(net).toBe(gross);
+    expect(net).toBeCloseTo(((0.049 * 1500 + 24) / (1 - 0.049)), 1);
+    // What the processor keeps of what the card is charged is the fee, to the centavo.
+    expect(Math.abs((1500 + gross) * 0.049 + 24 - gross)).toBeLessThan(0.02);
+  });
+
+  it('with ITBIS makes the lines and the fee come to the balance plus the fee’s gross, exactly', () => {
+    const whole = charge([1500, 332.5], 'itbis18');
+    const { net, gross } = cardFeeOn(whole, FEE);
+
+    expect(gross).toBeGreaterThan(net);
+    const total = whole.lines.reduce((sum, line) => sum + line.amount, net);
+    expect(Math.round(total * 118) / 100).toBeCloseTo(whole.total + gross, 2);
+  });
+
+  it('is on what is still owed when part was paid', () => {
+    const partly = cardFeeOn(charge([1500], 'exempt', 1000), FEE);
+    const whole = cardFeeOn(charge([1500], 'exempt'), FEE);
+
+    expect(partly.gross).toBeLessThan(whole.gross);
+    expect(partly.net).toBeCloseTo((0.049 * 500 + 24) / (1 - 0.049), 1);
+  });
+
+  it('is nothing for a charge made for a card payment, which has its fee already', () => {
+    const renewal = charge([475], 'exempt');
+    renewal.lines.push({ kind: 'fee', amount: 54.63 });
+
+    expect(cardFeeOn(renewal, FEE)).toEqual({ net: 0, gross: 0 });
+  });
+
+  it('is nothing when the processor charges nothing', () => {
+    expect(cardFeeOn(charge([1500], 'exempt'), { percent: 0, fixed: 0 })).toEqual({
+      net: 0,
+      gross: 0,
+    });
   });
 });

@@ -65,12 +65,13 @@ export async function creditableOn(document: {
  * Throws `EcfInvoiceError` when `invoice` references one of the tenant's documents in a way DGII
  * refuses: one never sent or without effect, under another issue date, a high-value consumer
  * invoice without identifying its buyer, or, for a credit note, crediting more than its total.
- * Reads inside `session`, the transaction that issues `invoice`.
+ * Reads inside `session`, the transaction that issues `invoice`; a preview, which issues nothing,
+ * reads outside of one.
  */
-export async function checkReference(invoice: EcfInvoice, session: ClientSession): Promise<void> {
+export async function checkReference(invoice: EcfInvoice, session?: ClientSession): Promise<void> {
   const { reference } = invoice;
   if (!reference || reference.otherTaxpayerRnc) return;
-  const referenced = await EcfDocument.findOne({ encf: reference.ncf }).session(session);
+  const referenced = await EcfDocument.findOne({ encf: reference.ncf }).session(session ?? null);
   if (!referenced) return;
 
   const issues: { path: string; message: string }[] = [];
@@ -100,7 +101,7 @@ export async function checkReference(invoice: EcfInvoice, session: ClientSession
 
   if (ECF_TYPE_RULES[invoice.type].creditNote) {
     const credited = (await creditedOn(reference.ncf, session)).plus(
-      computeTotals(invoice.lines).total,
+      computeTotals(invoice.lines, invoice).total,
     );
     if (credited.gt(referencedTotal)) {
       issues.push({

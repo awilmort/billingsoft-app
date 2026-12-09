@@ -2,18 +2,25 @@
 
 import {
   LINE_TAXES,
+  MAX_FEES,
   updateOrganizationSettingsRequestSchema,
   type LineTax,
   type OrganizationSettings,
   type UpdateOrganizationSettingsRequest,
 } from '@billingsoft/shared';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Loader2 } from 'lucide-react';
+import { Loader2, Plus } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
+import { FormProvider, useFieldArray } from 'react-hook-form';
 import type { z } from 'zod';
 import { FormError, FormField, FormStatus, SelectField } from '@/components/auth/form-parts';
 import { PageHeader } from '@/components/shell/page-header';
+import {
+  AdjustmentRow,
+  BLANK_ADJUSTMENT,
+  type AdjustmentValues,
+} from '@/components/tenant/billing/document-charges';
 import { QueryStatus } from '@/components/tenant/billing/loading';
 import { Button } from '@/components/ui/button';
 import { api } from '@/lib/api';
@@ -25,6 +32,9 @@ interface SettingsValues {
   address: string;
   email: string;
   defaultTax: LineTax;
+  pricesIncludeTax: boolean;
+  legalTip: boolean;
+  fees: AdjustmentValues[];
 }
 
 /** The Organization's business details, as DGII prints and requires them, and its defaults. */
@@ -51,9 +61,13 @@ function SettingsForm({ organization }: { organization: OrganizationSettings }) 
       address: organization.address ?? '',
       email: organization.email ?? '',
       defaultTax: organization.defaultTax,
+      pricesIncludeTax: organization.pricesIncludeTax,
+      legalTip: organization.legalTip,
+      fees: organization.fees,
     },
   });
   const { errors } = form.formState;
+  const fees = useFieldArray({ control: form.control, name: 'fees' });
 
   const onSubmit = submitWith(async (request: UpdateOrganizationSettingsRequest) => {
     setSaved(false);
@@ -104,6 +118,45 @@ function SettingsForm({ organization }: { organization: OrganizationSettings }) 
           options={LINE_TAXES.map((value) => ({ value, label: tEcf(value) }))}
           error={errors.defaultTax?.message}
         />
+        <fieldset className="flex flex-col gap-3">
+          <legend className="mb-1 text-sm font-medium">{t('documentDefaults')}</legend>
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" className="size-4" {...form.register('pricesIncludeTax')} />
+            {t('pricesIncludeTax')}
+          </label>
+          <label className="flex items-start gap-2 text-sm">
+            <input type="checkbox" className="mt-0.5 size-4" {...form.register('legalTip')} />
+            <span>
+              {t('legalTip')}
+              <span className="block text-muted-foreground">{t('legalTipHelp')}</span>
+            </span>
+          </label>
+        </fieldset>
+        <fieldset className="flex flex-col gap-3">
+          <legend className="mb-1 text-sm font-medium">{t('fees')}</legend>
+          <p className="text-sm text-muted-foreground">{t('feesHelp')}</p>
+          <FormProvider {...form}>
+            {fees.fields.map((field, index) => (
+              <AdjustmentRow
+                key={field.id}
+                list="fees"
+                index={index}
+                onRemove={() => fees.remove(index)}
+              />
+            ))}
+          </FormProvider>
+          {fees.fields.length < MAX_FEES && (
+            <Button
+              type="button"
+              variant="outline"
+              className="h-11 self-start"
+              onClick={() => fees.append(BLANK_ADJUSTMENT)}
+            >
+              <Plus aria-hidden />
+              {t('addFee')}
+            </Button>
+          )}
+        </fieldset>
         <Button type="submit" className="h-11 self-start" disabled={pending}>
           {pending && <Loader2 className="animate-spin" aria-hidden />}
           {pending ? t('saving') : t('save')}

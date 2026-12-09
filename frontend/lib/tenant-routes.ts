@@ -10,3 +10,4 @@ export const USERS_PATH = '/usuarios';
 export const CONTINGENCY_PATH = '/contingencia';
 export const INTEGRATIONS_PATH = '/integraciones';
 export const SUBSCRIPTION_PATH = '/suscripcion';
+export const PARTNER_ORGANIZATIONS_PATH = '/organizaciones';

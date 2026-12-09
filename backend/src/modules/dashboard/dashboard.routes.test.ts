@@ -53,6 +53,77 @@ const issue = async (type = '31') =>
 const setStatus = (id: string, status: string) =>
   runWithTenant(organizationId, () => EcfDocument.updateOne({ _id: id }, { status }));
 
+describe('PUT /api/organization: the defaults of a new invoice', () => {
+  const settings = {
+    razonSocial: 'BillingSoft, S.R.L.',
+    address: 'Av. Abraham Lincoln 1, Santo Domingo',
+    defaultTax: 'itbis18',
+  };
+  const courtesy = {
+    kind: 'discount',
+    description: 'Cortesía de la casa',
+    tax: 'itbis18',
+    mode: 'percent',
+    value: '10',
+  };
+
+  it('keeps whether prices include ITBIS, the legal tip and the named fees, and audits them', async () => {
+    const res = await admin.put('/organization', {
+      ...settings,
+      pricesIncludeTax: true,
+      legalTip: true,
+      fees: [courtesy],
+    });
+
+    expect(organizationSettingsResponseSchema.parse(res.body).organization).toMatchObject({
+      pricesIncludeTax: true,
+      legalTip: true,
+      fees: [courtesy],
+    });
+    const stored = await Organization.findById(organizationId).lean();
+    expect(stored).toMatchObject({ pricesIncludeTax: true, legalTip: true, fees: [courtesy] });
+    const [event] = await runWithTenant(organizationId, () => AuditEvent.find().lean());
+    expect(event!.details).toMatchObject({
+      pricesIncludeTax: { to: true },
+      legalTip: { to: true },
+      fees: { from: [], to: [courtesy] },
+    });
+  });
+
+  it('are off unless set: a request that leaves them out turns them off', async () => {
+    await admin.put('/organization', { ...settings, legalTip: true, fees: [courtesy] });
+
+    const res = await admin.put('/organization', settings);
+
+    expect(organizationSettingsResponseSchema.parse(res.body).organization).toMatchObject({
+      pricesIncludeTax: false,
+      legalTip: false,
+      fees: [],
+    });
+  });
+
+  it('audits nothing when the fees are as they were', async () => {
+    const body = { ...settings, fees: [courtesy] };
+    await admin.put('/organization', body);
+    await admin.put('/organization', body);
+
+    expect(await runWithTenant(organizationId, () => AuditEvent.countDocuments())).toBe(1);
+  });
+
+  it('refuses a fee DGII could not state, and more fees than the limit', async () => {
+    const invalid = (fee: object) => admin.put('/organization', { ...settings, fees: [fee] });
+
+    expect((await invalid({ ...courtesy, description: '' })).status).toBe(400);
+    expect((await invalid({ ...courtesy, value: '0' })).status).toBe(400);
+    expect((await invalid({ ...courtesy, mode: 'half' })).status).toBe(400);
+    const tooMany = await admin.put('/organization', {
+      ...settings,
+      fees: Array.from({ length: 21 }, () => courtesy),
+    });
+    expect(tooMany.status).toBe(400);
+  });
+});
+
 describe('PUT /api/organization', () => {
   const settings = {
     razonSocial: 'BillingSoft, S.R.L.',

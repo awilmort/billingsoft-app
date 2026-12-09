@@ -48,6 +48,7 @@ import {
   dashboardSchema,
   customerResponseSchema,
   documentListResponseSchema,
+  documentPreviewResponseSchema,
   documentResponseSchema,
   healthResponseSchema,
   issueDocumentResponseSchema,
@@ -67,6 +68,7 @@ import {
   setProgressSchema,
   signupResponseSchema,
   signedFileResponseSchema,
+  partnerOrganizationListResponseSchema,
   partnerStatementResponseSchema,
   plansResponseSchema,
   subscriptionResponseSchema,
@@ -362,6 +364,15 @@ export const api = {
     sendForJson('/invoices', issueDocumentResponseSchema, 'POST', request),
   issueNote: (id: string, request: IssueNoteRequest) =>
     sendForJson(`${documentPath(id)}/notes`, issueDocumentResponseSchema, 'POST', request),
+  previewInvoice: (request: IssueInvoiceRequest) =>
+    sendForJson('/invoices/preview', documentPreviewResponseSchema, 'POST', request),
+  previewNote: (id: string, request: IssueNoteRequest) =>
+    sendForJson(
+      `${documentPath(id)}/notes/preview`,
+      documentPreviewResponseSchema,
+      'POST',
+      request,
+    ),
   submitDocument: (id: string) =>
     sendForJson(`${documentPath(id)}/submit`, documentResponseSchema, 'POST'),
   certificates: () => sendForJson('/certificates', certificateListResponseSchema),
@@ -428,6 +439,8 @@ export const api = {
   dashboard: () => sendForJson('/dashboard', dashboardSchema),
   subscription: () => sendForJson('/subscription', subscriptionResponseSchema),
   partnerStatement: () => sendForJson('/partner/statement', partnerStatementResponseSchema),
+  partnerOrganizations: (page: number) =>
+    sendForJson(`/partner/organizations?page=${page}`, partnerOrganizationListResponseSchema),
   /** The plans and their prices, as BillingSoft publishes them now. */
   publicPlans: () => sendForJson('/public/plans', plansResponseSchema),
   /** The card the Organization keeps on file for its subscription (HandyPay). */

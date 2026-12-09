@@ -53,6 +53,8 @@ const ORIGINAL: DocumentDetail = {
   ],
   notes: [],
   creditable: '2360.00',
+  adjustments: [],
+  totals: { taxed: '3000.00', itbis: '540.00', total: '3540.00' },
 };
 const ORIGINAL_PATH = `/api/documents/${ORIGINAL.id}`;
 const NOTE = { ...ORIGINAL, id: 'n1', type: '34' as const, encf: 'E340000000001' };
@@ -91,6 +93,8 @@ describe('NoteForm', () => {
       reason: 'Un usuario menos',
       incomeType: '02',
       payment: { type: 'cash' },
+      pricesIncludeTax: false,
+      adjustments: [],
       lines: [
         {
           name: 'Usuarios adicionales',
@@ -98,7 +102,99 @@ describe('NoteForm', () => {
           quantity: '1',
           unitPrice: '250.00',
           tax: 'itbis18',
+          legalTip: false,
           withholding: { itbis: '90.00' },
+        },
+      ],
+    });
+  });
+
+  it('starts a credit note as the document was: its tip, its prices and its discounts', async () => {
+    const dinner: DocumentDetail = {
+      ...ORIGINAL,
+      pricesIncludeTax: true,
+      lines: [
+        {
+          name: 'Parrillada',
+          kind: 'good',
+          quantity: '1.00',
+          unitPrice: '590.00',
+          tax: 'itbis18',
+          legalTip: true,
+        },
+      ],
+      adjustments: [
+        {
+          kind: 'discount',
+          description: 'Cortesía',
+          tax: 'itbis18',
+          mode: 'percent',
+          value: '10.00',
+          amount: '50.00',
+        },
+      ],
+    };
+    const fetchMock = stubApi({
+      [ORIGINAL_PATH]: { status: 200, body: { document: dinner } },
+      [`POST ${ORIGINAL_PATH}/notes`]: { status: 201, body: { document: NOTE } },
+    });
+    renderAsTenantPage(<NoteForm documentId={ORIGINAL.id} type="34" />);
+
+    await screen.findByLabelText('Motivo');
+    expect((screen.getByLabelText('Concepto') as HTMLInputElement).value).toBe('Cortesía');
+    expect(screen.getByLabelText('Precio unitario (con ITBIS)')).toBeDefined();
+    expect(
+      (
+        screen.getByRole('checkbox', {
+          name: /^Cobrar la propina legal \(10%\) en esta línea/,
+        }) as HTMLInputElement
+      ).checked,
+    ).toBe(true);
+    submit();
+
+    await vi.waitFor(() => expect(router.push).toHaveBeenCalled());
+    const index = requestsMade(fetchMock).indexOf(`POST ${ORIGINAL_PATH}/notes`);
+    expect(sentBody(fetchMock, index)).toMatchObject({
+      pricesIncludeTax: true,
+      adjustments: [{ kind: 'discount', description: 'Cortesía', mode: 'percent', value: '10.00' }],
+      lines: [{ name: 'Parrillada', unitPrice: '590.00', legalTip: true }],
+    });
+  });
+
+  it('starts a credit note with the discount and the surcharge each line had', async () => {
+    const discounted: DocumentDetail = {
+      ...ORIGINAL,
+      lines: [
+        {
+          name: 'Suscripción mensual',
+          kind: 'service',
+          quantity: '1.00',
+          unitPrice: '2500.00',
+          tax: 'itbis18',
+          discount: { mode: 'percent', value: '10.00' },
+          surcharge: { mode: 'amount', value: '25.00' },
+        },
+      ],
+    };
+    const fetchMock = stubApi({
+      [ORIGINAL_PATH]: { status: 200, body: { document: discounted } },
+      [`POST ${ORIGINAL_PATH}/notes`]: { status: 201, body: { document: NOTE } },
+    });
+    renderAsTenantPage(<NoteForm documentId={ORIGINAL.id} type="34" />);
+
+    await screen.findByLabelText('Motivo');
+    expect((screen.getByLabelText('Valor del descuento') as HTMLInputElement).value).toBe('10.00');
+    expect((screen.getByLabelText('Valor del recargo') as HTMLInputElement).value).toBe('25.00');
+    type('Explicación', 'Corrección');
+    submit();
+
+    await vi.waitFor(() => expect(router.push).toHaveBeenCalled());
+    const index = requestsMade(fetchMock).indexOf(`POST ${ORIGINAL_PATH}/notes`);
+    expect(sentBody(fetchMock, index)).toMatchObject({
+      lines: [
+        {
+          discount: { mode: 'percent', value: '10.00' },
+          surcharge: { mode: 'amount', value: '25.00' },
         },
       ],
     });

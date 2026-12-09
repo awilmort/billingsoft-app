@@ -1,7 +1,6 @@
 import {
   overageAmountFor,
   planChargeFor,
-  PRORATION_MIN_DAYS,
   type BillingInterval,
   type ChargeLine,
   type MonthlyPrices,
@@ -247,7 +246,7 @@ export function customerLines({
   return lines;
 }
 
-/** What a partner's customer owes for the days of the partner's cycle left when it was added. */
+/** What a partner's customer owes for the days of the partner's cycle left when it was added (all of them, when added on the day it began). */
 export interface Proration {
   plan: PlanId;
   transactions?: number | null;
@@ -289,10 +288,6 @@ export function prorationOf(
   };
 }
 
-/** Whether the days left are enough for the customer to be charged at once, rather than next month. */
-export const chargedAtOnce = (proration: Pick<Proration, 'days'>): boolean =>
-  proration.days >= PRORATION_MIN_DAYS;
-
 /**
  * The lines of the customers' prorated days, one for each plan and number of days they have, with
  * how many customers that is as its quantity.
@@ -307,7 +302,11 @@ export function prorationLines(prorations: Proration[]): ChargeLine[] {
   }
   return [...groups.values()].map(({ proration, quantity }) => ({
     kind: 'plan' as const,
-    description: `Clientes agregados — plan ${planNameOf(proration.plan, proration.transactions)}, prorrateo de ${proration.days} de ${proration.cycleDays} días`,
+    description: `Clientes agregados — plan ${planNameOf(proration.plan, proration.transactions)}, ${
+      proration.days === proration.cycleDays
+        ? `ciclo completo de ${proration.cycleDays} días`
+        : `prorrateo de ${proration.days} de ${proration.cycleDays} días`
+    }`,
     quantity,
     amount: fromCents(toCents(proration.amount) * quantity),
   }));

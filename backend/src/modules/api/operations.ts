@@ -4,6 +4,7 @@ import {
   apiConfigTestResponseSchema,
   apiDirectoryResponseSchema,
   apiDocumentDetailResponseSchema,
+  apiDocumentPreviewRequestSchema,
   apiDocumentRequestSchema,
   apiDocumentResponseSchema,
   activeCertificateResponseSchema,
@@ -14,6 +15,7 @@ import {
   createPartnerOrganizationRequestSchema,
   decideRequestSchema,
   documentListResponseSchema,
+  documentPreviewResponseSchema,
   embedSessionResponseSchema,
   partnerOrganizationListResponseSchema,
   plansResponseSchema,
@@ -100,6 +102,36 @@ export const EXAMPLES = {
     lines: [{ ...LINE, name: 'Intereses por mora', tax: 'exempt', unitPrice: '150.00' }],
     reference: { ncf: 'E310000000001', issuedOn: '2026-10-22', modification: 'correctsAmounts' },
   },
+  // A restaurant table: prices as the menu shows them (ITBIS included), the 10% legal tip (dine-in
+  // only), and a courtesy discount on what is taxed at 18%.
+  restaurant: {
+    type: '32',
+    incomeType: '01',
+    payment: { type: 'cash' },
+    // What the register charged: BillingSoft answers 409 if it would invoice another total.
+    expectedTotal: '2050.16',
+    pricesIncludeTax: true,
+    legalTip: true,
+    lines: [
+      {
+        name: 'Parrillada para dos',
+        kind: 'good',
+        quantity: '1',
+        unitPrice: '1500.00',
+        tax: 'itbis18',
+      },
+      { name: 'Cerveza', kind: 'good', quantity: '4', unitPrice: '150.00', tax: 'itbis18' },
+    ],
+    adjustments: [
+      {
+        kind: 'discount',
+        description: 'Cortesía de la casa',
+        tax: 'itbis18',
+        mode: 'percent',
+        value: '10',
+      },
+    ],
+  },
   other: {
     type: '43',
     payment: { type: 'cash' },
@@ -145,7 +177,7 @@ const documentOperation = (
     status: 201,
     schema: apiDocumentResponseSchema,
     description:
-      'The document is issued, signed and sent to DGII. `status` follows DGII (`in_process`, then a verdict); if DGII could not be reached it stays `signed`, `dgiiError` says why, and BillingSoft sends it again. `externalRef` (your own identifier, such as a POS ticket number) comes back with it, and `total`, `securityCode` and `qrUrl` are what a receipt prints. A repeated Idempotency-Key answers the original status and body, with an `Idempotent-Replayed: true` header.',
+      "The document is issued, signed and sent to DGII. `status` follows DGII (`in_process`, then a verdict); if DGII could not be reached it stays `signed`, `dgiiError` says why, and BillingSoft sends it again. `externalRef` (your own identifier, such as a POS ticket number) comes back with it, and `total`, `securityCode` and `qrUrl` are what a receipt prints. `lines` (each line's `amount`, with its `discount` and `surcharge`), `adjustments` and `totals` are the same as the preview of this body answers. With `expectedTotal`, nothing is issued if BillingSoft's total is another (409 `TOTAL_MISMATCH`). A repeated Idempotency-Key answers the original status and body, with an `Idempotent-Replayed: true` header.",
   },
   example: EXAMPLES[route],
 });
@@ -171,6 +203,21 @@ export const OPERATIONS: readonly Operation[] = [
     'Issue a purchase, minor-expense, special-regime, government, export or payment-abroad document',
     'Types 41, 43, 44, 45, 46 and 47: `type` is required, and each admits the fields its rules say (buyer, withholding, taxes, income type).',
   ),
+  {
+    method: 'post',
+    path: '/documents/preview',
+    tag: 'Documents',
+    summary: 'Preview a document before issuing it',
+    description:
+      "Takes the body of any issue request (`type` required) and answers what issuing it would state, without issuing it: the amount of each line (with the discount and surcharge it carries), of each global discount and surcharge, and the totals with the legal tip apart. It applies the same rules as issuing, so a point of sale can show its customer the bill and charge `totals.total`; for a note, that includes the limit on what it may credit. With `expectedTotal` it answers 409 `TOTAL_MISMATCH` when BillingSoft's total is another. With prices that include ITBIS (`pricesIncludeTax`) the total can differ by a centavo from the sum of the prices, because DGII computes the base and the ITBIS with its own rounding. `legalTip` (10%, only for what is consumed at the establishment, never takeout or delivery) and `adjustments` (global discounts and surcharges by tax category) are off unless you send them. Nothing is consumed: no e-NCF, no transaction.",
+    body: apiDocumentPreviewRequestSchema,
+    success: {
+      status: 200,
+      schema: documentPreviewResponseSchema,
+      description: 'What the document would state.',
+    },
+    example: EXAMPLES.restaurant,
+  },
   {
     method: 'get',
     path: '/documents/{id}',
@@ -548,7 +595,7 @@ export const OPERATIONS: readonly Operation[] = [
     tag: 'Partner',
     summary: 'Provision a customer’s Organization',
     description:
-      'For partners. Creates the Organization (in DGII’s test environment, on the `plan` you send — see `GET /plans`; for `plan: custom` also send `customTransactions`, from 30,000 in steps of 5,000, and BillingSoft prices it by its size). It has no users: your customer never signs in to BillingSoft, so BillingSoft sends it no email either — you act for it with the `BillingSoft-Organization` header and show it the certificate upload and the certification (`POST /certification/sessions`, or `/certificate` and `/certification`). Follow the progress with `GET /certification`, `certificate` and `process` here, and the webhook events. 409 if the RNC or `externalRef` already exists.',
+      'For partners. Creates the Organization (in DGII’s test environment, on the `plan` you send — see `GET /plans`; for `plan: custom` also send `customTransactions`, from 30,000 in steps of 5,000, and BillingSoft prices it by its size). It has no users: your customer never signs in to BillingSoft, so BillingSoft sends it no email either — you act for it with the `BillingSoft-Organization` header and show it the certificate upload and the certification (`POST /certification/sessions`, or `/certificate` and `/certification`). Follow the progress with `GET /certification`, `certificate` and `process` here, and the webhook events. 409 if the RNC or `externalRef` already exists. To test your integration, send `sandbox: true` instead of an `rnc`: a customer for testing costs nothing, works only in DGII’s test environment, gets an RNC of BillingSoft’s choosing and counts toward a limit of 5 (409 beyond it); `DELETE` removes it for good.',
     partnerOnly: true,
     body: createPartnerOrganizationRequestSchema,
     success: {
@@ -577,7 +624,7 @@ export const OPERATIONS: readonly Operation[] = [
     tag: 'Partner',
     summary: 'Update a customer’s Organization',
     description:
-      'For partners. Its business name, address or `plan`, or `isActive: false` to deactivate it (nothing is ever deleted: the fiscal records are kept). To put it on a custom plan, or to resize the one it has, send `plan: custom` with `customTransactions`: the new size is charged from now, and the one it replaces is kept for the month it changes in. The RNC and the DGII environment do not change here.',
+      'For partners. Its business name, address or `plan`, or `isActive: false` to deactivate it (a real customer is never deleted: its fiscal records are kept). To put it on a custom plan, or to resize the one it has, send `plan: custom` with `customTransactions`: the new size is charged from now, and the one it replaces is kept for the month it changes in. The RNC and the DGII environment do not change here, except for a customer for testing: `sandbox: false` with the company’s `rnc` makes it a real customer (it starts in the test environment, without the certificate or certification it had, and is billed from now: its days on your next charge, then in full).',
     partnerOnly: true,
     body: updatePartnerOrganizationRequestSchema,
     success: {
@@ -586,6 +633,16 @@ export const OPERATIONS: readonly Operation[] = [
       description: 'The Organization.',
     },
     example: EXAMPLES.customerUpdate,
+  },
+  {
+    method: 'delete',
+    path: '/partner/organizations/{id}',
+    tag: 'Partner',
+    summary: 'Delete a customer for testing',
+    description:
+      'For partners. Deletes for good a customer created with `sandbox: true`, with everything it holds (its documents in the test environment, sequences, certificate, webhook). A real customer cannot be deleted — deactivate it with `PATCH`: its fiscal records are kept (409).',
+    partnerOnly: true,
+    success: { status: 204, description: 'Deleted.' },
   },
   {
     method: 'get',

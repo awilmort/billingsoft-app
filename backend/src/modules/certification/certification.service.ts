@@ -265,6 +265,13 @@ export function createCertification({
   async function start(mode: CertificationMode): Promise<void> {
     const id = organizationId('Starting the certification');
     if (await Certification.exists({})) return;
+    if (await Organization.exists({ _id: id, sandbox: true })) {
+      throw new AppError(
+        409,
+        'CONFLICT',
+        'Un cliente de prueba no se certifica: conviértalo en un cliente real con su RNC primero.',
+      );
+    }
     try {
       await Certification.create({ _id: id, startedAt: now(), mode, confirmations: [] });
     } catch (err) {

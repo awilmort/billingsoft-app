@@ -28,8 +28,13 @@ function fromRules(type: EcfType, full: boolean): EcfInvoice {
   const include = (presence: Presence) => (full ? admits(presence) : requires(presence));
   const { withholding, buyer, reference } = rules;
 
+  const pricesIncludeTax = full && rules.pricesIndicator;
   const line = (tax: EcfInvoiceLine['tax'], kind: EcfInvoiceLine['kind']): EcfInvoiceLine => ({
     name: `Ítem ${tax} ${kind}`,
+    // DGII's formula for the tip divides by ITBIS tasa 1 when prices include ITBIS.
+    ...(full &&
+      rules.additionalTaxes &&
+      (!pricesIncludeTax || tax === 'itbis18') && { legalTip: true }),
     ...(full && { description: 'Descripción adicional' }),
     kind,
     quantity: '2',
@@ -51,6 +56,7 @@ function fromRules(type: EcfType, full: boolean): EcfInvoice {
   return {
     ...unsignedInvoice(type),
     signedAt: SIGNED_AT,
+    ...(pricesIncludeTax && { pricesIncludeTax }),
     incomeType: include(rules.incomeType) ? '01' : undefined,
     payment:
       full && rules.credit ? { type: 'credit', dueOn: '2026-11-21' } : { type: 'cash' as const },
@@ -97,6 +103,43 @@ describe('ECF_TYPE_RULES against DGII’s official XSDs', () => {
       const { xml } = generateEcfXml(fromRules(type, false));
 
       expect(await dgiiXsdErrors(type, xml)).toEqual([]);
+    },
+  );
+});
+
+describe('discounts and surcharges against DGII’s official XSDs', () => {
+  const withAdjustments = (type: EcfType): EcfInvoice => {
+    const base = fromRules(type, true);
+    // One adjustment per tax category and kind, without the tip (which they cannot share lines with).
+    const lines = base.lines.map(({ legalTip: _tip, ...line }) => line);
+    return {
+      ...base,
+      lines,
+      adjustments: [...new Set(lines.map((line) => line.tax))].flatMap((tax) =>
+        (['discount', 'surcharge'] as const).map((kind) => ({
+          kind,
+          description: `${kind} ${tax}`,
+          tax,
+          mode: 'percent' as const,
+          value: '5',
+        })),
+      ),
+    };
+  };
+
+  it.each(ECF_TYPES.filter((type) => ECF_TYPE_RULES[type].adjustments))(
+    'a type %s with a discount and a surcharge on each tax category validates against its schema',
+    async (type) => {
+      const { xml } = generateEcfXml(withAdjustments(type));
+
+      expect(await dgiiXsdErrors(type, xml)).toEqual([]);
+    },
+  );
+
+  it.each(ECF_TYPES.filter((type) => !ECF_TYPE_RULES[type].adjustments))(
+    'a type %s refuses them',
+    (type) => {
+      expect(refusedPaths(withAdjustments(type))).toContain('adjustments');
     },
   );
 });

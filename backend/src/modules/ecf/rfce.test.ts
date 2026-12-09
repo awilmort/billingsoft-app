@@ -74,6 +74,25 @@ describe('buildRfce', () => {
     expect(xml).toContain('Ana Pérez &amp; Hijos');
   });
 
+  it('summarizes the legal tip as an additional tax, without its rate', async () => {
+    const tipped = SINGLE_LINE.map((line) => ({ ...line, legalTip: true }));
+    const ecf = await signedEcf('32', tipped, '101000002');
+
+    const rfce = buildRfce(ecf);
+
+    expect(children(rfce.xml, 'Totales')).toEqual([
+      'MontoGravadoTotal=2500.00',
+      'MontoGravadoI1=2500.00',
+      'TotalITBIS=450.00',
+      'TotalITBIS1=450.00',
+      'MontoImpuestoAdicional=250.00',
+      'ImpuestosAdicionales=001250.00',
+      'MontoTotal=3200.00',
+    ]);
+    expect(rfce.xml).not.toContain('TasaImpuestoAdicional');
+    expect(await dgiiXsdErrors('RFCE', rfce.xml)).toEqual([]);
+  });
+
   it('summarizes an anonymous consumer invoice with an empty buyer section', async () => {
     const invoice = unsignedInvoice('32', SINGLE_LINE, { buyer: undefined });
     const { xml } = generateEcfXml({ ...invoice, signedAt: new Date('2026-10-22T14:05:09Z') });

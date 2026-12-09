@@ -2,11 +2,14 @@ import {
   ECF_TYPE_RULES,
   formatAmount,
   isModifiable,
+  linesWithTip,
+  type DocumentPreview,
   type EcfType,
   type IssueInvoice,
   type IssueNote,
   type UnmodifiableStatus,
 } from '@billingsoft/shared';
+import Big from 'big.js';
 import type { HydratedDocument, Types } from 'mongoose';
 import { dominicanDate } from '../../lib/dominicanTime';
 import { AppError } from '../../lib/errors';
@@ -17,7 +20,7 @@ import type { ApiDocumentRequest } from '@billingsoft/shared';
 import type { Contingencies } from '../contingency/contingency.service';
 import { Customer, type CustomerAttributes } from '../customers/customer.model';
 import { DgiiRequestError } from '../dgii/http';
-import { EcfInvoiceError } from '../ecf/ecfInvoice';
+import { EcfInvoiceError, parseEcfInvoice } from '../ecf/ecfInvoice';
 import { computeTotals } from '../ecf/totals';
 import { Organization } from '../organizations/organization.model';
 import { NoSequenceAvailableError } from '../sequences/sequences.service';
@@ -27,7 +30,7 @@ import {
 } from '../transmission/transmission.service';
 import type { EcfDocumentAttributes } from './ecfDocument.model';
 import type { DocumentDraft, IssueRequest, Issuing } from './issuing.service';
-import { creditableOn } from './references';
+import { checkReference, creditableOn } from './references';
 
 /**
  * Issuing from the dashboard (implementation plans 6.1, 8.1): a document of any type, dated today,
@@ -48,6 +51,24 @@ const UNMODIFIABLE: Record<UnmodifiableStatus, string> = {
     'La DGII rechazó este comprobante: no tiene efecto fiscal que una nota pueda modificar.',
   annulled: 'El e-NCF de este comprobante fue anulado en la DGII.',
 };
+
+/** A document as `issuing` takes it, before saying who asks: what issuing and previewing build. */
+type Built = Omit<IssueRequest, 'actor'>;
+
+/** What a request states of the document itself, whatever its type: the part every draft shares. */
+type DocumentBody = Pick<
+  IssueInvoice,
+  'incomeType' | 'payment' | 'pricesIncludeTax' | 'adjustments' | 'legalTip' | 'lines'
+>;
+
+/** `request`'s body as a draft states it: the legal-tip default is applied to each line. */
+const bodyOf = (request: DocumentBody) => ({
+  incomeType: request.incomeType,
+  payment: request.payment,
+  pricesIncludeTax: request.pricesIncludeTax,
+  adjustments: request.adjustments,
+  lines: linesWithTip(request),
+});
 
 /** A buyer's identifications, in words. */
 const IDENTIFICATIONS = { rnc: 'RNC o cédula', foreignId: 'identificación extranjera' } as const;
@@ -231,49 +252,42 @@ export function createInvoicing({
     return { document, dgiiError: await trySubmit(document._id, request.actor) };
   }
 
-  /** Issues `request` (any type but a note) for the current tenant as `actor`, then sends it. */
-  async function issueInvoice(request: IssueInvoice, actor: string): Promise<IssuedDocument> {
+  /** The draft of `request`, a document of any type but a note, for the current tenant. */
+  async function invoiceDraft(request: IssueInvoice): Promise<Built> {
     const documentIssuer = await issuer();
     // Tenant-scoped: another Organization's customer is not found, exactly like an unknown one.
     const customer = request.customerId ? await Customer.findById(request.customerId) : null;
     if (request.customerId && !customer) throw invalid('customerId', 'Seleccione un cliente.');
-    const { total } = computeTotals(request.lines);
+    const body = bodyOf(request);
+    const { total } = computeTotals(body.lines, body);
     const rules = ECF_TYPE_RULES[request.type].buyer;
     if (!customer && mustIdentify(rules, total)) throw unidentifiedBuyer(rules.ids);
-    const buyer = customer ? buyerOf(customer, request.type, total) : undefined;
 
-    return issueAndSend({
+    return {
       draft: {
+        ...body,
         type: request.type,
         issuedOn: issueDate(request.payment),
-        incomeType: request.incomeType,
-        payment: request.payment,
         issuer: documentIssuer,
-        buyer,
-        lines: request.lines,
+        buyer: customer ? buyerOf(customer, request.type, total) : undefined,
       },
-      actor,
       customerId: customer?._id,
-    });
+    };
   }
 
   /**
-   * Issues a document an API client described in full (implementation plan 11.1): its buyer given
-   * inline, its reference (for notes) naming the document it modifies. Dated today, signed and
-   * sent like any other; the engine's rules for the type refuse what does not fit.
+   * The draft of a document an API client described in full (implementation plan 11.1): its buyer
+   * given inline, its reference (for notes) naming the document it modifies. Dated today; the
+   * engine's rules for the type refuse what does not fit.
    */
-  async function issueApiDocument(
-    request: ApiDocumentRequest,
-    actor: string,
-  ): Promise<IssuedDocument> {
+  async function apiDraft(request: ApiDocumentRequest): Promise<Built> {
     const rules = ECF_TYPE_RULES[request.type];
     const { buyer, reference } = request;
-    return issueAndSend({
+    return {
       draft: {
+        ...bodyOf(request),
         type: request.type,
         issuedOn: issueDate(request.payment),
-        incomeType: request.incomeType,
-        payment: request.payment,
         issuer: await issuer(),
         buyer: buyer && {
           rnc: buyer.rnc,
@@ -281,30 +295,25 @@ export function createInvoicing({
           razonSocial: buyer.name,
           ...(rules.buyer.contact && { email: buyer.email, address: buyer.address }),
         },
-        lines: request.lines,
         reference,
       },
-      actor,
       externalRef: request.externalRef,
-    });
+    };
   }
 
   /**
-   * Issues the note `request` on `original`, one of the current tenant's documents, as `actor`,
-   * then sends it. Its buyer is the original's; a credit note credits at most what is left of it.
-   * Throws 409 for a document no note can modify.
+   * The draft of the note `request` on `original`, one of the current tenant's documents. Its buyer
+   * is the original's; a credit note credits at most what is left of it. Throws 409 for a document
+   * no note can modify.
    */
-  async function issueNote(
-    original: StoredDocument,
-    request: IssueNote,
-    actor: string,
-  ): Promise<IssuedDocument> {
+  async function noteDraft(original: StoredDocument, request: IssueNote): Promise<Built> {
     if (!isModifiable(original.status)) {
       throw new AppError(409, 'CONFLICT', UNMODIFIABLE[original.status as UnmodifiableStatus]);
     }
+    const body = bodyOf(request);
     // Checked again where the note is numbered (references.ts), against a note issued meanwhile.
     if (ECF_TYPE_RULES[request.type].creditNote) {
-      const total = computeTotals(request.lines).total;
+      const total = computeTotals(body.lines, body).total;
       const creditable = await creditableOn(original);
       if (total.gt(creditable)) {
         throw invalid(
@@ -314,12 +323,11 @@ export function createInvoicing({
       }
     }
 
-    return issueAndSend({
+    return {
       draft: {
+        ...body,
         type: request.type,
         issuedOn: issueDate(request.payment),
-        incomeType: request.incomeType,
-        payment: request.payment,
         issuer: await issuer(),
         buyer: original.buyerName
           ? {
@@ -328,7 +336,6 @@ export function createInvoicing({
               razonSocial: original.buyerName,
             }
           : undefined,
-        lines: request.lines,
         reference: {
           ncf: original.encf,
           issuedOn: original.issuedOn,
@@ -336,10 +343,96 @@ export function createInvoicing({
           reason: request.reason,
         },
       },
-      actor,
       customerId: original.customerId ?? undefined,
-    });
+    };
   }
+
+  /**
+   * What issuing `built` would state, without issuing it: validated by the engine's own rules
+   * (with a placeholder e-NCF, which only decides the type) and, for a note, by the checks on the
+   * document it modifies, so a preview that passes is a document issuing accepts, and its totals
+   * are the ones issuing computes.
+   */
+  async function previewOf({ draft }: Built): Promise<DocumentPreview> {
+    let invoice;
+    try {
+      invoice = parseEcfInvoice({
+        ...draft,
+        encf: `E${draft.type}0000000001`,
+        sequenceExpiresOn: ECF_TYPE_RULES[draft.type].sequenceExpires ? draft.issuedOn : undefined,
+        signedAt: now(),
+      });
+      await checkReference(invoice);
+    } catch (err) {
+      throw issuingError(err, draft.type);
+    }
+    const totals = computeTotals(invoice.lines, invoice);
+    return {
+      lines: totals.lines.map(({ amount, discount, surcharge }) => ({
+        amount: amount.toFixed(2),
+        discount: discount?.toFixed(2),
+        surcharge: surcharge?.toFixed(2),
+      })),
+      adjustments: totals.adjustments.map(({ kind, description, tax, amount }) => ({
+        kind,
+        description,
+        tax,
+        amount: amount.toFixed(2),
+      })),
+      totals: {
+        taxed: totals.taxedTotal?.toFixed(2),
+        exempt: totals.exemptTotal?.toFixed(2),
+        itbis: totals.itbisTotal?.toFixed(2),
+        legalTip: totals.legalTip?.toFixed(2),
+        total: totals.total.toFixed(2),
+      },
+    };
+  }
+
+  /**
+   * Refuses, with BillingSoft's totals, a request whose `expectedTotal` is not the total `preview`
+   * states: what a point of sale charged must be what is invoiced, so nothing is issued otherwise.
+   */
+  function checkExpectedTotal(expected: string | undefined, { totals }: DocumentPreview): void {
+    if (expected === undefined || new Big(expected).eq(totals.total)) return;
+    throw new AppError(
+      409,
+      'TOTAL_MISMATCH',
+      `El total esperado (DOP ${formatAmount(new Big(expected).toFixed(2))}) no es el que BillingSoft emitiría (DOP ${formatAmount(totals.total)}). No se emitió nada.`,
+      undefined,
+      { expectedTotal: new Big(expected).toFixed(2), totals },
+    );
+  }
+
+  /** Issues a document of any type but a note for the current tenant as `actor`, then sends it. */
+  const issueInvoice = async (request: IssueInvoice, actor: string) =>
+    issueAndSend({ ...(await invoiceDraft(request)), actor });
+
+  /**
+   * Issues a document an API client described in full, as `actor`, then sends it; 409
+   * `TOTAL_MISMATCH` when it states an `expectedTotal` that is not the document's.
+   */
+  async function issueApiDocument(request: ApiDocumentRequest, actor: string) {
+    const built = await apiDraft(request);
+    if (request.expectedTotal !== undefined) {
+      checkExpectedTotal(request.expectedTotal, await previewOf(built));
+    }
+    return issueAndSend({ ...built, actor });
+  }
+
+  /** Issues the note `request` on `original` as `actor`, then sends it. */
+  const issueNote = async (original: StoredDocument, request: IssueNote, actor: string) =>
+    issueAndSend({ ...(await noteDraft(original, request)), actor });
+
+  const previewInvoice = async (request: IssueInvoice) => previewOf(await invoiceDraft(request));
+  /** What `request` would state; 409 `TOTAL_MISMATCH` when its `expectedTotal` is not the total. */
+  async function previewApiDocument(request: ApiDocumentRequest) {
+    const preview = await previewOf(await apiDraft(request));
+    checkExpectedTotal(request.expectedTotal, preview);
+    return preview;
+  }
+  const previewNote = async (original: StoredDocument, request: IssueNote) =>
+    previewOf(await noteDraft(original, request));
 
   /**
    * Sends one of the current tenant's signed, unsent documents to DGII again. Throws 409 for a
@@ -356,7 +449,15 @@ export function createInvoicing({
     if (dgiiError) throw new AppError(502, 'DGII_ERROR', dgiiError);
   }
 
-  return { issueInvoice, issueNote, issueApiDocument, submit };
+  return {
+    issueInvoice,
+    issueNote,
+    issueApiDocument,
+    previewInvoice,
+    previewNote,
+    previewApiDocument,
+    submit,
+  };
 }
 
 export type Invoicing = ReturnType<typeof createInvoicing>;

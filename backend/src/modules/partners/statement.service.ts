@@ -39,7 +39,7 @@ function lineOf(organization: OrganizationDocument, used: number, prices: Monthl
  * What a partner is charged (BILLINGSOFT_ARCHITECTURE.md §4.5): its own plan, and each active
  * customer's plan at the partner's price, each with the extra transactions of the current cycle so
  * far, and what customers added part-way through the cycle owe for the days they had. The plans and
- * those extra transactions add up as the monthly total. A deactivated customer is no longer charged.
+ * those extra transactions add up as the monthly total. A deactivated customer is no longer charged, and a customer for testing never is.
  * It is worked out with the same `billingOf` a customer's own subscription uses, so the two cannot
  * disagree.
  */
@@ -53,7 +53,7 @@ export function createPartnerStatement({ logger, now }: PartnerStatementDependen
       const partnerId = currentOrganizationId('Reading the partner statement');
       const [partner, customers, owing, prices] = await Promise.all([
         Organization.findById(partnerId),
-        Organization.find({ partnerId, isActive: true }).sort({ createdAt: 1, _id: 1 }),
+        Organization.find({ partnerId, isActive: true, sandbox: { $ne: true } }).sort({ createdAt: 1, _id: 1 }),
         Organization.find({ partnerId, pendingProration: { $exists: true } }).select(
           'pendingProration',
         ),

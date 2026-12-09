@@ -7,6 +7,7 @@ import {
   apiOnboardingResponseSchema,
   createdApiKeyResponseSchema,
   documentListResponseSchema,
+  documentPreviewResponseSchema,
   printedDocumentResponseSchema,
   sequenceListResponseSchema,
   sequenceResponseSchema,
@@ -394,6 +395,359 @@ describe('a point of sale', () => {
     const res = await api(otherKey).get(`/documents/${created.documentId}/print`);
 
     expect(res.status).toBe(404);
+  });
+});
+
+describe('POST /v1/documents/preview', () => {
+  it('shows a restaurant bill before it is issued, and issues nothing', async () => {
+    const res = await api().post('/documents/preview', EXAMPLES.restaurant);
+
+    expect(res.status).toBe(200);
+    const { preview } = documentPreviewResponseSchema.parse(res.body);
+    // 2,100.00 with ITBIS is 1,779.66 net; less 10% is 1,601.69; ITBIS 288.30; the tip is 10% of
+    // the same 1,601.69, and is not taxed.
+    expect(preview.totals).toEqual({
+      taxed: '1601.69',
+      itbis: '288.30',
+      legalTip: '160.17',
+      total: '2050.16',
+    });
+    expect(preview.adjustments).toEqual([
+      { kind: 'discount', description: 'Cortesía de la casa', tax: 'itbis18', amount: '177.97' },
+    ]);
+    expect(await runWithTenant(organizationId, () => EcfDocument.countDocuments())).toBe(0);
+  });
+
+  it('needs no Idempotency-Key, since it changes nothing, but does need a valid key', async () => {
+    expect((await api().post('/documents/preview', EXAMPLES.restaurant)).status).toBe(200);
+    expect(
+      (await api('bs_live_wrong').post('/documents/preview', EXAMPLES.restaurant)).status,
+    ).toBe(401);
+  });
+
+  it('refuses what issuing refuses, naming the field', async () => {
+    const res = await api().post('/documents/preview', { ...EXAMPLES.restaurant, type: '43' });
+
+    expect(res.status).toBe(400);
+    expect(apiErrorBodySchema.parse(res.body).error.fields).toHaveProperty(['legalTip']);
+  });
+
+  it('is the same body a point of sale then issues: the answer carries the totals it previewed', async () => {
+    const body = { ...EXAMPLES.restaurant, externalRef: 'mesa-12' };
+    const { preview } = documentPreviewResponseSchema.parse(
+      (await api().post('/documents/preview', body)).body,
+    );
+
+    const created = apiDocumentResponseSchema.parse(
+      (await api().post('/invoices', body, 'mesa-12')).body,
+    );
+
+    expect(created.totals).toEqual(preview.totals);
+    expect(created.total).toBe(preview.totals.total);
+    const [kept] = await runWithTenant(organizationId, () => EcfDocument.find().lean());
+    expect(await dgiiXsdErrors('32', kept!.xml, { signed: true })).toEqual([]);
+  });
+});
+
+/** A table of two beers and a steak, one beer 20% off, one fixed 50 off the steak. */
+const DISCOUNTED_TICKET = {
+  type: '32',
+  incomeType: '01',
+  payment: { type: 'cash' },
+  lines: [
+    {
+      name: 'Cerveza',
+      kind: 'good',
+      quantity: '2',
+      unitPrice: '150.00',
+      tax: 'itbis18',
+      discount: { mode: 'percent', value: '20' },
+    },
+    {
+      name: 'Pan',
+      kind: 'good',
+      quantity: '1',
+      unitPrice: '200.00',
+      tax: 'exempt',
+      discount: { mode: 'amount', value: '50' },
+      surcharge: { mode: 'amount', value: '5' },
+    },
+  ],
+};
+
+// 2 × 150 = 300 less 20% (60) is 240, taxed: ITBIS 43.20. The bread is 200 − 50 + 5 = 155, exempt.
+const DISCOUNTED_AMOUNTS = {
+  lines: [
+    { amount: '240.00', discount: '60.00' },
+    { amount: '155.00', discount: '50.00', surcharge: '5.00' },
+  ],
+  totals: { taxed: '240.00', exempt: '155.00', itbis: '43.20', total: '438.20' },
+};
+
+describe('the conformance cases an integrator checks its arithmetic against', () => {
+  interface ConformanceCase {
+    name: string;
+    request: { type?: string; lines: object[] } & Record<string, unknown>;
+    expected?: unknown;
+    refused?: string[];
+  }
+  /** What a case leaves out for the preview to accept it: a buyer, an income type, a payment, names. */
+  const requestOf = ({ request }: ConformanceCase) => ({
+    type: '31',
+    incomeType: '01',
+    payment: { type: 'cash' },
+    buyer: { name: 'Cliente de prueba', rnc: '101000002' },
+    ...request,
+    lines: request.lines.map((line, index) => ({
+      name: `Producto ${index + 1}`,
+      kind: 'good',
+      ...line,
+    })),
+  });
+
+  it('is served without a key, as the documentation is', async () => {
+    const res = await request(app).get('/v1/conformance/totals.json');
+
+    expect(res.status).toBe(200);
+    expect((res.body as { cases: unknown[] }).cases.length).toBeGreaterThan(200);
+  });
+
+  it('is what the preview answers, for every case: the same amounts, the same refusals', async () => {
+    const { cases } = (await request(app).get('/v1/conformance/totals.json')).body as {
+      cases: ConformanceCase[];
+    };
+    // Every case at once: a failure names the case, not just the first one that differs.
+    const differences: string[] = [];
+
+    for (const testCase of cases) {
+      const res = await api().post('/documents/preview', requestOf(testCase));
+      if (testCase.refused) {
+        const fields = Object.keys(apiErrorBodySchema.parse(res.body).error.fields ?? {});
+        const missing = testCase.refused.filter((path) => !fields.includes(path));
+        if (res.status !== 400 || missing.length > 0) {
+          differences.push(`${testCase.name}: ${res.status}, missing ${missing.join(', ')}`);
+        }
+      } else if (res.status !== 200) {
+        differences.push(`${testCase.name}: ${res.status} ${JSON.stringify(res.body)}`);
+      } else {
+        const { totals, lines, adjustments } = documentPreviewResponseSchema.parse(
+          res.body,
+        ).preview;
+        const answered = JSON.stringify({ lines, adjustments, totals });
+        if (answered !== JSON.stringify(testCase.expected)) {
+          differences.push(
+            `${testCase.name}: ${answered} but expected ${JSON.stringify(testCase.expected)}`,
+          );
+        }
+      }
+    }
+
+    expect(differences).toEqual([]);
+    expect(cases.some((testCase) => testCase.refused)).toBe(true);
+  }, 120_000);
+
+  it('has cases for what each rule of the algorithm says, with and without ITBIS in the prices', async () => {
+    const { cases } = (await request(app).get('/v1/conformance/totals.json')).body as {
+      cases: ConformanceCase[];
+    };
+    const has = (predicate: (c: ConformanceCase) => boolean) => cases.some(predicate);
+    const lines = (c: ConformanceCase) => c.request.lines as Record<string, unknown>[];
+
+    expect(
+      has((c) => c.request.pricesIncludeTax === true && lines(c).some((l) => l.discount)),
+    ).toBe(true);
+    expect(has((c) => lines(c).some((l) => l.surcharge))).toBe(true);
+    expect(has((c) => Boolean(c.request.legalTip) && lines(c).some((l) => l.discount))).toBe(true);
+    expect(
+      has((c) => Array.isArray(c.request.adjustments) && lines(c).some((l) => l.discount)),
+    ).toBe(true);
+  });
+});
+
+describe('a line’s own discount and surcharge through the API', () => {
+  it('answers each line’s amount, discount and surcharge in the preview', async () => {
+    const res = await api().post('/documents/preview', DISCOUNTED_TICKET);
+
+    expect(res.status).toBe(200);
+    const { preview } = documentPreviewResponseSchema.parse(res.body);
+    expect(preview.lines).toEqual(DISCOUNTED_AMOUNTS.lines);
+    expect(preview.totals).toEqual(DISCOUNTED_AMOUNTS.totals);
+  });
+
+  it('answers the same when it issues, read from the signed document', async () => {
+    const res = await api().post('/invoices', DISCOUNTED_TICKET, 'mesa-3');
+
+    expect(res.status).toBe(201);
+    const created = apiDocumentResponseSchema.parse(res.body);
+    expect(created.lines).toEqual(DISCOUNTED_AMOUNTS.lines);
+    expect(created.adjustments).toEqual([]);
+    expect(created.totals).toEqual(DISCOUNTED_AMOUNTS.totals);
+    const [kept] = await runWithTenant(organizationId, () => EcfDocument.find().lean());
+    expect(await dgiiXsdErrors('32', kept!.xml, { signed: true })).toEqual([]);
+  });
+
+  it('answers the global adjustments in the issue answer too, as the preview does', async () => {
+    const body = { ...DISCOUNTED_TICKET, adjustments: EXAMPLES.restaurant.adjustments };
+    const { preview } = documentPreviewResponseSchema.parse(
+      (await api().post('/documents/preview', body)).body,
+    );
+
+    const created = apiDocumentResponseSchema.parse(
+      (await api().post('/invoices', body, 'mesa-4')).body,
+    );
+
+    expect({
+      lines: created.lines,
+      adjustments: created.adjustments,
+      totals: created.totals,
+    }).toEqual(preview);
+  });
+
+  it('prints them: the print data gives each line’s discount and surcharge', async () => {
+    const { documentId } = apiDocumentResponseSchema.parse(
+      (await api().post('/invoices', DISCOUNTED_TICKET, 'mesa-5')).body,
+    );
+
+    const { print } = printedDocumentResponseSchema.parse(
+      (await api().get(`/documents/${documentId}/print`)).body,
+    );
+
+    expect(
+      print.lines.map(({ discount, surcharge, amount }) => ({ discount, surcharge, amount })),
+    ).toEqual([
+      { discount: '60.00', surcharge: undefined, amount: '240.00' },
+      { discount: '50.00', surcharge: '5.00', amount: '155.00' },
+    ]);
+  });
+
+  it('refuses a discount that is more than its line, naming the line', async () => {
+    const body = {
+      ...DISCOUNTED_TICKET,
+      lines: [{ ...DISCOUNTED_TICKET.lines[1]!, discount: { mode: 'amount', value: '200.01' } }],
+    };
+
+    const res = await api().post('/documents/preview', body);
+
+    expect(res.status).toBe(400);
+    expect(apiErrorBodySchema.parse(res.body).error.fields).toHaveProperty([
+      'lines.0.discount.value',
+    ]);
+  });
+});
+
+describe('expectedTotal', () => {
+  const ticket = { ...DISCOUNTED_TICKET, externalRef: 'mesa-9' };
+  const issued = () => runWithTenant(organizationId, () => EcfDocument.countDocuments());
+
+  it('issues when the total is the one BillingSoft states', async () => {
+    const res = await api().post('/invoices', { ...ticket, expectedTotal: '438.20' }, 'k1');
+
+    expect(res.status).toBe(201);
+    expect(apiDocumentResponseSchema.parse(res.body).total).toBe('438.20');
+  });
+
+  it('reads a total as a number: 438.2 is 438.20', async () => {
+    const res = await api().post('/invoices', { ...ticket, expectedTotal: '438.2' }, 'k1');
+
+    expect(res.status).toBe(201);
+  });
+
+  it('refuses, issuing nothing, when it is not, answering BillingSoft’s totals', async () => {
+    const res = await api().post('/invoices', { ...ticket, expectedTotal: '438.19' }, 'k1');
+
+    expect(res.status).toBe(409);
+    const { error } = apiErrorBodySchema.parse(res.body);
+    expect(error.code).toBe('TOTAL_MISMATCH');
+    expect(error.details).toEqual({ expectedTotal: '438.19', totals: DISCOUNTED_AMOUNTS.totals });
+    expect(await issued()).toBe(0);
+  });
+
+  it('consumes no e-NCF: the next document gets the first number', async () => {
+    await api().post('/invoices', { ...ticket, expectedTotal: '1.00' }, 'k1');
+
+    const res = await api().post('/invoices', { ...ticket, expectedTotal: '438.20' }, 'k2');
+
+    expect(apiDocumentResponseSchema.parse(res.body).encf).toBe('E320000000001');
+  });
+
+  it('lets the same Idempotency-Key be used again once the total is right', async () => {
+    expect((await api().post('/invoices', { ...ticket, expectedTotal: '1.00' }, 'k1')).status).toBe(
+      409,
+    );
+
+    const res = await api().post('/invoices', { ...ticket, expectedTotal: '438.20' }, 'k1');
+
+    expect(res.status).toBe(201);
+    expect(await issued()).toBe(1);
+  });
+
+  it('is checked by the preview too, which accepts the body a point of sale issues', async () => {
+    const wrong = await api().post('/documents/preview', { ...ticket, expectedTotal: '438.19' });
+    const right = await api().post('/documents/preview', { ...ticket, expectedTotal: '438.20' });
+
+    expect(wrong.status).toBe(409);
+    expect(apiErrorBodySchema.parse(wrong.body).error.code).toBe('TOTAL_MISMATCH');
+    expect(right.status).toBe(200);
+  });
+
+  it('checks a document that is not valid for what is wrong with it, not for its total', async () => {
+    const res = await api().post('/invoices', {
+      ...ticket,
+      lines: [{ ...ticket.lines[0]!, discount: { mode: 'percent', value: '101' } }],
+      expectedTotal: '1.00',
+    });
+
+    expect(res.status).toBe(400);
+  });
+
+  it.each(['438.201', 'abc', '-1.00'])('refuses %s as a total', async (expectedTotal) => {
+    const res = await api().post('/invoices', { ...ticket, expectedTotal }, 'k1');
+
+    expect(res.status).toBe(400);
+    expect(apiErrorBodySchema.parse(res.body).error.fields).toHaveProperty(['expectedTotal']);
+  });
+});
+
+describe('previewing a note', () => {
+  /** An invoice of DOP 2,950.00 that reached DGII, which a note can modify. */
+  async function accepted() {
+    const { documentId } = apiDocumentResponseSchema.parse(
+      (await api().post('/invoices', EXAMPLES.invoices, 'sale')).body,
+    );
+    await api().post(`/documents/${documentId}/refresh-status`);
+    return documentId;
+  }
+  const note = (unitPrice: string) => ({
+    ...EXAMPLES['credit-notes'],
+    type: '34',
+    lines: [{ ...EXAMPLES['credit-notes'].lines[0], unitPrice }],
+  });
+
+  it('refuses, as issuing does, a credit note that credits more than the document has left', async () => {
+    await accepted();
+
+    const res = await api().post('/documents/preview', note('2500.01'));
+
+    expect(res.status).toBe(400);
+    expect(apiErrorBodySchema.parse(res.body).error.fields?.lines).toContain('would credit');
+  });
+
+  it('refuses it counting the notes already issued', async () => {
+    await accepted();
+    expect((await api().post('/credit-notes', note('2000.00'), 'n1')).status).toBe(201);
+
+    const res = await api().post('/documents/preview', note('600.00'));
+
+    expect(res.status).toBe(400);
+  });
+
+  it('accepts one within what is left, and issues nothing', async () => {
+    await accepted();
+
+    const res = await api().post('/documents/preview', note('2500.00'));
+
+    expect(res.status).toBe(200);
+    expect(await runWithTenant(organizationId, () => EcfDocument.countDocuments())).toBe(1);
   });
 });
 

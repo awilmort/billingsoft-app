@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { ADJUSTMENT_KINDS } from './ecf';
 
 /**
  * What the printed representation of an issued document shows, read from its signed XML
@@ -12,11 +13,25 @@ export const printedLineSchema = z.object({
   exempt: z.boolean(),
   name: z.string(),
   unitPrice: z.string(),
-  /** The line's ITBIS, for taxed lines: its amount at its rate, rounded half up. */
+  /**
+   * The line's ITBIS, for taxed lines, rounded half up: its amount at its rate, or the part of its
+   * amount that is ITBIS when the document's prices include it.
+   */
   itbis: z.string().optional(),
+  /** What the line's discount takes off and its surcharge adds, when it has them. */
+  discount: z.string().optional(),
+  surcharge: z.string().optional(),
+  /** The line's amount: quantity × unit price, less the discount, plus the surcharge. */
   amount: z.string(),
 });
 export type PrintedLine = z.infer<typeof printedLineSchema>;
+
+export const printedAdjustmentSchema = z.object({
+  kind: z.enum(ADJUSTMENT_KINDS),
+  description: z.string(),
+  amount: z.string(),
+});
+export type PrintedAdjustment = z.infer<typeof printedAdjustmentSchema>;
 
 export const printedDocumentSchema = z.object({
   /** The type in words, as DGII requires. */
@@ -42,10 +57,16 @@ export const printedDocumentSchema = z.object({
     })
     .optional(),
   lines: z.array(printedLineSchema),
+  /** The prices of the lines include ITBIS: the print says so. */
+  pricesIncludeTax: z.boolean(),
+  /** The global discounts and surcharges, with their amounts (net of ITBIS). */
+  adjustments: z.array(printedAdjustmentSchema),
   totals: z.object({
     taxed: z.string().optional(),
     exempt: z.string().optional(),
     itbis: z.string().optional(),
+    /** The legal tip, which is not ITBIS-taxed and is not the business's income. */
+    legalTip: z.string().optional(),
     total: z.string(),
     itbisWithheld: z.string().optional(),
     isrWithheld: z.string().optional(),

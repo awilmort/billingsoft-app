@@ -25,7 +25,9 @@ import { dashboardUser, type DashboardUser } from '../../../test/dashboard';
 import { useTestDatabase } from '../../../test/database';
 import { FakeHandyPay } from '../../../test/fakeHandyPay';
 import { operatorClient, type OperatorClient } from '../../../test/operator';
+import { EcfDocument } from '../documents/ecfDocument.model';
 import { Organization } from '../organizations/organization.model';
+import { runWithTenant } from '../../tenancy/tenantContext';
 import { BillingCharge } from '../billing/billingCharge.model';
 import { BillingPayment } from '../billing/billingPayment.model';
 import { BillingSettingsModel } from '../billing/billingSettings.model';
@@ -59,6 +61,7 @@ let customer: DashboardUser;
 let partnerId: Types.ObjectId;
 let partnerUser: DashboardUser;
 let chargeId: string;
+let issuerId: Types.ObjectId;
 let events = 0;
 
 /** What HandyPay would deliver (Stripe-shaped objects), signed as it signs. */
@@ -157,6 +160,7 @@ beforeEach(async () => {
   ({ app, clock, outbox } = context);
   clock.advance(TODAY.getTime() - clock.now().getTime());
   const issuer = await billingOrganization(context, ISSUER_RNC);
+  issuerId = issuer.organizationId;
   await Organization.updateOne(
     { _id: issuer.organizationId },
     { ambiente: 'ecf', plan: 'partner' },
@@ -1543,31 +1547,93 @@ describe('a refund of a subscription', () => {
 describe('paying one charge with a link', () => {
   const balance = async () => (await BillingCharge.findById(chargeId))!.balance;
 
-  it('sends the Organization to HandyPay for exactly what it owes, and records what comes back on that charge', async () => {
+  /** Delivers the payment HandyPay would report for the link `partnerUser` was just sent to. */
+  const payTheLink = async (amountCents?: number) => {
+    const [checkout] = provider.paymentCheckouts.slice(-1);
+    await deliver('checkout.session.completed', {
+      id: 'cs_9',
+      mode: 'payment',
+      payment_status: 'paid',
+      amount_total: amountCents ?? checkout!.amountCents,
+      payment_intent: 'pi_link',
+      metadata: checkout!.metadata,
+    });
+  };
+
+  it('sends the Organization to HandyPay for what it owes and the card’s fee, which it pays, and records the charge as paid', async () => {
     const owed = await balance();
     const res = await partnerUser.post(`/subscription/charges/${chargeId}/pay`);
 
     expect(res.status).toBe(200);
     expect(providerLinkResponseSchema.parse(res.body).url).toMatch(/^https:\/\/pay\.test\/cs_/);
-    expect(provider.paymentCheckouts[0]).toMatchObject({
-      amountCents: Math.round(owed * 100),
+    const [checkout] = provider.paymentCheckouts;
+    const fee = checkout!.amountCents - Math.round(owed * 100);
+    // The processor keeps 4.9% of what is charged and RD$24: the fee line (before its ITBIS)
+    // covers exactly that.
+    expect(fee).toBeGreaterThan(0);
+    expect(Math.abs(fee / 1.18 - (checkout!.amountCents * 0.049 + 2400))).toBeLessThan(3);
+    expect(checkout).toMatchObject({
       currency: 'dop',
       metadata: { source: 'billingsoft', chargeId, organizationId: String(partnerId) },
     });
 
-    await deliver('checkout.session.completed', {
-      id: 'cs_9',
-      mode: 'payment',
-      payment_status: 'paid',
-      amount_total: Math.round(owed * 100),
-      payment_intent: 'pi_link',
-      metadata: { chargeId, organizationId: String(partnerId) },
-    });
+    await payTheLink();
 
     const recorded = await BillingPayment.find({ chargeId });
     expect(recorded).toHaveLength(1);
     expect(recorded[0]).toMatchObject({ provider: { paymentRef: 'pi_link' }, method: 'card' });
-    expect(await BillingCharge.findById(chargeId)).toMatchObject({ status: 'paid' });
+    // What the card was charged is what was received; only the balance pays the charge.
+    expect(Math.round(recorded[0]!.amount * 100)).toBe(checkout!.amountCents);
+    expect(Math.round(recorded[0]!.cardFee!.gross * 100)).toBe(fee);
+    expect(await BillingCharge.findById(chargeId)).toMatchObject({
+      status: 'paid',
+      paidAmount: owed,
+      total: owed,
+    });
+    // The e-CF carries the charge and the fee, and totals what the card was charged.
+    const document = await runWithTenant(issuerId, () =>
+      EcfDocument.findById(recorded[0]!.ecf!.documentId).lean(),
+    );
+    expect(document!.xml).toContain('Cargo por procesamiento de pago con tarjeta');
+    expect(document!.xml).toContain(`<MontoTotal>${(checkout!.amountCents / 100).toFixed(2)}</MontoTotal>`);
+  });
+
+  it('puts the fee back with the payment when it is refunded: the charge owes only its balance again', async () => {
+    const owed = await balance();
+    await partnerUser.post(`/subscription/charges/${chargeId}/pay`);
+    await payTheLink();
+    const [payment] = await BillingPayment.find({ chargeId });
+
+    await operator.post(`/billing/payments/${payment!.id}/reverse`, { reason: 'Reembolso' });
+
+    expect(await BillingCharge.findById(chargeId)).toMatchObject({
+      paidAmount: 0,
+      balance: owed,
+    });
+  });
+
+  it('leaves what does not match its link for an operator: more than the balance and the fee it carried', async () => {
+    const owed = await balance();
+    await partnerUser.post(`/subscription/charges/${chargeId}/pay`);
+
+    await payTheLink(Math.round(owed * 100) + 1_000_000);
+
+    expect(await BillingPayment.find({ chargeId })).toHaveLength(0);
+    expect(await ProviderEventModel.findOne({ eventId: 'evt_1' })).toMatchObject({
+      status: 'unmatched',
+    });
+  });
+
+  it('asks nothing for the fee when the processor charges none', async () => {
+    await BillingSettingsModel.updateOne({}, { cardFeePercent: 0, cardFeeFixed: 0 });
+    const owed = await balance();
+
+    await partnerUser.post(`/subscription/charges/${chargeId}/pay`);
+
+    expect(provider.paymentCheckouts[0]!.amountCents).toBe(Math.round(owed * 100));
+    expect(provider.paymentCheckouts[0]!.metadata.cardFeeGrossCents).toBeUndefined();
+    await payTheLink();
+    expect((await BillingPayment.findOne({ chargeId }))!.cardFee).toBeUndefined();
   });
 
   it('is only for the Organization’s own charge', async () => {

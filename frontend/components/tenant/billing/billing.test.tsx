@@ -76,6 +76,8 @@ const DOCUMENT: Detail = {
   ],
   notes: [],
   creditable: '2950.00',
+  adjustments: [],
+  totals: { taxed: '2500.00', itbis: '450.00', total: '2950.00' },
 };
 const DOCUMENT_PATH = `/api/documents/${DOCUMENT.id}`;
 
@@ -121,6 +123,8 @@ describe('InvoiceForm', () => {
       customerId: HOTEL.id,
       incomeType: '01',
       payment: { type: 'credit', dueOn: '2026-11-21' },
+      pricesIncludeTax: false,
+      adjustments: [],
       lines: [
         {
           name: 'Suscripción mensual BillingSoft',
@@ -128,6 +132,7 @@ describe('InvoiceForm', () => {
           quantity: '1',
           unitPrice: '2500',
           tax: 'itbis18',
+          legalTip: false,
         },
         {
           name: 'Usuarios adicionales',
@@ -135,6 +140,7 @@ describe('InvoiceForm', () => {
           quantity: '3',
           unitPrice: '333.3333',
           tax: 'exempt',
+          legalTip: false,
         },
       ],
     });
@@ -211,6 +217,7 @@ describe('InvoiceForm', () => {
     expect(sentBody(fetchMock, index)).toEqual({
       type: '43',
       payment: { type: 'cash' },
+      adjustments: [],
       lines: [{ name: 'Peaje', kind: 'service', quantity: '1', unitPrice: '100', tax: 'exempt' }],
     });
   });
@@ -262,6 +269,7 @@ describe('InvoiceForm', () => {
     expect(sentBody(fetchMock, index)).toEqual({
       type: '47',
       payment: { type: 'cash' },
+      adjustments: [],
       lines: [
         {
           name: 'Licencia de software',
@@ -525,6 +533,26 @@ describe('DocumentDetail', () => {
       `${DOCUMENT_PATH}/xml`,
     );
     expect(screen.getByRole('status').textContent).toContain('La DGII lo está validando');
+  });
+
+  it('says how much of the total is the legal tip, when it has one', async () => {
+    const dinner = {
+      ...DOCUMENT,
+      total: '1280.00',
+      totals: { taxed: '1000.00', itbis: '180.00', legalTip: '100.00', total: '1280.00' },
+    };
+    stubApi({ [DOCUMENT_PATH]: { status: 200, body: { document: dinner } } });
+    renderAsTenantPage(<DocumentDetail id={DOCUMENT.id} />);
+
+    expect(await screen.findByText('Incluye propina legal de DOP 100.00')).toBeDefined();
+  });
+
+  it('does not mention a legal tip a document does not have', async () => {
+    stubApi({ [DOCUMENT_PATH]: { status: 200, body: { document: DOCUMENT } } });
+    renderAsTenantPage(<DocumentDetail id={DOCUMENT.id} />);
+
+    await screen.findByRole('heading', { name: 'E310000000001' });
+    expect(screen.queryByText(/propina legal/)).toBeNull();
   });
 
   it('shows the verdict on the page when DGII sends it', async () => {

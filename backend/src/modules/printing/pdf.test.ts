@@ -4,7 +4,7 @@ import { MIXED_RATES, SINGLE_LINE, unsignedInvoice } from '../../../test/ecfInvo
 import { pdfPages } from '../../../test/pdfText';
 import { signerFor } from '../../../test/xmlSignature';
 import { signXml } from '../dgii/xmlSignature';
-import type { EcfInvoiceLine } from '../ecf/ecfInvoice';
+import type { EcfInvoice, EcfInvoiceLine } from '../ecf/ecfInvoice';
 import { generateEcfXml } from '../ecf/ecfXml';
 import { QR_LAYOUT, renderPdf } from './pdf';
 import { printedDocument } from './printedDocument';
@@ -12,9 +12,9 @@ import { printedDocument } from './printedDocument';
 const sign = signerFor(createTestP12());
 const MM = 72 / 25.4;
 
-async function pdfOf(lines: EcfInvoiceLine[]) {
+async function pdfOf(lines: EcfInvoiceLine[], changes: Partial<EcfInvoice> = {}) {
   const { xml } = generateEcfXml({
-    ...unsignedInvoice('31', lines),
+    ...unsignedInvoice('31', lines, changes),
     signedAt: new Date('2026-10-22T14:05:09Z'),
   });
   const printed = printedDocument(await signXml(xml, sign), {
@@ -46,6 +46,64 @@ describe('renderPdf', () => {
     ]) {
       expect(pages[0]).toContain(shown);
     }
+  });
+
+  it('prints the legal tip, discounts and surcharges as lines of the totals, and says when prices include ITBIS', async () => {
+    const { pdf } = await pdfOf(
+      [
+        {
+          name: 'Parrillada',
+          kind: 'good',
+          quantity: '1',
+          unitPrice: '590',
+          tax: 'itbis18',
+          legalTip: true,
+        },
+      ],
+      {
+        pricesIncludeTax: true,
+        adjustments: [
+          {
+            kind: 'discount',
+            description: 'Cortesía',
+            tax: 'itbis18',
+            mode: 'percent',
+            value: '10',
+          },
+        ],
+      },
+    );
+
+    const [page] = await pdfPages(pdf);
+
+    // 590 is 500 net; less 10% it is 450; ITBIS 81; the tip is 10% of 450.
+    for (const shown of [
+      'Precios con ITBIS incluido.',
+      '1.00 Parrillada 590.00 90.00 590.00',
+      'Descuento: Cortesía 50.00 Subtotal gravado 450.00 Total ITBIS 81.00 Propina legal (10%) 45.00 Total 576.00',
+    ]) {
+      expect(page).toContain(shown);
+    }
+  });
+
+  it('prints a line’s own discount and surcharge under its description', async () => {
+    const { pdf } = await pdfOf([
+      {
+        name: 'Parrillada',
+        kind: 'good',
+        quantity: '2',
+        unitPrice: '500',
+        tax: 'itbis18',
+        discount: { mode: 'percent', value: '10' },
+        surcharge: { mode: 'amount', value: '5' },
+      },
+    ]);
+
+    const [page] = await pdfPages(pdf);
+
+    expect(page).toContain('Parrillada Descuento: -100.00 Recargo: +5.00');
+    expect(page).toContain('2.00 Parrillada');
+    expect(page).toContain('905.00');
   });
 
   it('embeds its fonts, so it reads the same anywhere for the 10 years it is kept', async () => {

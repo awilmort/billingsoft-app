@@ -1,13 +1,14 @@
 import {
   certificationStatusOf,
   customMonthlyPriceOf,
+  PARTNER_MAX_SANDBOXES,
   type CreatePartnerOrganizationRequest,
   type PartnerOrganization,
   type PartnerOrganizationListResponse,
   type UpdatePartnerOrganizationRequest,
 } from '@billingsoft/shared';
-import mongoose, { isValidObjectId, type Types } from 'mongoose';
-import { apiClientActor } from '../../lib/actor';
+import mongoose, { isValidObjectId } from 'mongoose';
+import { purgeOrganization } from '../../db/purgeOrganization';
 import { AppError } from '../../lib/errors';
 import type { Logger } from '../../lib/logger';
 import { pageWindow } from '../../lib/pagination';
@@ -17,6 +18,8 @@ import { recordAudit } from '../audit/audit';
 import type { PartnerCustomers } from '../billing/partnerCustomers';
 import { currentPrices } from '../billing/planPrices';
 import { startCustomContract } from '../organizations/customContract';
+import { changeRnc, hasBeenInProduction } from '../organizations/rncChange';
+import { sandboxRnc } from '../organizations/sandbox';
 import { Organization } from '../organizations/organization.model';
 import { createPartnerTrial } from '../subscriptions/partnerTrial';
 import { duplicateOrganizationError, createOrganization } from '../organizations/provisioning';
@@ -49,6 +52,7 @@ export function toPartnerOrganization(
     certificate,
     process,
     isActive: organization.isActive,
+    sandbox: organization.sandbox === true,
     createdAt: organization.createdAt.toISOString(),
   };
 }
@@ -78,6 +82,18 @@ export function createPartners({ logger, billing, facts, now }: PartnersDependen
     if (partner) await partnerTrial.assertCanAddCustomer(partner);
   }
 
+  /** A partner has a few customers for testing at most; deleting one makes room for another. */
+  async function assertRoomForSandbox(): Promise<void> {
+    const have = await Organization.countDocuments({ partnerId: partnerId(), sandbox: true });
+    if (have >= PARTNER_MAX_SANDBOXES) {
+      throw new AppError(
+        409,
+        'CONFLICT',
+        `Ya tiene ${PARTNER_MAX_SANDBOXES} clientes de prueba. Elimine alguno para crear otro.`,
+      );
+    }
+  }
+
   /** The partner's customer `id`; 404 for a malformed id exactly as for an unknown one. */
   async function findCustomer(id: string): Promise<OrganizationDocument> {
     const customer = isValidObjectId(id)
@@ -90,9 +106,9 @@ export function createPartners({ logger, billing, facts, now }: PartnersDependen
   /** The customers as the partner sees them, with where their certificates and certifications stand. */
   async function present(
     customers: OrganizationDocument[],
-    apiClientId: Types.ObjectId,
+    actor: string,
   ): Promise<PartnerOrganization[]> {
-    const standing = await facts.ofOrganizations(customers, apiClientActor(apiClientId));
+    const standing = await facts.ofOrganizations(customers, actor);
     return customers.map((customer) =>
       toPartnerOrganization(customer, standing.get(String(customer._id))!),
     );
@@ -101,7 +117,7 @@ export function createPartners({ logger, billing, facts, now }: PartnersDependen
   return {
     async list(
       page: number,
-      apiClientId: Types.ObjectId,
+      actor: string,
       externalRef?: string,
     ): Promise<PartnerOrganizationListResponse> {
       const filter = { partnerId: partnerId(), ...(externalRef && { externalRef }) };
@@ -111,15 +127,15 @@ export function createPartners({ logger, billing, facts, now }: PartnersDependen
         Organization.countDocuments(filter),
       ]);
       return {
-        organizations: await present(organizations, apiClientId),
+        organizations: await present(organizations, actor),
         page,
         pageSize: PARTNER_PAGE_SIZE,
         total,
       };
     },
 
-    async get(id: string, apiClientId: Types.ObjectId): Promise<PartnerOrganization> {
-      return (await present([await findCustomer(id)], apiClientId))[0]!;
+    async get(id: string, actor: string): Promise<PartnerOrganization> {
+      return (await present([await findCustomer(id)], actor))[0]!;
     },
 
     /**
@@ -128,12 +144,13 @@ export function createPartners({ logger, billing, facts, now }: PartnersDependen
      * for it and shows it the certificate upload and the certification.
      */
     async create(
-      { customTransactions, ...customer }: CreatePartnerOrganizationRequest,
-      apiClientId: Types.ObjectId,
+      { customTransactions, sandbox, rnc, ...customer }: CreatePartnerOrganizationRequest,
+      actor: string,
     ): Promise<PartnerOrganization> {
       const partner = partnerId();
-      await assertRoomForCustomer();
-      const actor = apiClientActor(apiClientId);
+      // A customer for testing is free: it takes no room among the ones the partner pays for.
+      if (sandbox) await assertRoomForSandbox();
+      else await assertRoomForCustomer();
       // A custom plan is created under a contract at BillingSoft's price for its size.
       const contract = customTransactions && {
         transactions: customTransactions,
@@ -147,7 +164,13 @@ export function createPartners({ logger, billing, facts, now }: PartnersDependen
           () =>
             mongoose.connection.transaction(async (session) => {
               const provisioned = await createOrganization(
-                { ...customer, partnerId: partner, ...(contract && { contract }) },
+                {
+                  ...customer,
+                  rnc: sandbox ? await sandboxRnc() : rnc!,
+                  partnerId: partner,
+                  ...(sandbox && { sandbox: true }),
+                  ...(contract && { contract }),
+                },
                 session,
               );
               await runWithTenant(partner, () =>
@@ -158,7 +181,8 @@ export function createPartners({ logger, billing, facts, now }: PartnersDependen
                     details: {
                       id: String(provisioned.organization._id),
                       externalRef: customer.externalRef,
-                      rnc: customer.rnc,
+                      rnc: provisioned.organization.rnc,
+                      ...(sandbox && { sandbox: true }),
                       plan: customer.plan,
                       ...(customTransactions && { customTransactions }),
                     },
@@ -173,19 +197,27 @@ export function createPartners({ logger, billing, facts, now }: PartnersDependen
       } catch (err) {
         throw duplicateOrganizationError(err) ?? err;
       }
-      await billing.added(created.organization._id, actor);
-      return (await present([created.organization], apiClientId))[0]!;
+      // A customer for testing is never billed.
+      if (!sandbox) await billing.added(created.organization._id);
+      return (await present([created.organization], actor))[0]!;
     },
 
     /** Applies the partner's changes, recording only those that changed, with old and new values. */
     async update(
       id: string,
       changes: UpdatePartnerOrganizationRequest,
-      apiClientId: Types.ObjectId,
+      actor: string,
     ): Promise<PartnerOrganization> {
       const partner = partnerId();
       const customer = await findCustomer(id);
-      if (changes.isActive === true && !customer.isActive) await assertRoomForCustomer();
+      // Becoming real is a real customer being added: the partner's trial limit applies.
+      const becomesReal = changes.sandbox === false;
+      if (becomesReal && !customer.sandbox) {
+        throw new AppError(409, 'CONFLICT', 'Este cliente ya no es de prueba.');
+      }
+      if (becomesReal || (changes.isActive === true && !customer.isActive && !customer.sandbox)) {
+        await assertRoomForCustomer();
+      }
       const diff: Record<string, { from: unknown; to: unknown }> = {};
       // A custom plan is not set but contracted: for the size it is sent with, at BillingSoft's price.
       const choosesCustom = changes.plan === 'custom';
@@ -207,23 +239,85 @@ export function createPartners({ logger, billing, facts, now }: PartnersDependen
           diff.customTransactions = { from: wasTransactions, to: transactions };
         }
       }
+      const was = { rnc: customer.rnc };
+      if (becomesReal) {
+        diff.sandbox = { from: true, to: false };
+        diff.rnc = { from: was.rnc, to: changes.rnc };
+      }
       if (Object.keys(diff).length > 0) {
-        await mongoose.connection.transaction(async (session) => {
-          await customer.save({ session });
+        try {
+          await runAsPlatform({ reason: 'update a partner’s customer', actor, logger }, () =>
+            mongoose.connection.transaction(async (session) => {
+              if (becomesReal) {
+                // It was never in production, so nothing real is lost: what was set up for the
+                // placeholder taxpayer (a certificate, a certification) is the new one's to redo.
+                await changeRnc(customer, changes.rnc!, now(), session);
+                customer.set('sandbox', undefined);
+                customer.set('billableSince', now());
+              }
+              await customer.save({ session });
+              await runWithTenant(partner, () =>
+                recordAudit(
+                  {
+                    actor: actor,
+                    action: 'partner.organization_updated',
+                    details: { id: String(customer._id), ...diff },
+                  },
+                  logger,
+                  session,
+                ),
+              );
+            }),
+          );
+        } catch (err) {
+          throw duplicateOrganizationError(err) ?? err;
+        }
+        // From now on it is billed like any customer: its days on the next charge, then in full.
+        if (becomesReal) await billing.added(customer._id);
+      }
+      return (await present([customer], actor))[0]!;
+    },
+
+    /**
+     * Deletes a customer for testing for good, with everything it holds. A real customer is never
+     * deleted: it was a taxpayer, and its fiscal records are kept.
+     */
+    async remove(id: string, actor: string): Promise<void> {
+      const partner = partnerId();
+      const customer = await findCustomer(id);
+      if (!customer.sandbox) {
+        throw new AppError(
+          409,
+          'CONFLICT',
+          'Solo se puede eliminar un cliente de prueba. Un cliente real se desactiva: sus registros fiscales se conservan.',
+        );
+      }
+      await runAsPlatform({ reason: 'delete a partner’s test customer', actor, logger }, () =>
+        mongoose.connection.transaction(async (session) => {
+          // A test customer never leaves the test environment: this is what makes that certain.
+          if (await hasBeenInProduction(customer, session)) {
+            throw new AppError(409, 'CONFLICT', 'Este cliente tiene registros de producción.');
+          }
+          const removed = await purgeOrganization(customer._id, session);
           await runWithTenant(partner, () =>
             recordAudit(
               {
-                actor: apiClientActor(apiClientId),
-                action: 'partner.organization_updated',
-                details: { id: String(customer._id), ...diff },
+                actor,
+                action: 'partner.organization_deleted',
+                details: {
+                  id: String(customer._id),
+                  externalRef: customer.externalRef,
+                  rnc: customer.rnc,
+                  sandbox: true,
+                  removed,
+                },
               },
               logger,
               session,
             ),
           );
-        });
-      }
-      return (await present([customer], apiClientId))[0]!;
+        }),
+      );
     },
   };
 }

@@ -97,7 +97,64 @@ describe('OrganizationSettingsView', () => {
       tradeName: 'Alfa',
       address: 'Calle 1',
       defaultTax: 'exempt',
+      pricesIncludeTax: false,
+      legalTip: false,
+      fees: [],
     });
+  });
+
+  it('saves what a new invoice starts with, and the named fees', async () => {
+    const fetchMock = stubApi({
+      '/api/organization': { status: 200, body: { organization } },
+      'PUT /api/organization': { status: 200, body: { organization } },
+    });
+    renderAsTenantPage(<OrganizationSettingsView />);
+
+    await screen.findByDisplayValue('Alfa SRL');
+    fireEvent.click(screen.getByLabelText('Los precios incluyen ITBIS'));
+    fireEvent.click(screen.getByRole('checkbox', { name: /^Cobrar la propina legal \(10%\)/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Agregar descuento o cargo guardado' }));
+    change('Concepto', 'Empaque');
+    change('Tipo', 'surcharge');
+    change('Se expresa como', 'amount');
+    change('Valor', '25');
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar' }));
+
+    expect((await screen.findByRole('status')).textContent).toBe('Configuración guardada.');
+    const index = requestsMade(fetchMock).indexOf('PUT /api/organization');
+    expect(sentBody(fetchMock, index)).toMatchObject({
+      pricesIncludeTax: true,
+      legalTip: true,
+      fees: [
+        { kind: 'surcharge', description: 'Empaque', tax: 'itbis18', mode: 'amount', value: '25' },
+      ],
+    });
+  });
+
+  it('shows the saved fees, and takes one away', async () => {
+    const fee = {
+      kind: 'discount' as const,
+      description: 'Cortesía',
+      tax: 'itbis18' as const,
+      mode: 'percent' as const,
+      value: '10',
+    };
+    const fetchMock = stubApi({
+      '/api/organization': {
+        status: 200,
+        body: { organization: { ...organization, fees: [fee] } },
+      },
+      'PUT /api/organization': { status: 200, body: { organization } },
+    });
+    renderAsTenantPage(<OrganizationSettingsView />);
+
+    expect(((await screen.findByLabelText('Concepto')) as HTMLInputElement).value).toBe('Cortesía');
+    fireEvent.click(screen.getByRole('button', { name: 'Quitar el descuento o cargo 1' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar' }));
+
+    await screen.findByRole('status');
+    const index = requestsMade(fetchMock).indexOf('PUT /api/organization');
+    expect(sentBody(fetchMock, index)).toMatchObject({ fees: [] });
   });
 
   it('requires the address before sending anything', async () => {

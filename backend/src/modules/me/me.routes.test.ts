@@ -70,8 +70,21 @@ describe('GET /api/me', () => {
       isOrgOwner: false,
       permissions: ['billing.invoices.view', 'billing.invoices.manage'],
       defaultTax: 'itbis18',
+      pricesIncludeTax: false,
+      legalTip: false,
+      fees: [],
+      isPartner: false,
       apiAccess: true,
     });
+  });
+
+  it('says whether the Organization is a partner', async () => {
+    await addMembership(userId, orgA, await createRole(orgA, 'admin', ['billing.access']));
+    await Organization.updateOne({ _id: orgA }, { plan: 'partner' });
+
+    const body = await me(await loginToDashboard(app, EMAIL));
+
+    expect(body.activeOrganization!.isPartner).toBe(true);
   });
 
   it.each([

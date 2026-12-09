@@ -20,7 +20,15 @@ import { BillingCharge } from './billingCharge.model';
 import { takeBackCardCharge } from './cardGrants';
 import { BillingPayment, type BillingPaymentAttributes } from './billingPayment.model';
 import type { ChargeDocument } from './charges.service';
-import { fromCents, netForGross, periodLabelEs, pesos, round2, toCents } from './chargeMath';
+import {
+  CARD_FEE_DESCRIPTION,
+  fromCents,
+  netForGross,
+  periodLabelEs,
+  pesos,
+  round2,
+  toCents,
+} from './chargeMath';
 import { releaseOverdueLock } from './locks';
 import { createOperatorAlert } from './operatorAlert';
 import { settleTransfers } from './transferRequest.model';
@@ -34,6 +42,13 @@ const ECF_LEASE_MS = 2 * 60_000;
 
 /** An e-CF line's description is at most 80 characters. */
 const clip = (text: string, length: number) => text.replace(/\s+/g, ' ').trim().slice(0, length);
+
+/**
+ * What a payment pays of its charge: what was received less the card fee it carried, which pays
+ * for the processor and no part of the charge.
+ */
+const appliedOf = (payment: Pick<PaymentDocument, 'amount' | 'cardFee'>): number =>
+  fromCents(toCents(payment.amount) - toCents(payment.cardFee?.gross ?? 0));
 
 /** What an operator is told when the e-CF of a payment cannot be issued because of the issuer. */
 const ISSUER_PROBLEMS: Record<Exclude<BillingIssuer['state'], 'ready'>, string> = {
@@ -90,8 +105,10 @@ export function createPayments({
     const charge = await BillingCharge.findById(chargeId);
     if (!charge) throw new AppError(404, 'NOT_FOUND', 'Cobro no encontrado.');
     if (charge.status === 'void' || charge.status === 'refunded') return charge;
-    const payments = await BillingPayment.find({ chargeId, status: 'recorded' }).select('amount');
-    const paid = round2(payments.reduce((sum, payment) => sum + payment.amount, 0));
+    const payments = await BillingPayment.find({ chargeId, status: 'recorded' }).select(
+      'amount cardFee',
+    );
+    const paid = round2(payments.reduce((sum, payment) => sum + appliedOf(payment), 0));
     const balance = round2(Math.max(0, charge.total - paid));
     const status = balance === 0 ? 'paid' : paid > 0 ? 'partial' : 'open';
     return (await BillingCharge.findByIdAndUpdate(
@@ -106,7 +123,8 @@ export function createPayments({
   /**
    * The request for an E31 for `payment`. A payment that settles the whole charge is itemized like
    * the charge, so the e-CF totals the charge; any other is one line for what was received, whose
-   * ITBIS is included in it.
+   * ITBIS is included in it. A card payment adds the fee it carried, as a line of its own, so the
+   * e-CF is for exactly what the card was charged.
    */
   async function ecfRequest(
     payment: PaymentDocument,
@@ -119,7 +137,8 @@ export function createPayments({
       status: 'recorded',
       _id: { $ne: payment._id },
     });
-    const settlesWhole = otherLive === 0 && toCents(payment.amount) === toCents(charge.total);
+    const applied = appliedOf(payment);
+    const settlesWhole = otherLive === 0 && toCents(applied) === toCents(charge.total);
     const lines = settlesWhole
       ? charge.lines.map((line) => {
           // A line of several is itemized as such when its amount divides into centavos evenly.
@@ -140,7 +159,7 @@ export function createPayments({
             ),
             kind: 'service' as const,
             quantity: '1',
-            unitPrice: netForGross(payment.amount, charge.tax).net.toFixed(2),
+            unitPrice: netForGross(applied, charge.tax).net.toFixed(2),
             tax: charge.tax,
           },
         ];
@@ -153,7 +172,18 @@ export function createPayments({
         rnc: organization.rnc,
         ...(organization.address && { address: organization.address }),
       },
-      lines,
+      lines: payment.cardFee
+        ? [
+            ...lines,
+            {
+              name: CARD_FEE_DESCRIPTION,
+              kind: 'service' as const,
+              quantity: '1',
+              unitPrice: payment.cardFee.net.toFixed(2),
+              tax: charge.tax,
+            },
+          ]
+        : lines,
     };
   }
 
@@ -273,7 +303,9 @@ export function createPayments({
 
     /**
      * Records `amount` received against a charge, as `by`, and issues its e-CF. Refuses a void or
-     * paid charge, and more than what is still owed. Never fails because of the e-CF.
+     * paid charge, and more than what is still owed. Never fails because of the e-CF. A card
+     * payment names the `cardFee` it carried on top of `amount`: what was received is both, and
+     * only `amount` pays the charge.
      */
     async record(
       chargeId: Types.ObjectId,
@@ -281,6 +313,7 @@ export function createPayments({
       by: string,
       source: 'manual' | 'handypay' = 'manual',
       provider?: { name: 'handypay'; paymentRef: string; invoiceRef?: string },
+      cardFee?: { net: number; gross: number },
     ): Promise<{ payment: PaymentDocument; charge: ChargeDocument }> {
       const charge = await BillingCharge.findById(chargeId);
       if (!charge) throw new AppError(404, 'NOT_FOUND', 'Cobro no encontrado.');
@@ -299,6 +332,7 @@ export function createPayments({
       } else if (paidAt.getUTCFullYear() < 2020) {
         errors.paidAt = 'Fecha inválida.';
       }
+      // What the payment pays of the charge: the fee it carried is the processor's.
       if (toCents(input.amount) > toCents(charge.balance)) {
         errors.amount = `Excede el saldo pendiente (${pesos(charge.balance)}).`;
       }
@@ -309,7 +343,8 @@ export function createPayments({
       const created = await BillingPayment.create({
         organizationId: charge.organizationId,
         chargeId: charge._id,
-        amount: fromCents(toCents(input.amount)),
+        amount: fromCents(toCents(input.amount) + toCents(cardFee?.gross ?? 0)),
+        ...(cardFee && { cardFee }),
         paidAt,
         method: input.method,
         ...(input.reference && { reference: input.reference }),
@@ -329,7 +364,12 @@ export function createPayments({
             _id: { $lte: created._id },
           },
         },
-        { $group: { _id: null, total: { $sum: '$amount' } } },
+        {
+          $group: {
+            _id: null,
+            total: { $sum: { $subtract: ['$amount', { $ifNull: ['$cardFee.gross', 0] }] } },
+          },
+        },
       ]);
       if (toCents(upToIt?.total ?? 0) > toCents(charge.total)) {
         await BillingPayment.deleteOne({ _id: created._id });

@@ -27,6 +27,7 @@ const RFCE_FIELDS = {
     'TotalITBIS2',
     'TotalITBIS3',
     'MontoImpuestoAdicional',
+    'ImpuestosAdicionales',
     'MontoTotal',
     'MontoNoFacturable',
     'MontoPeriodo',
@@ -102,11 +103,6 @@ export function buildRfce(signedEcfXml: string): GeneratedEcf {
   }
   const ecf = parse(signedEcfXml);
   const encabezado = find(ecf, 'Encabezado')!;
-  // Its RFCE form differs from the e-CF's (no rate per tax): refuse rather than drop it.
-  if (find(encabezado, 'ImpuestosAdicionales')) {
-    throw new RfceError('Summarizing additional taxes (ImpuestosAdicionales) is not supported');
-  }
-
   const document = new DOMImplementation().createDocument(null, 'RFCE', null);
   const { node, leaf, always, required } = elementBuilder(document);
   const copy = (section: keyof typeof RFCE_FIELDS, build = node) => {
@@ -115,7 +111,14 @@ export function buildRfce(signedEcfXml: string): GeneratedEcf {
       section,
       ...RFCE_FIELDS[section].map((name) => {
         const element = source && find(source, name);
-        return element && document.importNode(element, true);
+        const copied = element && document.importNode(element, true);
+        // The summary's additional taxes state no rate: it is the e-CF's alone.
+        for (const rate of Array.from(
+          copied?.getElementsByTagName('TasaImpuestoAdicional') ?? [],
+        )) {
+          rate.parentNode!.removeChild(rate);
+        }
+        return copied;
       }),
     );
   };

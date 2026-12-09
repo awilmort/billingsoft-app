@@ -73,6 +73,23 @@ function assertDiscountApplies(organization: OrganizationDocument): void {
   if (message) throw new AppError(409, 'CONFLICT', message, { discount: message });
 }
 
+/**
+ * Refuses a partner's customer for testing (`sandbox`) the test environment's end and a taxpayer:
+ * it is only ever in DGII's test environment, with the placeholder RNC BillingSoft gave it. Its
+ * partner makes it a real customer (`PATCH` with `sandbox: false` and its RNC).
+ */
+function assertStaysForTesting(
+  organization: OrganizationDocument,
+  changes: Pick<UpdateOrganizationRequest, 'ambiente' | 'rnc'>,
+): void {
+  if (!organization.sandbox) return;
+  if (changes.rnc !== undefined || (changes.ambiente && changes.ambiente !== 'testecf')) {
+    const message =
+      'Un cliente de prueba no cambia de RNC ni sale del ambiente de pruebas: su socio lo convierte en real.';
+    throw new AppError(409, 'CONFLICT', message, { rnc: message });
+  }
+}
+
 /** Refuses the partner plan to an Organization a partner provisioned: it cannot be a partner. */
 function assertCanHavePlan(organization: OrganizationDocument): void {
   if (organization.partnerId && isPartnerPlan(organization.plan)) {
@@ -289,6 +306,7 @@ export function createPlatformOrganizationsService({
           const prices = await currentPrices();
           const isFree = () => isPrepaid(current) && isFreePlan(current, prices);
           const wasFree = isFree();
+          assertStaysForTesting(current, changes);
           if (changes.rnc !== undefined && current.rnc !== changes.rnc) {
             const { rnc: from, ambiente } = current;
             const reset = await changeRnc(current, changes.rnc, now, session);

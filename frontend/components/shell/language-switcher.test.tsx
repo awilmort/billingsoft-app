@@ -2,7 +2,6 @@
 import { fireEvent, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderWithProviders } from '@/test/render';
-import { isActiveHref } from './app-shell';
 import { LanguageSwitcher } from './language-switcher';
 
 const router = { refresh: vi.fn() };
@@ -48,14 +47,5 @@ describe('LanguageSwitcher', () => {
     expect(
       screen.getByRole('menuitemradio', { name: 'English' }).getAttribute('aria-checked'),
     ).toBe('true');
-  });
-});
-
-describe('isActiveHref', () => {
-  it('matches the home page exactly, and other sections with their subpages', () => {
-    expect(isActiveHref('/', '/')).toBe(true);
-    expect(isActiveHref('/roles', '/')).toBe(false);
-    expect(isActiveHref('/organizaciones/42', '/organizaciones')).toBe(true);
-    expect(isActiveHref('/organizaciones-x', '/organizaciones')).toBe(false);
   });
 });

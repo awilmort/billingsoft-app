@@ -1,4 +1,4 @@
-import { DOMParser } from '@xmldom/xmldom';
+import { DOMParser, type Element } from '@xmldom/xmldom';
 import { describe, expect, it } from 'vitest';
 import { dgiiXsdErrors } from '../../../test/dgiiXsd';
 import { MIXED_RATES, SINGLE_LINE, unsignedInvoice } from '../../../test/ecfInvoices';
@@ -6,6 +6,8 @@ import { EcfInvoiceError, type EcfInvoice, type EcfInvoiceLine } from './ecfInvo
 import { generateEcfXml } from './ecfXml';
 
 const SIGNED_AT = new Date('2026-10-22T14:05:09Z');
+const SAMPLE_41_LINE = unsignedInvoice('41').lines[0]!;
+const SAMPLE_46_LINE = unsignedInvoice('46').lines[0]!;
 
 const invoice = (...args: Parameters<typeof unsignedInvoice>): EcfInvoice => ({
   ...unsignedInvoice(...args),
@@ -309,5 +311,425 @@ describe('generateEcfXml across types', () => {
 
     expect(textOf(xml, 'IdentificadorExtranjero')).toBe('PA-998877');
     expect(await dgiiXsdErrors('32', xml)).toEqual([]);
+  });
+});
+
+const RESTAURANT: EcfInvoiceLine[] = [
+  {
+    name: 'Parrillada',
+    kind: 'good',
+    quantity: '2',
+    unitPrice: '500',
+    tax: 'itbis18',
+    legalTip: true,
+  },
+  {
+    name: 'Cerveza',
+    kind: 'good',
+    quantity: '4',
+    unitPrice: '125',
+    tax: 'itbis18',
+    legalTip: true,
+  },
+];
+const childNames = (xml: string, tag: string) =>
+  Array.from(parse(xml).getElementsByTagName(tag)[0]!.childNodes).map(
+    (node) => `${node.nodeName}=${node.textContent}`,
+  );
+
+describe('generateEcfXml: the legal tip', () => {
+  it.each(['31', '32', '33', '34', '44', '45'] as const)(
+    'writes it on a type %s as DGII’s additional tax 001, and the schema accepts it',
+    async (type) => {
+      const lines = RESTAURANT.map((line) => ({
+        ...line,
+        tax: type === '44' ? ('exempt' as const) : line.tax,
+      }));
+      const { xml } = generateEcfXml(invoice(type, lines));
+
+      expect(textOf(xml, 'MontoImpuestoAdicional')).toBe('150.00');
+      expect(await dgiiXsdErrors(type, xml)).toEqual([]);
+    },
+  );
+
+  it('tags each tipped line, states the tax in the totals, and adds it to the total', () => {
+    const lines = [...RESTAURANT, { ...RESTAURANT[0]!, name: 'Agua', legalTip: false }];
+    const { xml } = generateEcfXml(invoice('31', lines));
+
+    const items = Array.from(parse(xml).getElementsByTagName('Item'));
+    expect(items.map((item) => item.getElementsByTagName('TipoImpuesto')[0]?.textContent)).toEqual([
+      '001',
+      '001',
+      undefined,
+    ]);
+    expect(childNames(xml, 'Totales')).toEqual([
+      'MontoGravadoTotal=2500.00',
+      'MontoGravadoI1=2500.00',
+      'ITBIS1=18',
+      'TotalITBIS=450.00',
+      'TotalITBIS1=450.00',
+      'MontoImpuestoAdicional=150.00',
+      'ImpuestosAdicionales=00110150.00',
+      'MontoTotal=3100.00',
+    ]);
+  });
+
+  it('states the rate and amount of the tax inside the totals', () => {
+    const { xml } = generateEcfXml(invoice('31', RESTAURANT));
+
+    const tax = parse(xml)
+      .getElementsByTagName('ImpuestosAdicionales')[0]!
+      .getElementsByTagName('ImpuestoAdicional')[0]!;
+    expect(
+      Array.from(tax.childNodes).map((node) => `${node.nodeName}=${node.textContent}`),
+    ).toEqual(['TipoImpuesto=001', 'TasaImpuestoAdicional=10', 'OtrosImpuestosAdicionales=150.00']);
+  });
+
+  it('writes nothing of it when no line carries it', () => {
+    const { xml } = generateEcfXml(invoice('31', SINGLE_LINE));
+
+    for (const tag of [
+      'TablaImpuestoAdicional',
+      'ImpuestosAdicionales',
+      'MontoImpuestoAdicional',
+    ]) {
+      expect(xml).not.toContain(`<${tag}>`);
+    }
+  });
+
+  it.each([
+    ['a type 41', invoice('41', [{ ...SAMPLE_41_LINE, legalTip: true }]), 'lines.0.legalTip'],
+    ['a type 46', invoice('46', [{ ...SAMPLE_46_LINE, legalTip: true }]), 'lines.0.legalTip'],
+    ['a free document', invoice('31', RESTAURANT, { payment: { type: 'free' } }), 'payment.type'],
+    [
+      'a line below DOP 0.05, whose tip rounds to nothing',
+      invoice('31', [{ ...RESTAURANT[0]!, quantity: '1', unitPrice: '0.04' }]),
+      'lines.0.legalTip',
+    ],
+  ])('refuses the tip on %s', (_case, input, path) => {
+    expect(refusal(input).map((issue) => issue.path)).toContain(path);
+  });
+});
+
+describe('generateEcfXml: prices that include ITBIS', () => {
+  it('says so in the header and states the base without the ITBIS', async () => {
+    const { xml } = generateEcfXml(
+      invoice('32', [{ ...SINGLE_LINE[0]!, unitPrice: '118' }], { pricesIncludeTax: true }),
+    );
+
+    expect(textOf(xml, 'IndicadorMontoGravado')).toBe('1');
+    expect(textOf(xml, 'MontoGravadoI1')).toBe('100.00');
+    expect(textOf(xml, 'TotalITBIS')).toBe('18.00');
+    expect(textOf(xml, 'PrecioUnitarioItem')).toBe('118.00');
+    expect(textOf(xml, 'MontoItem')).toBe('118.00');
+    expect(textOf(xml, 'MontoTotal')).toBe('118.00');
+    expect(await dgiiXsdErrors('32', xml)).toEqual([]);
+  });
+
+  it('computes the tip on the price without ITBIS', () => {
+    const { xml } = generateEcfXml(
+      invoice('32', [{ ...SINGLE_LINE[0]!, unitPrice: '118', legalTip: true }], {
+        pricesIncludeTax: true,
+      }),
+    );
+
+    expect(textOf(xml, 'MontoImpuestoAdicional')).toBe('10.00');
+    expect(textOf(xml, 'MontoTotal')).toBe('128.00');
+  });
+
+  it('writes 0 when prices exclude ITBIS, as before', () => {
+    expect(textOf(generateEcfXml(invoice('32', SINGLE_LINE)).xml, 'IndicadorMontoGravado')).toBe(
+      '0',
+    );
+  });
+
+  it.each([
+    [
+      'a type 44, whose lines are exempt',
+      invoice('44', undefined, { pricesIncludeTax: true }),
+      'pricesIncludeTax',
+    ],
+    [
+      'a tip on a line taxed at 16%, which DGII’s formula does not cover',
+      invoice('32', [{ ...SINGLE_LINE[0]!, tax: 'itbis16', legalTip: true }], {
+        pricesIncludeTax: true,
+      }),
+      'lines.0.legalTip',
+    ],
+  ])('refuses prices with ITBIS on %s', (_case, input, path) => {
+    expect(refusal(input).map((issue) => issue.path)).toContain(path);
+  });
+});
+
+describe('generateEcfXml: discounts and surcharges', () => {
+  const discount = (value: string): NonNullable<EcfInvoice['adjustments']>[number] => ({
+    kind: 'discount',
+    description: 'Descuento de cortesía',
+    tax: 'itbis18',
+    mode: 'percent',
+    value,
+  });
+
+  it('writes them after the lines, in DGII’s fields, and the schema accepts them', async () => {
+    const { xml } = generateEcfXml(
+      invoice('31', RESTAURANT, {
+        adjustments: [
+          discount('10'),
+          {
+            kind: 'surcharge',
+            description: 'Cargo por empaque',
+            tax: 'itbis18',
+            mode: 'amount',
+            value: '25',
+          },
+        ],
+      }),
+    );
+
+    const [first, second] = Array.from(parse(xml).getElementsByTagName('DescuentoORecargo'));
+    const fields = (node: Element | undefined) =>
+      Array.from(node!.childNodes).map((child) => `${child.nodeName}=${child.textContent}`);
+    expect(fields(first)).toEqual([
+      'NumeroLinea=1',
+      'TipoAjuste=D',
+      'DescripcionDescuentooRecargo=Descuento de cortesía',
+      'TipoValor=%',
+      'ValorDescuentooRecargo=10.00',
+      'MontoDescuentooRecargo=150.00',
+      'IndicadorFacturacionDescuentooRecargo=1',
+    ]);
+    expect(fields(second)).toEqual([
+      'NumeroLinea=2',
+      'TipoAjuste=R',
+      'DescripcionDescuentooRecargo=Cargo por empaque',
+      'TipoValor=$',
+      'MontoDescuentooRecargo=25.00',
+      'IndicadorFacturacionDescuentooRecargo=1',
+    ]);
+    // 1500 − 150 + 25 = 1375 taxed; the tip is 10% of the same 1375, all its lines being tipped.
+    expect(textOf(xml, 'MontoGravadoI1')).toBe('1375.00');
+    expect(textOf(xml, 'MontoImpuestoAdicional')).toBe('137.50');
+    expect(await dgiiXsdErrors('31', xml)).toEqual([]);
+  });
+
+  it.each([
+    [
+      'a type 43',
+      invoice('43', undefined, { adjustments: [{ ...discount('10'), tax: 'exempt' }] }),
+      'adjustments',
+    ],
+    [
+      'a category no line has',
+      invoice('31', SINGLE_LINE, { adjustments: [{ ...discount('10'), tax: 'itbis16' }] }),
+      'adjustments.0.tax',
+    ],
+    [
+      'a discount over 100%',
+      invoice('31', SINGLE_LINE, { adjustments: [discount('100.01')] }),
+      'adjustments.0.value',
+    ],
+    [
+      'a discount that takes the base below zero',
+      invoice('31', SINGLE_LINE, {
+        adjustments: [{ ...discount('3000'), mode: 'amount' }],
+      }),
+      'adjustments.0.value',
+    ],
+    [
+      'a fixed amount on a document with several tax categories (DGII: a percentage then)',
+      invoice('31', MIXED_RATES, { adjustments: [{ ...discount('10'), mode: 'amount' }] }),
+      'adjustments.0.mode',
+    ],
+    [
+      'a tip and a discount on a document with several tax categories',
+      invoice(
+        '31',
+        [
+          { ...RESTAURANT[0]!, tax: 'itbis18' },
+          { ...MIXED_RATES[4]!, legalTip: false },
+        ],
+        {
+          adjustments: [discount('10')],
+        },
+      ),
+      'adjustments',
+    ],
+    [
+      'more than twenty',
+      invoice('31', SINGLE_LINE, { adjustments: Array.from({ length: 21 }, () => discount('1')) }),
+      'adjustments',
+    ],
+    [
+      'a description over 45 characters',
+      invoice('31', SINGLE_LINE, {
+        adjustments: [{ ...discount('1'), description: 'x'.repeat(46) }],
+      }),
+      'adjustments.0.description',
+    ],
+  ])('refuses %s', (_case, input, path) => {
+    expect(refusal(input).map((issue) => issue.path)).toContain(path);
+  });
+});
+
+describe('generateEcfXml: a line’s own discount and surcharge', () => {
+  const BEER = (extra: Partial<EcfInvoiceLine>): EcfInvoiceLine => ({
+    name: 'Cerveza',
+    kind: 'good',
+    quantity: '4',
+    unitPrice: '125',
+    tax: 'itbis18',
+    ...extra,
+  });
+  const itemElements = (xml: string) =>
+    Array.from(parse(xml).getElementsByTagName('Item')[0]!.childNodes).map((node) => node.nodeName);
+  const discounts = { discount: { mode: 'percent', value: '10' } } as const;
+
+  it('writes the discount and its distribution table before the tax and the amount, as the schema orders', async () => {
+    const { xml } = generateEcfXml(
+      invoice('31', [
+        BEER({
+          discount: { mode: 'percent', value: '10' },
+          surcharge: { mode: 'amount', value: '5' },
+          legalTip: true,
+        }),
+      ]),
+    );
+
+    expect(itemElements(xml)).toEqual([
+      'NumeroLinea',
+      'IndicadorFacturacion',
+      'NombreItem',
+      'IndicadorBienoServicio',
+      'CantidadItem',
+      'PrecioUnitarioItem',
+      'DescuentoMonto',
+      'TablaSubDescuento',
+      'RecargoMonto',
+      'TablaSubRecargo',
+      'TablaImpuestoAdicional',
+      'MontoItem',
+    ]);
+    expect(textOf(xml, 'DescuentoMonto')).toBe('50.00');
+    expect(childNames(xml, 'SubDescuento')).toEqual([
+      'TipoSubDescuento=%',
+      'SubDescuentoPorcentaje=10.00',
+      'MontoSubDescuento=50.00',
+    ]);
+    expect(textOf(xml, 'RecargoMonto')).toBe('5.00');
+    expect(childNames(xml, 'SubRecargo')).toEqual(['TipoSubRecargo=$', 'MontoSubRecargo=5.00']);
+    expect(textOf(xml, 'MontoItem')).toBe('455.00');
+    // The amount is net of the line's own discount and surcharge, and so are the base and the tip.
+    expect(textOf(xml, 'MontoGravadoI1')).toBe('455.00');
+    expect(textOf(xml, 'MontoImpuestoAdicional')).toBe('45.50');
+    expect(await dgiiXsdErrors('31', xml)).toEqual([]);
+  });
+
+  it('writes nothing of them for a line that has none', () => {
+    const { xml } = generateEcfXml(invoice('31', [BEER({})]));
+
+    expect(xml).not.toMatch(/Descuento|Recargo|SubDescuento|SubRecargo/);
+  });
+
+  it.each(['31', '32', '33', '34', '45'] as const)(
+    'is accepted by the schema of a type %s',
+    async (type) => {
+      const { xml } = generateEcfXml(invoice(type, [BEER({ ...discounts })]));
+
+      expect(textOf(xml, 'DescuentoMonto')).toBe('50.00');
+      expect(await dgiiXsdErrors(type, xml)).toEqual([]);
+    },
+  );
+
+  it.each([
+    ['41', { ...SAMPLE_41_LINE, ...discounts }],
+    ['46', { ...SAMPLE_46_LINE, ...discounts }],
+    ['44', { ...unsignedInvoice('44').lines[0]!, ...discounts }],
+  ] as const)('is accepted by the schema of a type %s', async (type, line) => {
+    const { xml } = generateEcfXml(invoice(type, [line]));
+
+    expect(textOf(xml, 'DescuentoMonto')).not.toBeUndefined();
+    expect(await dgiiXsdErrors(type, xml)).toEqual([]);
+  });
+
+  it('is accepted with prices that include ITBIS, the amounts in the prices’ terms', async () => {
+    const { xml } = generateEcfXml(
+      invoice('31', [BEER({ unitPrice: '118', discount: { mode: 'amount', value: '59' } })], {
+        pricesIncludeTax: true,
+      }),
+    );
+
+    expect(textOf(xml, 'DescuentoMonto')).toBe('59.00');
+    expect(textOf(xml, 'MontoItem')).toBe('413.00');
+    // 413 / 1.18 = 350 of base, 63 of ITBIS.
+    expect(textOf(xml, 'MontoGravadoI1')).toBe('350.00');
+    expect(textOf(xml, 'TotalITBIS')).toBe('63.00');
+    expect(await dgiiXsdErrors('31', xml)).toEqual([]);
+  });
+
+  it('is accepted together with global discounts and surcharges', async () => {
+    const { xml } = generateEcfXml(
+      invoice('31', [BEER({ ...discounts })], {
+        adjustments: [
+          {
+            kind: 'discount',
+            description: 'Cortesía',
+            tax: 'itbis18',
+            mode: 'percent',
+            value: '10',
+          },
+        ],
+      }),
+    );
+
+    // 500 − 50 = 450 by the line; the global 10% is of 450.
+    expect(textOf(xml, 'MontoDescuentooRecargo')).toBe('45.00');
+    expect(textOf(xml, 'MontoGravadoI1')).toBe('405.00');
+    expect(await dgiiXsdErrors('31', xml)).toEqual([]);
+  });
+
+  it.each([
+    [
+      'a type 43',
+      invoice('43', [{ ...unsignedInvoice('43').lines[0]!, ...discounts }]),
+      'lines.0.discount',
+    ],
+    [
+      'a discount of more than the line, which no surcharge pays for',
+      invoice('31', [
+        BEER({
+          discount: { mode: 'amount', value: '500.01' },
+          surcharge: { mode: 'amount', value: '100' },
+        }),
+      ]),
+      'lines.0.discount.value',
+    ],
+    [
+      'a percentage discount over 100%',
+      invoice('31', [BEER({ discount: { mode: 'percent', value: '100.01' } })]),
+      'lines.0.discount.value',
+    ],
+    [
+      'a percentage surcharge over 999.99%',
+      invoice('31', [BEER({ surcharge: { mode: 'percent', value: '1000' } })]),
+      'lines.0.surcharge.value',
+    ],
+    [
+      'a discount of nothing',
+      invoice('31', [BEER({ discount: { mode: 'amount', value: '0' } })]),
+      'lines.0.discount.value',
+    ],
+    [
+      'a discount that takes the tip to nothing',
+      invoice('31', [BEER({ discount: { mode: 'percent', value: '100' }, legalTip: true })]),
+      'lines.0.legalTip',
+    ],
+  ])('refuses %s', (_case, input, path) => {
+    expect(refusal(input).map((issue) => issue.path)).toContain(path);
+  });
+
+  it('lets a discount equal its line', () => {
+    expect(refusal(invoice('31', [BEER({ discount: { mode: 'amount', value: '500' } })]))).toEqual(
+      [],
+    );
   });
 });

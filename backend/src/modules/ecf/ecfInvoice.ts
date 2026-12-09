@@ -1,10 +1,15 @@
 import {
+  ADJUSTMENT_DESCRIPTION_MAX,
+  ADJUSTMENT_KINDS,
+  ADJUSTMENT_MODES,
   DGII_EMAIL_PATTERN,
   ECF_TYPE_RULES,
   ecfTypeSchema,
   INCOME_TYPES,
   LINE_KINDS,
   LINE_TAXES,
+  MAX_ADJUSTMENTS,
+  maxPercent,
   MODIFICATIONS,
   rncSchema,
   XML_INVALID_CHARACTERS,
@@ -12,6 +17,7 @@ import {
   type Presence,
 } from '@billingsoft/shared';
 import { z } from 'zod';
+import { computeTotals, EXEMPT_INDICATOR, indicatorOf } from './totals';
 
 /**
  * The normalized internal invoice that e-CF XML is generated from (BILLINGSOFT_ARCHITECTURE.md
@@ -64,6 +70,15 @@ const ncf = z
     'must be an NCF: E (13 characters), B (11), A or P (19)',
   );
 
+/**
+ * The discount or surcharge of one line (`DescuentoMonto`, `RecargoMonto`): a percentage of the
+ * line's amount, or an amount in the invoice's price terms.
+ */
+const lineAdjustmentSchema = z.object({
+  mode: z.enum(ADJUSTMENT_MODES),
+  value: decimal(2).refine(isPositive, 'must be greater than zero'),
+});
+
 const lineSchema = z.object({
   name: text(80),
   description: text(1000).optional(),
@@ -78,7 +93,121 @@ const lineSchema = z.object({
    * the rates depend on the legal case, so the caller states the amounts.
    */
   withholding: z.object({ itbis: decimal(2).optional(), isr: decimal(2).optional() }).optional(),
+  /** The legal tip (additional tax 001) is charged on this line. */
+  legalTip: z.boolean().optional(),
+  /** Taken off this line's amount; at most that amount. */
+  discount: lineAdjustmentSchema.optional(),
+  /** Added to this line's amount. */
+  surcharge: lineAdjustmentSchema.optional(),
 });
+
+/** A global discount or surcharge (`DescuentoORecargo`); its rules are checked with the invoice's. */
+const adjustmentSchema = z.object({
+  kind: z.enum(ADJUSTMENT_KINDS),
+  description: text(ADJUSTMENT_DESCRIPTION_MAX),
+  /** The tax category of the lines it affects (`IndicadorFacturacionDescuentooRecargo`). */
+  tax: z.enum(LINE_TAXES),
+  mode: z.enum(ADJUSTMENT_MODES),
+  /** A percentage (`ValorDescuentooRecargo`), or an amount (`MontoDescuentooRecargo`). */
+  value: decimal(2).refine(isPositive, 'must be greater than zero'),
+});
+
+type Issue = (path: (string | number)[], message: string) => void;
+
+/**
+ * What the legal tip, the prices that include ITBIS and the discounts and surcharges may be, per
+ * "Formato e-CF" and the law (docs/DOCUMENT_CHARGES_PLAN.md says where each rule comes from).
+ */
+function checkCharges(
+  invoice: {
+    type: z.infer<typeof ecfTypeSchema>;
+    payment: { type: string };
+    pricesIncludeTax?: boolean;
+    adjustments?: z.infer<typeof adjustmentSchema>[];
+    lines: z.infer<typeof lineSchema>[];
+  },
+  issue: Issue,
+): void {
+  const { type, lines, pricesIncludeTax, adjustments = [] } = invoice;
+  const rules = ECF_TYPE_RULES[type];
+  const taxes = new Set(lines.map((line) => line.tax));
+  const tipped = lines.flatMap((line, index) => (line.legalTip ? [index] : []));
+
+  if (pricesIncludeTax && !rules.pricesIndicator) {
+    issue(['pricesIncludeTax'], `does not apply to type ${type}`);
+  }
+
+  for (const index of tipped) {
+    const path = ['lines', index, 'legalTip'];
+    if (!rules.additionalTaxes) issue(path, `does not apply to type ${type}`);
+    // DGII's formula divides by "ITBIS tasa 1" when prices include ITBIS.
+    else if (pricesIncludeTax && lines[index]!.tax !== 'itbis18') {
+      issue(path, 'must be on a line taxed at ITBIS 18% when prices include ITBIS');
+    }
+  }
+  // Reglamento 258-93, art. 49: no tip is charged on what is offered free.
+  if (tipped.length > 0 && invoice.payment.type === 'free') {
+    issue(['payment', 'type'], 'cannot be free on a document with the legal tip');
+  }
+
+  if (adjustments.length > 0 && !rules.adjustments) {
+    issue(['adjustments'], `does not apply to type ${type}`);
+  }
+  // A line's own discount and surcharge belong to the same format section as the global ones.
+  const adjustedLines = lines.flatMap((line, index) =>
+    line.discount || line.surcharge ? [index] : [],
+  );
+  for (const index of adjustedLines) {
+    for (const kind of ADJUSTMENT_KINDS) {
+      const adjustment = lines[index]![kind];
+      if (!adjustment) continue;
+      const path = ['lines', index, kind];
+      if (!rules.adjustments) issue(path, `does not apply to type ${type}`);
+      else if (adjustment.mode === 'percent' && Number(adjustment.value) > maxPercent(kind)) {
+        issue([...path, 'value'], `cannot exceed ${maxPercent(kind)}%`);
+      }
+    }
+  }
+  adjustments.forEach((adjustment, index) => {
+    const path = ['adjustments', index];
+    if (!taxes.has(adjustment.tax)) issue([...path, 'tax'], 'names a tax category no line has');
+    if (adjustment.mode === 'percent') {
+      const limit = maxPercent(adjustment.kind);
+      if (Number(adjustment.value) > limit) issue([...path, 'value'], `cannot exceed ${limit}%`);
+    } else if (taxes.size > 1) {
+      // "Formato e-CF", section D: with several tax categories the value is a percentage.
+      issue([...path, 'mode'], 'must be a percentage when lines have several tax categories');
+    }
+  });
+  // DGII spreads a global discount over the lines by their share of the items: one tax category
+  // keeps that unambiguous.
+  if (tipped.length > 0 && adjustments.length > 0 && taxes.size > 1) {
+    issue(
+      ['adjustments'],
+      'cannot be combined with the legal tip when lines have several tax categories',
+    );
+  }
+
+  // An adjustment naming a category no line has is already refused; amounts need valid ones.
+  if (adjustments.some((adjustment) => !taxes.has(adjustment.tax))) return;
+  if (tipped.length === 0 && adjustments.length === 0 && adjustedLines.length === 0) return;
+  const totals = computeTotals(lines, { pricesIncludeTax, adjustments });
+  // A discount is at most its line's amount: a surcharge on the line does not pay for it.
+  for (const index of adjustedLines) {
+    const { discount, gross } = totals.lines[index]!;
+    if (discount?.gt(gross)) issue(['lines', index, 'discount', 'value'], 'cannot exceed the line');
+  }
+  const negative = new Set([
+    ...totals.itbisRates.filter(({ base }) => base.lt(0)).map(({ indicator }) => indicator),
+    ...(totals.exemptTotal?.lt(0) ? [EXEMPT_INDICATOR] : []),
+  ]);
+  const overdrawn = adjustments.findIndex(({ tax }) => negative.has(indicatorOf(tax)));
+  if (overdrawn >= 0)
+    issue(['adjustments', overdrawn, 'value'], 'takes its tax category below zero');
+  if (totals.legalTip?.lte(0)) {
+    issue(['lines', tipped[0]!, 'legalTip'], 'comes to nothing: the tip is below DOP 0.01');
+  }
+}
 
 export const ecfInvoiceSchema = z
   .object({
@@ -96,6 +225,10 @@ export const ecfInvoiceSchema = z
       z.object({ type: z.literal('credit'), dueOn: calendarDate }),
       z.object({ type: z.literal('free') }),
     ]),
+    /** The unit prices include ITBIS (`IndicadorMontoGravado` 1); by default they exclude it. */
+    pricesIncludeTax: z.boolean().optional(),
+    /** Global discounts and surcharges, each on one tax category. */
+    adjustments: z.array(adjustmentSchema).max(MAX_ADJUSTMENTS).optional(),
     issuer: z.object({
       rnc: rncSchema,
       tradeName: text(150).optional(),
@@ -180,6 +313,8 @@ export const ecfInvoiceSchema = z
         issue([...path, 'withholding', 'itbis'], 'must be 0 on an exempt line');
       }
     });
+
+    checkCharges(invoice, issue);
 
     check(['buyer'], rules.buyer.presence, invoice.buyer);
     if (invoice.buyer) {

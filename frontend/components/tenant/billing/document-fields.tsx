@@ -1,8 +1,13 @@
 'use client';
 
 import {
+  ADJUSTMENT_KINDS,
+  ADJUSTMENT_MODES,
   ECF_TYPE_RULES,
   INCOME_TYPES,
+  LEGAL_TIP_RATE,
+  type AdjustmentKind,
+  type AdjustmentMode,
   type EcfType,
   type EcfTypeRules,
   type IncomeType,
@@ -16,11 +21,20 @@ import { useTranslations } from 'next-intl';
 import { useEffect } from 'react';
 import { useFieldArray, useFormContext } from 'react-hook-form';
 import { FormField, SelectField } from '@/components/auth/form-parts';
+import { ChargesFields, type AdjustmentValues } from '@/components/tenant/billing/document-charges';
 import { Button } from '@/components/ui/button';
 import { useTenantSession } from '@/components/tenant/tenant-session';
 import { listErrorMessage } from '@/lib/use-api-form';
 
 const PAYMENT_TYPES = ['cash', 'credit', 'free'] as const;
+
+/** A line's discount or surcharge as the form holds it: how it is expressed, and a blank value for none. */
+export interface LineAdjustmentValues {
+  mode: AdjustmentMode;
+  value: string;
+}
+
+const blankLineAdjustment = (): LineAdjustmentValues => ({ mode: 'percent', value: '' });
 
 /** A line as the form holds it: what the user typed, blank where nothing is. */
 export interface LineValues {
@@ -29,7 +43,11 @@ export interface LineValues {
   quantity: string;
   unitPrice: string;
   tax: LineTax;
+  /** The legal tip is charged on it. */
+  legalTip: boolean;
   withholding: { itbis: string; isr: string };
+  discount: LineAdjustmentValues;
+  surcharge: LineAdjustmentValues;
 }
 
 /** What every document's form holds, whatever else it asks. */
@@ -37,11 +55,20 @@ export interface DocumentFieldValues {
   type: EcfType;
   incomeType?: IncomeType;
   payment: { type: (typeof PAYMENT_TYPES)[number]; dueOn?: string };
+  /** The unit prices include ITBIS. */
+  pricesIncludeTax: boolean;
+  adjustments: AdjustmentValues[];
   lines: LineValues[];
 }
 
-/** An empty line, kinded as `type` first admits and taxed as `defaultTax`, where it admits it. */
-export function newLine(type: EcfType, defaultTax: LineTax): LineValues {
+/**
+ * An empty line, kinded as `type` first admits, taxed as the Organization's `defaultTax` where the
+ * type admits it, and carrying the legal tip if the Organization's default says so.
+ */
+export function newLine(
+  type: EcfType,
+  { defaultTax, legalTip }: { defaultTax: LineTax; legalTip: boolean },
+): LineValues {
   const { lineKinds, lineTaxes } = ECF_TYPE_RULES[type];
   return {
     name: '',
@@ -49,19 +76,64 @@ export function newLine(type: EcfType, defaultTax: LineTax): LineValues {
     quantity: '1',
     unitPrice: '',
     tax: lineTaxes.includes(defaultTax) ? defaultTax : lineTaxes[0]!,
+    legalTip,
     withholding: { itbis: '', isr: '' },
+    discount: blankLineAdjustment(),
+    surcharge: blankLineAdjustment(),
   };
 }
 
 /** A line of an issued document, as the form holds it: where a note on it starts. */
-export const lineFrom = ({ withholding, ...line }: IssuedLine): LineValues => ({
+export const lineFrom = ({
+  withholding,
+  legalTip,
+  discount,
+  surcharge,
+  ...line
+}: IssuedLine): LineValues => ({
   ...line,
+  legalTip: legalTip ?? false,
   withholding: { itbis: withholding?.itbis ?? '', isr: withholding?.isr ?? '' },
+  discount: discount ?? blankLineAdjustment(),
+  surcharge: surcharge ?? blankLineAdjustment(),
 });
 
 /** Whether a line of a type with `rules` states what it withholds of `tax`. */
 const withholds = (rules: EcfTypeRules, tax: 'itbis' | 'isr') =>
   rules.withholding.lines !== 'forbidden' && rules.withholding[tax] !== 'forbidden';
+
+/**
+ * The discount or the surcharge of line `index`, where the type admits them: expressed as a
+ * percentage of the line or as an amount (with ITBIS if the prices include it), blank for none.
+ */
+function LineAdjustmentFields({ index, kind }: { index: number; kind: AdjustmentKind }) {
+  const t = useTranslations('tenant.documentForm');
+  const tEcf = useTranslations('ecf');
+  const {
+    register,
+    formState: { errors },
+  } = useFormContext<DocumentFieldValues>();
+  const fieldErrors = errors.lines?.[index]?.[kind];
+  return (
+    <div className="grid gap-4 sm:col-span-3 sm:grid-cols-[2fr_1fr]">
+      <SelectField
+        label={t(kind === 'discount' ? 'lineDiscount' : 'lineSurcharge')}
+        {...register(`lines.${index}.${kind}.mode`)}
+        options={ADJUSTMENT_MODES.map((value) => ({
+          value,
+          label: tEcf(`adjustmentModes.${value}`),
+        }))}
+        error={fieldErrors?.mode?.message}
+      />
+      <FormField
+        label={t(kind === 'discount' ? 'lineDiscountValue' : 'lineSurchargeValue')}
+        inputMode="decimal"
+        {...register(`lines.${index}.${kind}.value`)}
+        error={fieldErrors?.value?.message}
+      />
+    </div>
+  );
+}
 
 /**
  * The fields of a document of any type, as its rules (shared/src/ecfTypes.ts) shape them: its
@@ -85,7 +157,8 @@ export function DocumentFields() {
   const type = watch('type');
   const rules = ECF_TYPE_RULES[type];
   const paymentType = watch('payment.type');
-  const { defaultTax } = useTenantSession().organization;
+  const organization = useTenantSession().organization;
+  const pricesIncludeTax = watch('pricesIncludeTax');
 
   // A type changed to one that admits less: keep every choice within what it admits.
   useEffect(() => {
@@ -94,8 +167,12 @@ export function DocumentFields() {
       if (!rules.lineKinds.includes(line.kind)) {
         setValue(`lines.${index}.kind`, rules.lineKinds[0]!);
       }
+      if (!rules.adjustments) {
+        for (const kind of ADJUSTMENT_KINDS) setValue(`lines.${index}.${kind}`, blankLineAdjustment());
+      }
     });
     if (!rules.credit && getValues('payment.type') === 'credit') setValue('payment.type', 'cash');
+    if (!rules.adjustments) setValue('adjustments', []);
   }, [rules, getValues, setValue]);
 
   /** The hint of a withheld amount: optional, or nothing when required. */
@@ -172,7 +249,7 @@ export function DocumentFields() {
               />
               <div className="sm:col-span-2">
                 <FormField
-                  label={t('unitPrice')}
+                  label={pricesIncludeTax ? t('unitPriceWithTax') : t('unitPrice')}
                   inputMode="decimal"
                   {...register(`lines.${index}.unitPrice`)}
                   error={lineErrors?.unitPrice?.message}
@@ -185,6 +262,25 @@ export function DocumentFields() {
                 options={rules.lineTaxes.map((value) => ({ value, label: tEcf(`taxes.${value}`) }))}
                 error={lineErrors?.tax?.message}
               />
+              {rules.adjustments &&
+                ADJUSTMENT_KINDS.map((kind) => (
+                  <LineAdjustmentFields key={kind} index={index} kind={kind} />
+                ))}
+              {rules.additionalTaxes && (
+                <label className="flex items-center gap-2 text-sm sm:col-span-6">
+                  <input
+                    type="checkbox"
+                    className="size-4"
+                    {...register(`lines.${index}.legalTip`)}
+                  />
+                  {t('legalTipLine', { rate: LEGAL_TIP_RATE })}
+                </label>
+              )}
+              {lineErrors?.legalTip?.message && (
+                <p className="text-sm text-destructive sm:col-span-6">
+                  {lineErrors.legalTip.message}
+                </p>
+              )}
               {withholds(rules, 'itbis') && (
                 <div className="sm:col-span-3">
                   <FormField
@@ -230,7 +326,7 @@ export function DocumentFields() {
           type="button"
           variant="outline"
           className="h-11 self-start"
-          onClick={() => append(newLine(type, defaultTax))}
+          onClick={() => append(newLine(type, organization))}
         >
           <Plus aria-hidden />
           {t('addLine')}
@@ -239,6 +335,8 @@ export function DocumentFields() {
           <p className="text-sm text-destructive">{listErrorMessage(errors.lines)}</p>
         )}
       </section>
+
+      <ChargesFields rules={rules} />
     </>
   );
 }

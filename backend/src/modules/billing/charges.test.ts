@@ -471,15 +471,78 @@ describe('a partner’s charge', () => {
     ]);
   });
 
-  it('leaves a customer added during a cycle out of that cycle’s charge, even when it is made late', async () => {
+  it('leaves a customer added after the cycle began out of that cycle’s charge, even when it is made late', async () => {
     const partner = await organization('partner');
-    // Added at the start of today’s cycle, before the run made its charge.
-    await customerOf(partner, 'pro', {}, STARTED_TODAY);
+    // Added an hour after the partner’s plan started, before the run made its charge.
+    await customerOf(partner, 'pro', {}, '2026-11-13T13:00:00Z');
 
     await generate(partner);
 
     const charge = await BillingCharge.findOne({ subjectId: partner }).lean();
     expect(charge!.lines.map((line) => line.amount)).toEqual([1500]);
+  });
+
+  it('puts in the first charge every customer the partner had when it started to pay, the same day included', async () => {
+    const partner = await organization('partner');
+    await customerOf(partner, 'essential', {}, '2026-10-01T12:00:00Z');
+    // Added the day the partner started, an hour before it did.
+    await customerOf(partner, 'essential', {}, '2026-11-13T11:00:00Z');
+
+    await generate(partner);
+
+    const charge = await BillingCharge.findOne({ subjectId: partner }).lean();
+    expect(charge!.lines.map((line) => [line.quantity, line.amount])).toEqual([
+      [1, 1500],
+      [2, 665],
+    ]);
+  });
+
+  it('makes a partner’s month one charge: the fee, what it had in full, what it added prorated, and those in full', async () => {
+    // Started today (13 November) with two customers; three were added on the 15th and four on the 29th.
+    const partner = await organization('partner');
+    await customerOf(partner, 'essential');
+    await customerOf(partner, 'essential');
+    await generate(partner);
+    const prorated = (days: number, amount: number) => ({
+      plan: 'essential',
+      days,
+      cycleDays: 30,
+      amount,
+      since: new Date(),
+    });
+    for (const [added, days, amount] of [
+      ['2026-11-15T14:00:00Z', 28, 310.33],
+      ['2026-11-15T15:00:00Z', 28, 310.33],
+      ['2026-11-15T16:00:00Z', 28, 310.33],
+      ['2026-11-29T14:00:00Z', 14, 155.17],
+      ['2026-11-29T15:00:00Z', 14, 155.17],
+      ['2026-11-29T16:00:00Z', 14, 155.17],
+      ['2026-11-29T17:00:00Z', 14, 155.17],
+    ] as const) {
+      const id = await customerOf(partner, 'essential', {}, added);
+      await Organization.collection.updateOne(
+        { _id: id },
+        { $set: { pendingProration: prorated(days, amount) } },
+      );
+    }
+    clock.advance(31 * 24 * 60 * 60 * 1000);
+    const later = await operatorClient(app, 'later@billingsoft.net');
+
+    await later.post('/billing/charges/run');
+
+    const charges = await BillingCharge.find({ subjectId: partner }).sort({ cycleIndex: 1 }).lean();
+    expect(charges).toHaveLength(2);
+    const lines = charges[1]!.lines.map((line) => [line.kind, line.quantity, line.amount]);
+    expect(lines).toHaveLength(4);
+    expect(lines).toEqual(
+      expect.arrayContaining([
+        ['plan', 1, 1500],
+        ['plan', 9, 2992.5],
+        ['plan', 3, 930.99],
+        ['plan', 4, 620.68],
+      ]),
+    );
+    expect(await BillingCharge.countDocuments({ organizationId: partner })).toBe(2);
   });
 
   it('carries the extras of every customer’s last cycle by the price of each, and a customer on a contract is charged the partner’s price for it', async () => {
@@ -988,14 +1051,9 @@ describe('the extras of a plan that ends or is replaced', () => {
     expect(summary.created).toBe(1);
     expect(charge).toMatchObject({ organizationId: id, kind: 'settlement', period: '2026-11' });
     // 325 in November, 25 beyond the 300 included, at RD$4.75.
-    expect(charge!.lines).toEqual([
-      expect.objectContaining({
-        kind: 'overage',
-        quantity: 25,
-        amount: 118.75,
-        description: expect.stringContaining('(01/11/2026 al 13/11/2026)'),
-      }),
-    ]);
+    expect(charge!.lines).toHaveLength(1);
+    expect(charge!.lines[0]).toMatchObject({ kind: 'overage', quantity: 25, amount: 118.75 });
+    expect(charge!.lines[0]!.description).toContain('(01/11/2026 al 13/11/2026)');
     expect((await Organization.findById(id))!.closedContracts).toHaveLength(0);
   });
 

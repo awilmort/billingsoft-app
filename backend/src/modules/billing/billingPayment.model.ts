@@ -35,8 +35,22 @@ const billingPaymentSchema = new Schema(
   {
     organizationId: { type: Schema.Types.ObjectId, ref: 'Organization', required: true },
     chargeId: { type: Schema.Types.ObjectId, ref: 'BillingCharge', required: true },
-    /** Pesos received, ITBIS included. */
+    /** Pesos received, ITBIS included, and the card fee with it when it was paid by card. */
     amount: { type: Number, required: true, min: 0.01 },
+    /**
+     * The processing fee a card payment carried, which the customer pays: a line of the e-CF of its
+     * own (`net`, before ITBIS) and `gross` of what was received. It pays nothing of the charge:
+     * what the payment applies to it is `amount − gross`.
+     */
+    cardFee: {
+      type: new Schema(
+        {
+          net: { type: Number, required: true, min: 0.01 },
+          gross: { type: Number, required: true, min: 0.01 },
+        },
+        { _id: false },
+      ),
+    },
     paidAt: { type: Date, required: true },
     method: { type: String, enum: PAYMENT_METHODS, required: true },
     reference: { type: String, trim: true, maxlength: 100 },

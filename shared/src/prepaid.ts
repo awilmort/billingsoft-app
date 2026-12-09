@@ -40,13 +40,11 @@ export const PARTNER_TRIAL_MAX_DOCUMENTS = 20;
 export const PARTNER_TRIAL_MAX_DOCUMENTS_PER_TENANT = 10;
 
 /**
- * A customer a partner adds part-way through the partner's cycle is charged for the days left in
- * it, prorated: at once, in a charge of its own, when `PRORATION_MIN_DAYS` or more are left, and on
- * the partner's next monthly charge when fewer are. Its full plan starts with that next charge,
- * and it has all the transactions of its plan from the day it is added, as the partner's cycle is
- * the one they are counted in.
+ * How many customers for testing a partner may have at once (`sandbox`): free, only in DGII's test
+ * environment, with a placeholder RNC. Not counted among the customers a partner pays for, nor in
+ * the limit of a partner's trial.
  */
-export const PRORATION_MIN_DAYS = 15;
+export const PARTNER_MAX_SANDBOXES = 5;
 
 /** The fewest and the most transactions one pack holds. A card payment has a fixed cost of its own. */
 export const MIN_PACK_TRANSACTIONS = 20;

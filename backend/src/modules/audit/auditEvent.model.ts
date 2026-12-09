@@ -19,6 +19,7 @@ export const AUDIT_ACTIONS = [
   'contingency.ended',
   'contingency.regularized',
   'partner.organization_created',
+  'partner.organization_deleted',
   'partner.organization_updated',
   'organization.signed_up',
   'subscription.changed',

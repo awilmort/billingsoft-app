@@ -22,6 +22,7 @@ import {
   newLine,
   type DocumentFieldValues,
 } from '@/components/tenant/billing/document-fields';
+import { DocumentPreviewCard } from '@/components/tenant/billing/document-preview';
 import { DOCUMENTS_QUERY_KEY } from '@/components/tenant/billing/documents';
 import { useTenantSession } from '@/components/tenant/tenant-session';
 import { Button } from '@/components/ui/button';
@@ -45,7 +46,7 @@ export function InvoiceForm() {
   const tTypes = useTranslations('ecf.types');
   const router = useRouter();
   const queryClient = useQueryClient();
-  const { defaultTax } = useTenantSession().organization;
+  const organization = useTenantSession().organization;
   const { form, error, submitWith, pending } = useApiForm<InvoiceValues, IssueInvoice>(
     issueInvoiceRequestSchema,
     {
@@ -54,7 +55,9 @@ export function InvoiceForm() {
         customerId: '',
         incomeType: '01',
         payment: { type: 'cash', dueOn: '' },
-        lines: [newLine('31', defaultTax)],
+        pricesIncludeTax: organization.pricesIncludeTax,
+        adjustments: [],
+        lines: [newLine('31', organization)],
       },
       shouldUnregister: true,
     },
@@ -120,6 +123,7 @@ export function InvoiceForm() {
           </section>
 
           <DocumentFields />
+          <DocumentPreviewCard schema={issueInvoiceRequestSchema} send={api.previewInvoice} />
 
           <Button type="submit" size="lg" className="h-11 self-start" disabled={pending}>
             {pending && <Loader2 className="animate-spin" aria-hidden />}

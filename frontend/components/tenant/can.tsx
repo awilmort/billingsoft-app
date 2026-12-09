@@ -47,6 +47,20 @@ export function RequirePermission({
   );
 }
 
+/** A page of a partner's own: an explanation instead when this Organization is not a partner. */
+export function RequirePartner({ children }: { children: ReactNode }) {
+  const t = useTranslations('tenant.notPartner');
+  const { organization } = useTenantSession();
+  if (organization.isPartner) return children;
+  return (
+    <section className="flex max-w-md flex-col gap-2 rounded-xl border bg-card p-6">
+      <ShieldAlert className="size-6 text-warning" aria-hidden />
+      <h1 className="text-lg font-semibold">{t('title')}</h1>
+      <p className="text-sm text-muted-foreground">{t('description')}</p>
+    </section>
+  );
+}
+
 /** A page of the API, which not every plan includes: an explanation instead when this one does not. */
 export function RequireApiAccess({ children }: { children: ReactNode }) {
   const t = useTranslations('tenant.noApiAccess');

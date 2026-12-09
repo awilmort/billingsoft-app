@@ -1,6 +1,13 @@
 import { z } from 'zod';
-import { dgiiEnvironmentSchema, ecfTypeSchema, type EcfType } from './dgii';
-import { documentFields, checkTypeRules, documentDetailSchema } from './documents';
+import { dgiiEnvironmentSchema, ECF_TYPES, ecfTypeSchema, type EcfType } from './dgii';
+import {
+  checkTypeRules,
+  decimalSchema,
+  documentAmountsSchema,
+  documentDetailSchema,
+  documentFields,
+  documentTotalsSchema,
+} from './documents';
 import { ecfEmailSchema, ecfTextSchema } from './ecf';
 import { ECF_TYPE_RULES, MODIFICATIONS, type Modification } from './ecfTypes';
 import { blankToAbsent } from './forms';
@@ -70,8 +77,25 @@ export const apiReferenceSchema = z.object({
  * every type is issued from (BILLINGSOFT_ARCHITECTURE.md §3.2), validated against the type's
  * rules. Dated today; the issuer is the Organization; the e-NCF comes from its ranges.
  */
-export function apiDocumentRequestSchema(route: DocumentRoute) {
-  const { types, default: defaultType } = DOCUMENT_ROUTES[route];
+export const apiDocumentRequestSchema = (route: DocumentRoute) =>
+  documentRequestSchema(DOCUMENT_ROUTES[route]);
+
+/**
+ * The payload of `POST /v1/documents/preview`: any type, so the same body a point of sale will
+ * issue can be previewed first. `type` is required.
+ */
+export const apiDocumentPreviewRequestSchema = documentRequestSchema({
+  types: ECF_TYPES,
+  default: undefined,
+});
+
+function documentRequestSchema({
+  types,
+  default: defaultType,
+}: {
+  types: readonly EcfType[];
+  default: EcfType | undefined;
+}) {
   const typeSchema = z.enum(types as readonly [EcfType, ...EcfType[]], {
     error: `type must be one of ${types.join(', ')}.`,
   });
@@ -82,6 +106,11 @@ export function apiDocumentRequestSchema(route: DocumentRoute) {
       reference: apiReferenceSchema.optional(),
       /** Your identifier for it (the POS ticket number): see `GET /v1/documents?externalRef=`. */
       externalRef: blankToAbsent(documentExternalRefSchema),
+      /**
+       * The `totals.total` you charged or showed: when BillingSoft's differs, nothing is issued and
+       * the answer is 409 `TOTAL_MISMATCH` with its totals.
+       */
+      expectedTotal: blankToAbsent(decimalSchema(2, 'Ingrese un monto con hasta 2 decimales.')),
       ...documentFields,
     })
     .superRefine((document, ctx) => {
@@ -118,6 +147,10 @@ export const apiDocumentResponseSchema = z.object({
   externalRef: z.string().optional(),
   /** `MontoTotal`, DOP. */
   total: z.string(),
+  /** What the total is made of, with the legal tip apart: DOP. */
+  totals: documentTotalsSchema,
+  /** Each line's amount, with its discount and surcharge, and each global adjustment: DOP. */
+  ...documentAmountsSchema.shape,
   /** Printed under the QR code. */
   securityCode: z.string(),
   /**

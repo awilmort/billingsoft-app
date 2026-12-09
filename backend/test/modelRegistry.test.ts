@@ -2,6 +2,10 @@ import { readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import mongoose, { Schema } from 'mongoose';
 import { beforeAll, describe, expect, it } from 'vitest';
+import {
+  KEPT_MODELS_NAMING_AN_ORGANIZATION,
+  PURGED_GLOBAL_MODELS,
+} from '../src/db/purgeOrganization';
 import { isRetained } from '../src/modules/documents/retention';
 import { isTenantScoped, tenantScopedPlugin } from '../src/tenancy/tenantScopedPlugin';
 
@@ -160,6 +164,23 @@ describe('every application model', () => {
     });
 
     expect(problems).toEqual([]);
+  });
+
+  it('is removed with a customer for testing, or deliberately kept: none is forgotten when one is deleted', () => {
+    const problems = models
+      .filter(
+        (model) =>
+          model.schema.path('organizationId') &&
+          !isTenantScoped(model.schema) &&
+          !(PURGED_GLOBAL_MODELS as readonly string[]).includes(model.modelName) &&
+          !(KEPT_MODELS_NAMING_AN_ORGANIZATION as readonly string[]).includes(model.modelName),
+      )
+      .map((model) => `${model.modelName} names an Organization and is neither purged nor kept`);
+
+    expect(problems).toEqual([]);
+    for (const name of [...PURGED_GLOBAL_MODELS, ...KEPT_MODELS_NAMING_AN_ORGANIZATION]) {
+      expect(models.map((model) => model.modelName)).toContain(name);
+    }
   });
 
   it('includes tenant-scoped models, so the check above is not vacuous', () => {

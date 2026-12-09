@@ -25,6 +25,8 @@ import {
   newLine,
   type DocumentFieldValues,
 } from '@/components/tenant/billing/document-fields';
+import { adjustmentFrom } from '@/components/tenant/billing/document-charges';
+import { DocumentPreviewCard } from '@/components/tenant/billing/document-preview';
 import { DOCUMENTS_QUERY_KEY } from '@/components/tenant/billing/documents';
 import { QueryStatus } from '@/components/tenant/billing/loading';
 import { usePermission, useTenantSession } from '@/components/tenant/tenant-session';
@@ -78,7 +80,7 @@ function NoteOn({ original, type }: { original: DocumentDetail; type: NoteType }
   const router = useRouter();
   const queryClient = useQueryClient();
   const mayVoid = usePermission('billing.invoices.void');
-  const { defaultTax } = useTenantSession().organization;
+  const organization = useTenantSession().organization;
   const { creditNote } = ECF_TYPE_RULES[type];
   const { form, error, submitWith, pending } = useApiForm<NoteValues, IssueNote>(
     issueNoteRequestSchema,
@@ -89,7 +91,12 @@ function NoteOn({ original, type }: { original: DocumentDetail; type: NoteType }
         reason: '',
         incomeType: original.incomeType ?? '01',
         payment: { type: 'cash', dueOn: '' },
-        lines: creditNote ? original.lines.map(lineFrom) : [newLine(type, defaultTax)],
+        pricesIncludeTax: creditNote
+          ? (original.pricesIncludeTax ?? false)
+          : organization.pricesIncludeTax,
+        // A credit note starts as the document was, discounts and surcharges included.
+        adjustments: creditNote ? original.adjustments.map(adjustmentFrom) : [],
+        lines: creditNote ? original.lines.map(lineFrom) : [newLine(type, organization)],
       },
       shouldUnregister: true,
     },
@@ -167,6 +174,10 @@ function NoteOn({ original, type }: { original: DocumentDetail; type: NoteType }
           </section>
 
           <DocumentFields />
+          <DocumentPreviewCard
+            schema={issueNoteRequestSchema}
+            send={(request) => api.previewNote(original.id, request)}
+          />
 
           <Button type="submit" size="lg" className="h-11 self-start" disabled={pending}>
             {pending && <Loader2 className="animate-spin" aria-hidden />}

@@ -11,11 +11,37 @@ export const INCOME_TYPES = ['01', '02', '03', '04', '05', '06'] as const;
 export type IncomeType = (typeof INCOME_TYPES)[number];
 
 /**
- * How a line is taxed (DGII's `IndicadorFacturacion`): ITBIS at 18%, 16% or 0%, or exempt.
- * Prices exclude ITBIS.
+ * How a line is taxed (DGII's `IndicadorFacturacion`): ITBIS at 18%, 16% or 0%, or exempt. A
+ * document's prices exclude ITBIS, or include it when it says so (`IndicadorMontoGravado`).
  */
 export const LINE_TAXES = ['itbis18', 'itbis16', 'itbis0', 'exempt'] as const;
 export type LineTax = (typeof LINE_TAXES)[number];
+
+/**
+ * The legal tip (propina legal, Código de Trabajo art. 228): 10% on what is consumed at the
+ * establishment, DGII's additional tax `001` (Tabla I of "Formato e-CF"). It is not ITBIS-taxable
+ * and not the business's income.
+ */
+export const LEGAL_TIP_RATE = 10;
+export const LEGAL_TIP_CODE = '001';
+
+/**
+ * A global discount or surcharge (`DescuentosORecargos`): `discount` lowers and `surcharge` raises
+ * the taxable base of the tax category it names; a `percent` of that base, or an `amount`.
+ */
+export const ADJUSTMENT_KINDS = ['discount', 'surcharge'] as const;
+export type AdjustmentKind = (typeof ADJUSTMENT_KINDS)[number];
+export const ADJUSTMENT_MODES = ['percent', 'amount'] as const;
+export type AdjustmentMode = (typeof ADJUSTMENT_MODES)[number];
+/** DGII admits up to 20 lines in `DescuentosORecargos`, and 45 characters of description. */
+export const MAX_ADJUSTMENTS = 20;
+export const ADJUSTMENT_DESCRIPTION_MAX = 45;
+
+/**
+ * The most a percentage discount or surcharge can be, global or on a line: a discount cannot take
+ * more than everything, a surcharge has DGII's three integer digits and two decimals.
+ */
+export const maxPercent = (kind: AdjustmentKind): number => (kind === 'discount' ? 100 : 999.99);
 
 /** What a line is (DGII's `IndicadorBienoServicio`). */
 export const LINE_KINDS = ['good', 'service'] as const;

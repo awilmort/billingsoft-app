@@ -17,6 +17,7 @@ uses from it:
 | ---------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
 | `frontend/public/brand/billingsoft-logo-horizontal-color.svg`    | The logo on light backgrounds (`<Logo />`)                                           |
 | `frontend/public/brand/billingsoft-logo-horizontal-reversed.svg` | On Forest or dark backgrounds (`<Logo tone="reversed"/>`, footer, Open Graph images) |
+| `frontend/public/brand/billingsoft-symbol-color.svg`             | The symbol alone (`<LogoSymbol />`): the collapsed sidebar                           |
 | `frontend/app/icon.svg`, `favicon.ico`, `apple-icon.png`         | Browser and home-screen icons (Next.js file conventions)                             |
 | `frontend/public/icon-*.png`                                     | Web app manifest icons (`frontend/app/manifest.ts`)                                  |
 

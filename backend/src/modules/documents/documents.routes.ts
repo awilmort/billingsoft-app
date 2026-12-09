@@ -6,6 +6,7 @@ import {
   type DocumentDetail,
   type DocumentFilters,
   type DocumentListResponse,
+  type DocumentPreviewResponse,
   type DocumentResponse,
   type DocumentStatus,
   type DocumentSummary,
@@ -30,7 +31,7 @@ import { renderDocumentPdf } from './documentPdf';
 import { EcfDocument, type EcfDocumentAttributes } from './ecfDocument.model';
 import { visibleDocuments } from './environmentScope';
 import type { Invoicing } from './invoicing.service';
-import { issuedContent } from './issuedContent';
+import { issuedContent, issuedTotals } from './issuedContent';
 import { creditableOn } from './references';
 
 export const DOCUMENTS_PAGE_SIZE = 25;
@@ -76,7 +77,7 @@ export async function toDetail(document: StoredDocument): Promise<DocumentDetail
       : undefined,
     creditableOn(document),
   ]);
-  const { incomeType, lines } = issuedContent(document.xml);
+  const { incomeType, pricesIncludeTax, lines, adjustments } = issuedContent(document.xml);
   return {
     ...toSummary(document),
     securityCode: document.securityCode,
@@ -102,6 +103,9 @@ export async function toDetail(document: StoredDocument): Promise<DocumentDetail
       : undefined,
     incomeType,
     lines,
+    pricesIncludeTax: pricesIncludeTax || undefined,
+    adjustments,
+    totals: issuedTotals(document.xml),
     referencedDocumentId: referenced ? String(referenced._id) : undefined,
     notes: notes.map((note) => {
       const { id, type, encf, issuedOn, total, status } = toSummary(note);
@@ -221,7 +225,7 @@ export const listDocuments: RequestHandler = async (req, res) => {
  * `billing.invoices.void`.
  */
 export function documentsRouter(
-  invoicing: Pick<Invoicing, 'issueNote' | 'submit'>,
+  invoicing: Pick<Invoicing, 'issueNote' | 'previewNote' | 'submit'>,
   documentEvents: Pick<DocumentEvents, 'subscribe'>,
 ) {
   const router = Router();
@@ -297,6 +301,19 @@ export function documentsRouter(
   });
 
   router.post(
+    '/:id/notes/preview',
+    canManage,
+    validateBody(issueNoteRequestSchema),
+    async (req, res) => {
+      const original = await findDocument(String(req.params.id));
+      const body: DocumentPreviewResponse = {
+        preview: await invoicing.previewNote(original, req.body as IssueNote),
+      };
+      res.json(body);
+    },
+  );
+
+  router.post(
     '/:id/notes',
     canManage,
     validateBody(issueNoteRequestSchema),
@@ -324,8 +341,21 @@ export function documentsRouter(
  * `/api/invoices`: issues a document of any type but a note and sends it to DGII (implementation
  * plans 6.1, 8.1). Mounted behind `tenantFromSession`; needs `billing.invoices.manage`.
  */
-export function invoicesRouter(invoicing: Pick<Invoicing, 'issueInvoice'>) {
+export function invoicesRouter(invoicing: Pick<Invoicing, 'issueInvoice' | 'previewInvoice'>) {
   const router = Router();
+
+  // What issuing would state, to show before it is issued: the same rules, nothing issued.
+  router.post(
+    '/preview',
+    requirePermission('billing.invoices.manage'),
+    validateBody(issueInvoiceRequestSchema),
+    async (req, res) => {
+      const body: DocumentPreviewResponse = {
+        preview: await invoicing.previewInvoice(req.body as IssueInvoice),
+      };
+      res.json(body);
+    },
+  );
 
   router.post(
     '/',

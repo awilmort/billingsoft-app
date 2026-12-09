@@ -5,6 +5,7 @@ import {
   INVOICE_TYPES,
   isModifiable,
   issueInvoiceRequestSchema,
+  linesWithTip,
   issueNoteRequestSchema,
   NOTE_MODIFICATIONS,
   NOTE_TYPES,
@@ -271,5 +272,193 @@ describe('documentFiltersSchema', () => {
   ])('refuses %s', (_case, input, path) => {
     const result = documentFiltersSchema.safeParse(input);
     expect(result.error?.issues.map((issue) => issue.path.join('.'))).toEqual([path]);
+  });
+});
+
+describe('the legal tip, prices with ITBIS, and discounts and surcharges', () => {
+  const sale = { ...valid, type: '32', customerId: undefined, payment: { type: 'cash' } };
+  const discount = {
+    kind: 'discount',
+    description: 'Cortesía',
+    tax: 'itbis18',
+    mode: 'percent',
+    value: '10',
+  };
+
+  describe('linesWithTip', () => {
+    it('gives each line the document’s answer, unless the line has its own', () => {
+      const lines: { legalTip?: boolean }[] = [{}, { legalTip: false }, { legalTip: true }];
+
+      expect(linesWithTip({ legalTip: true, lines }).map((l) => l.legalTip)).toEqual([
+        true,
+        false,
+        true,
+      ]);
+      expect(linesWithTip({ lines }).map((l) => l.legalTip)).toEqual([false, false, true]);
+    });
+  });
+
+  it.each([
+    ['the tip on the document', { legalTip: true }],
+    ['the tip on a line', { lines: [{ ...line, legalTip: true }] }],
+    ['prices with ITBIS', { pricesIncludeTax: true }],
+    ['a discount and a surcharge', { adjustments: [discount, { ...discount, kind: 'surcharge' }] }],
+    ['a fixed amount', { adjustments: [{ ...discount, mode: 'amount', value: '50.5' }] }],
+    ['the tip with prices with ITBIS', { legalTip: true, pricesIncludeTax: true }],
+  ])('accepts %s', (_case, changes) => {
+    expect(issueInvoiceRequestSchema.safeParse({ ...sale, ...changes }).success).toBe(true);
+  });
+
+  it.each([
+    ['the tip on a type 41', { type: '41', legalTip: true }, 'legalTip'],
+    [
+      'the tip on a line of a type 46',
+      { type: '46', lines: [{ ...line, tax: 'itbis0', legalTip: true }] },
+      'lines.0.legalTip',
+    ],
+    ['the tip on a free document', { legalTip: true, payment: { type: 'free' } }, 'payment.type'],
+    [
+      'the tip on a line taxed at 16% with prices with ITBIS',
+      { pricesIncludeTax: true, lines: [{ ...line, tax: 'itbis16', legalTip: true }] },
+      'lines.0.legalTip',
+    ],
+    ['prices with ITBIS on a type 44', { type: '44', pricesIncludeTax: true }, 'pricesIncludeTax'],
+    ['discounts on a type 47', { type: '47', adjustments: [discount] }, 'adjustments'],
+    [
+      'a discount on a tax no line has',
+      { adjustments: [{ ...discount, tax: 'exempt' }] },
+      'adjustments.0.tax',
+    ],
+    [
+      'a discount over 100%',
+      { adjustments: [{ ...discount, value: '100.5' }] },
+      'adjustments.0.value',
+    ],
+    [
+      'a fixed amount with lines of several taxes',
+      {
+        lines: [line, { ...line, tax: 'exempt' }],
+        adjustments: [{ ...discount, mode: 'amount' }],
+      },
+      'adjustments.0.mode',
+    ],
+    [
+      'the tip with a discount and lines of several taxes',
+      { legalTip: true, lines: [line, { ...line, tax: 'exempt' }], adjustments: [discount] },
+      'adjustments',
+    ],
+    ['a zero value', { adjustments: [{ ...discount, value: '0' }] }, 'adjustments.0.value'],
+    [
+      'a description over 45 characters',
+      { adjustments: [{ ...discount, description: 'x'.repeat(46) }] },
+      'adjustments.0.description',
+    ],
+  ])('refuses %s', (_case, changes, path) => {
+    expect(refusedPaths(issueInvoiceRequestSchema, { ...sale, ...changes })).toContain(path);
+  });
+
+  it('applies the same rules to a note', () => {
+    const note = {
+      type: '34',
+      modification: 'void',
+      incomeType: '01',
+      payment: { type: 'cash' },
+      lines: [line],
+    };
+
+    expect(issueNoteRequestSchema.safeParse({ ...note, legalTip: true }).success).toBe(true);
+    expect(
+      refusedPaths(issueNoteRequestSchema, { ...note, legalTip: true, payment: { type: 'free' } }),
+    ).toContain('payment.type');
+  });
+});
+
+describe('a line’s own discount and surcharge', () => {
+  const sale = { ...valid, type: '32', customerId: undefined, payment: { type: 'cash' } };
+  const withLine = (changes: Record<string, unknown>) => ({
+    ...sale,
+    lines: [{ ...line, ...changes }],
+  });
+
+  it('accepts a percentage or an amount, for the discount and for the surcharge', () => {
+    const parsed = issueInvoiceRequestSchema.parse(
+      withLine({
+        discount: { mode: 'percent', value: '10' },
+        surcharge: { mode: 'amount', value: '25.5' },
+      }),
+    );
+
+    expect(parsed.lines[0]).toMatchObject({
+      discount: { mode: 'percent', value: '10' },
+      surcharge: { mode: 'amount', value: '25.5' },
+    });
+  });
+
+  it('reads a blank value, as a form leaves it, as none', () => {
+    const parsed = issueInvoiceRequestSchema.parse(
+      withLine({
+        discount: { mode: 'percent', value: '' },
+        surcharge: { mode: 'amount', value: ' ' },
+      }),
+    );
+
+    expect(parsed.lines[0]!.discount).toBeUndefined();
+    expect(parsed.lines[0]!.surcharge).toBeUndefined();
+  });
+
+  it.each([
+    ['a value left out', { discount: { mode: 'percent' } }, 'lines.0.discount.value'],
+    ['a value of zero', { discount: { mode: 'amount', value: '0' } }, 'lines.0.discount.value'],
+    [
+      'three decimals',
+      { surcharge: { mode: 'amount', value: '1.005' } },
+      'lines.0.surcharge.value',
+    ],
+    ['an unknown mode', { discount: { mode: 'fixed', value: '5' } }, 'lines.0.discount.mode'],
+    [
+      'a discount over 100%',
+      { discount: { mode: 'percent', value: '100.5' } },
+      'lines.0.discount.value',
+    ],
+    [
+      'a surcharge over 999.99%',
+      { surcharge: { mode: 'percent', value: '1000' } },
+      'lines.0.surcharge.value',
+    ],
+  ])('refuses %s', (_case, changes, path) => {
+    expect(refusedPaths(issueInvoiceRequestSchema, withLine(changes))).toContain(path);
+  });
+
+  it('admits a surcharge of up to 999.99%, and a discount of 100%', () => {
+    expect(
+      issueInvoiceRequestSchema.safeParse(
+        withLine({
+          discount: { mode: 'percent', value: '100' },
+          surcharge: { mode: 'percent', value: '999.99' },
+        }),
+      ).success,
+    ).toBe(true);
+  });
+
+  it('refuses it on a type whose format has no discounts', () => {
+    expect(
+      refusedPaths(issueInvoiceRequestSchema, {
+        ...sale,
+        type: '47',
+        lines: [{ ...line, tax: 'exempt', discount: { mode: 'percent', value: '10' } }],
+      }),
+    ).toContain('lines.0.discount');
+  });
+
+  it('applies to a note, which carries the discount of the line it credits', () => {
+    const note = {
+      type: '34',
+      modification: 'correctsAmounts',
+      incomeType: '01',
+      payment: { type: 'cash' },
+      lines: [{ ...line, discount: { mode: 'percent', value: '10' } }],
+    };
+
+    expect(issueNoteRequestSchema.safeParse(note).success).toBe(true);
   });
 });

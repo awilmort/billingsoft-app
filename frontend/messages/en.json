@@ -42,7 +42,8 @@
     "certification": "Issuer certification",
     "subscription": "Subscription",
     "billing": "Billing",
-    "acceptInvitation": "Accept invitation"
+    "acceptInvitation": "Accept invitation",
+    "partnerOrganizations": "Organizations"
   },
   "notFound": {
     "title": "Page not found",
@@ -81,6 +82,8 @@
   "shell": {
     "openMenu": "Open menu",
     "closeMenu": "Close menu",
+    "collapseSidebar": "Collapse menu",
+    "expandSidebar": "Expand menu",
     "navigation": "Main navigation",
     "accountMenu": "Account menu",
     "signOut": "Sign out",
@@ -119,7 +122,8 @@
       "contingency": "Contingency",
       "integrations": "Integrations",
       "certification": "Certification",
-      "subscription": "Subscription"
+      "subscription": "Subscription",
+      "partnerOrganizations": "Organizations"
     },
     "home": {
       "greeting": "Hello, {name}",
@@ -177,7 +181,14 @@
       "defaultTax": "Default tax of a new line",
       "save": "Save",
       "saving": "Saving…",
-      "saved": "Settings saved."
+      "saved": "Settings saved.",
+      "documentDefaults": "New invoices",
+      "pricesIncludeTax": "Prices include ITBIS",
+      "legalTip": "Charge the legal tip (10%) on new lines",
+      "legalTipHelp": "Only for restaurants, bars and hotels: what is consumed at the establishment.",
+      "fees": "Saved discounts and surcharges",
+      "feesHelp": "Added to a document with one click. For example, the house courtesy or a packaging charge. The API never uses them on its own: whoever invoices through the API sends them in each request.",
+      "addFee": "Add a saved discount or surcharge"
     },
     "users": {
       "title": "Users",
@@ -255,6 +266,7 @@
       "customer": "Customer",
       "issuedOn": "Issue date",
       "total": "Total",
+      "includesLegalTip": "Includes a legal tip of DOP {amount}",
       "securityCode": "Security code",
       "creditable": "Left for credit notes",
       "printed": "View printed representation (PDF)",
@@ -380,7 +392,40 @@
       "removeLine": "Remove line {number}",
       "itbisWithheld": "ITBIS withheld",
       "isrWithheld": "Income tax withheld",
-      "optional": "Optional."
+      "optional": "Optional.",
+      "unitPriceWithTax": "Unit price (with ITBIS)",
+      "lineDiscount": "Line discount",
+      "lineDiscountValue": "Discount value",
+      "lineSurcharge": "Line surcharge",
+      "lineSurchargeValue": "Surcharge value",
+      "legalTipLine": "Charge the legal tip ({rate}%) on this line",
+      "charges": "Prices, tip and charges",
+      "pricesIncludeTax": "Prices include ITBIS",
+      "pricesIncludeTaxHint": "The system separates the ITBIS from each price. The total can differ by a centavo from the sum of the prices, because DGII rounds the base and the ITBIS.",
+      "legalTipAll": "Charge the legal tip ({rate}%) on all lines",
+      "legalTipHint": "Only for what is consumed at the establishment (restaurants, bars, hotels). It does not apply to takeout or delivery, nor to free services.",
+      "adjustmentsHint": "A discount or surcharge affects one tax category: a percentage of what those lines come to, or a fixed amount (with ITBIS if the prices include it).",
+      "adjustment": "Discount or surcharge {number}",
+      "adjustmentKind": "Kind",
+      "adjustmentDescription": "Description",
+      "adjustmentTax": "Applies to",
+      "adjustmentMode": "Expressed as",
+      "adjustmentValue": "Value",
+      "addAdjustment": "Add discount or surcharge",
+      "addSavedFee": "Add a saved one",
+      "chooseSavedFee": "Choose…",
+      "removeAdjustment": "Remove discount or surcharge {number}",
+      "preview": {
+        "title": "Document total",
+        "incomplete": "Complete the details to see the total.",
+        "calculating": "Calculating…",
+        "failed": "The total could not be calculated.",
+        "taxed": "Taxable subtotal",
+        "exempt": "Exempt subtotal",
+        "itbis": "Total ITBIS",
+        "legalTip": "Legal tip ({rate}%)",
+        "total": "Total"
+      }
     },
     "noteForm": {
       "backToDocument": "Back to the document",
@@ -1014,6 +1059,39 @@
       "buyAction": "Buy transactions",
       "trialLimit": "You are reaching the {limit} documents of the free trial in production. Subscribe to keep issuing.",
       "trialExhausted": "You reached the {limit} documents of the free trial in production: subscribe to keep issuing."
+    },
+    "notPartner": {
+      "title": "For partners only",
+      "description": "This page is for Organizations on the Partner plan, which manage Organizations for their own customers."
+    },
+    "partnerOrganizations": {
+      "title": "Organizations you manage",
+      "description": "The Organizations you added through the API for your customers, and where each stands. Read-only: they are added and changed through the API.",
+      "empty": "You have not added any Organization yet. Add them with POST /v1/partner/organizations.",
+      "columns": {
+        "organization": "Organization",
+        "plan": "Plan",
+        "certificate": "Digital certificate",
+        "certification": "DGII certification",
+        "status": "Status"
+      },
+      "certificateStates": {
+        "none": "No certificate",
+        "valid": "Valid",
+        "expiring": "Expiring",
+        "expired": "Expired",
+        "not_yet_valid": "Not yet valid"
+      },
+      "certificationStatuses": {
+        "not_started": "Not started",
+        "in_progress": "In progress",
+        "needs_action": "Needs attention",
+        "complete": "Complete",
+        "certified": "Certified"
+      },
+      "active": "Active",
+      "inactive": "Inactive",
+      "sandbox": "Test"
     }
   },
   "permissions": {
@@ -2326,6 +2404,14 @@
       "cash": "Cash",
       "credit": "Credit",
       "free": "Free of charge"
+    },
+    "adjustmentKinds": {
+      "discount": "Discount",
+      "surcharge": "Surcharge"
+    },
+    "adjustmentModes": {
+      "percent": "Percentage (%)",
+      "amount": "Amount (DOP)"
     }
   },
   "contingency": {
@@ -2565,6 +2651,7 @@
         "paid": "Paid",
         "refunded": "Refunded"
       },
+      "cardNote": "By card you pay {total}: the balance plus {fee} for payment processing.",
       "pay": "Pay by card",
       "kind": {
         "subscription": "Subscription",

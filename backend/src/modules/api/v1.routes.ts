@@ -1,5 +1,6 @@
 import {
   annulSequencesRequestSchema,
+  apiDocumentPreviewRequestSchema,
   apiDocumentRequestSchema,
   certificationStatusOf,
   portalPasswordRequestSchema,
@@ -15,6 +16,7 @@ import {
   type ApiOnboardingResponse,
   type AnnulSequencesResponse,
   type ApiCertificationResponse,
+  type DocumentPreviewResponse,
   type DocumentRoute,
   type PortalPasswordRequest,
 } from '@billingsoft/shared';
@@ -42,6 +44,7 @@ import {
   toDetail,
 } from '../documents/documents.routes';
 import { printOf } from '../documents/documentPdf';
+import { issuedAmounts, issuedTotals } from '../documents/issuedContent';
 import type { embedHandlers } from '../embed/embed.routes';
 import type { Invoicing } from '../documents/invoicing.service';
 import type { Onboarding } from '../onboarding/onboarding.service';
@@ -64,12 +67,13 @@ import type { Transmission } from '../transmission/transmission.service';
 import { webhookHandlers } from '../webhooks/webhooks.routes';
 import type { Webhooks } from '../webhooks/webhooks.service';
 import { idempotent } from './idempotency';
+import conformanceTotals from './conformance/totals.json';
 import { buildOpenApi, renderDocsPage } from './openapi';
 
 const rncQuerySchema = z.object({ rnc: rncSchema });
 
 export interface V1Dependencies {
-  invoicing: Pick<Invoicing, 'issueApiDocument'>;
+  invoicing: Pick<Invoicing, 'issueApiDocument' | 'previewApiDocument'>;
   transmission: Pick<Transmission, 'refresh'>;
   annulments: Pick<Annulments, 'annul'>;
   directory: Pick<Directory, 'lookup'>;
@@ -95,7 +99,7 @@ export interface V1Dependencies {
  * Organization — or, for a partner's key naming a customer in the `BillingSoft-Organization`
  * header, for that customer (§6.4); rate-limited per key and Organization; every route that
  * creates a document needs an `Idempotency-Key`. Its documentation (`/v1/openapi.json`,
- * `/v1/docs`) is public.
+ * `/v1/docs`) and its conformance cases (`/v1/conformance/totals.json`) are public.
  *
  * Routes are registered here, flat, so the operations table that documents them can be checked
  * against them; the handlers they share with the dashboard live in their own modules.
@@ -123,6 +127,10 @@ export function v1Router({
   router.get('/openapi.json', (_req, res) => {
     res.json(spec);
   });
+  // Public like the documentation: the cases an integrator checks its own arithmetic against.
+  router.get('/conformance/totals.json', (_req, res) => {
+    res.json(conformanceTotals);
+  });
   router.get('/docs', (_req, res) => {
     res.type('html').send(renderDocsPage(spec));
   });
@@ -147,6 +155,8 @@ export function v1Router({
       dgiiError,
       externalRef: document.externalRef ?? undefined,
       total: document.total.toString(),
+      totals: issuedTotals(document.xml),
+      ...issuedAmounts(document.xml),
       securityCode: document.securityCode,
       qrUrl: printOf(document).timbreUrl,
     };
@@ -165,6 +175,14 @@ export function v1Router({
       }),
     );
   }
+
+  router.post('/documents/preview', async (req, res) => {
+    const request = parseQuery(apiDocumentPreviewRequestSchema, req.body);
+    const body: DocumentPreviewResponse = {
+      preview: await invoicing.previewApiDocument(request),
+    };
+    res.json(body);
+  });
 
   router.get('/onboarding', async (_req, res) => {
     const environment = await currentEnvironment();
@@ -289,6 +307,7 @@ export function v1Router({
   router.post('/partner/organizations', requirePartner, ...customers.create);
   router.get('/partner/organizations/:id', requirePartner, customers.get);
   router.patch('/partner/organizations/:id', requirePartner, ...customers.update);
+  router.delete('/partner/organizations/:id', requirePartner, customers.remove);
   router.get('/partner/statement', requirePartner, statementHandlers(statements).get);
 
   router.get('/config/test', async (_req, res) => {

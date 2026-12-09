@@ -64,8 +64,15 @@ export function notChargedReason(
 /** What identifies a charge, so that making it twice makes it once. */
 type Identity =
   | { kind: 'monthly'; subject: OrganizationDocument; index: number }
-  | { kind: 'proration'; customerId: Types.ObjectId }
   | { kind: 'settlement'; subjectId: Types.ObjectId; startedAt: Date; period: string };
+
+/**
+ * Whether a customer was added by the moment `when` names: when it was created, or, for one that
+ * was for testing and became real, when it did (it is billed from then, not from its creation).
+ */
+const addedBefore = (when: { $lte: Date } | { $lt: Date }) => ({
+  $or: [{ billableSince: { $exists: false }, createdAt: when }, { billableSince: when }],
+});
 
 /** The day the plan started, which every cycle after starts on again. */
 const anchorOf = (organization: OrganizationDocument): Date => cycleAnchorOf(organization, false);
@@ -124,11 +131,6 @@ export function createCharges({ logger, now, emailSender, appOrigin }: ChargesDe
           period: cycleStart.slice(0, 7),
         };
       }
-      case 'proration':
-        return {
-          key: { externalKey: `proration:${String(identity.customerId)}` },
-          period: dominicanPeriod(now()),
-        };
       case 'settlement':
         return {
           key: {
@@ -259,8 +261,9 @@ export function createCharges({ logger, now, emailSender, appOrigin }: ChargesDe
    * plan, and the extras of the calendar month before. A partner is charged once a month for everything: its
    * platform fee, the plan of each of its active customers (one line for each plan, with how many
    * are on it) and what its new customers owe for the days they were added part-way through its
-   * cycle, if that was left for this charge. A customer joins the first charge that starts after it
-   * was added. Answers why none was made when none was.
+   * cycle, which always wait for this charge. A customer joins the first charge that starts after
+   * it was added, and the first charge has every customer the partner had when it started to pay.
+   * Answers why none was made when none was.
    */
   async function generate(
     unit: OrganizationDocument,
@@ -305,13 +308,15 @@ export function createCharges({ logger, now, emailSender, appOrigin }: ChargesDe
     let latest = last;
     for (let index = first; index <= through; index++) {
       const cycleStart = cycleWindow(anchor, index).start;
-      // Customers added before this cycle began; those added since are charged for the days of the
-      // cycle they were added in, and are in the next one.
+      // Customers added before this cycle began, which for the first is the moment the partner
+      // started to pay: all it already had are in it. Those added since are charged for the days of
+      // the cycle they were added in, and are in the next one.
       const customers = partner
         ? await Organization.find({
             partnerId: unit._id,
             isActive: true,
-            createdAt: { $lt: cycleStart },
+            sandbox: { $ne: true },
+            ...addedBefore(index === 0 ? { $lte: anchor } : { $lt: cycleStart }),
           }).sort({ createdAt: 1, _id: 1 })
         : [];
       const owing = partner
@@ -397,7 +402,7 @@ export function createCharges({ logger, now, emailSender, appOrigin }: ChargesDe
         !!last?.cycleStart &&
         (last.cycleIndex ?? 0) >= 1 &&
         unit.createdAt < dominicanMidnight(last.cycleStart);
-      return carried ? nextPeriod(extrasPeriodOf(anchorAt, last!.cycleIndex!)!) : started;
+      return carried ? nextPeriod(extrasPeriodOf(anchorAt, last.cycleIndex!)!) : started;
     }
     const last = await BillingCharge.findOne({
       subjectId: unit._id,
@@ -493,34 +498,8 @@ export function createCharges({ logger, now, emailSender, appOrigin }: ChargesDe
     return made;
   }
 
-  /**
-   * Charges a partner at once for a customer it just added: the days left in the partner's cycle,
-   * prorated (`customer.pendingProration`, which this charge settles). Once per customer. Answers
-   * `null` when the partner is not charged now (a trial, paused, inactive): the customer's
-   * proration stays pending for the partner's next monthly charge.
-   */
-  async function chargeProration(
-    partner: OrganizationDocument,
-    customer: OrganizationDocument,
-    options: GenerateOptions,
-  ): Promise<ChargeDocument | null> {
-    const proration = customer.pendingProration;
-    if (!proration || !partner.isActive || partner.trialEndsAt || partner.billing?.paused) {
-      return null;
-    }
-    const { document } = await persist(
-      { kind: 'proration', customerId: customer._id },
-      partner,
-      prorationLines([proration]),
-      { ...options, notify: false },
-      [customer._id],
-    );
-    return document;
-  }
-
   return {
     generate,
-    chargeProration,
     notify,
     issuerOrganizationId,
 

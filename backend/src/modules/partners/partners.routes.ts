@@ -9,6 +9,7 @@ import {
 } from '@billingsoft/shared';
 import type { RequestHandler } from 'express';
 import { z } from 'zod';
+import { requestActor } from '../../lib/actor';
 import { AppError } from '../../lib/errors';
 import { pageSchema } from '../../lib/pagination';
 import { parseQuery, validateBody } from '../../middleware/validate';
@@ -47,12 +48,12 @@ export function partnerHandlers(partners: Partners) {
   return {
     list: (async (req, res) => {
       const { page, externalRef } = parseQuery(listQuerySchema, req.query);
-      res.json(await partners.list(page, req.apiClient!._id, externalRef));
+      res.json(await partners.list(page, requestActor(req), externalRef));
     }) satisfies RequestHandler,
 
     get: (async (req, res) => {
       const body: PartnerOrganizationResponse = {
-        organization: await partners.get(String(req.params.id), req.apiClient!._id),
+        organization: await partners.get(String(req.params.id), requestActor(req)),
       };
       res.json(body);
     }) satisfies RequestHandler,
@@ -63,12 +64,17 @@ export function partnerHandlers(partners: Partners) {
         const body: PartnerOrganizationResponse = {
           organization: await partners.create(
             req.body as CreatePartnerOrganizationRequest,
-            req.apiClient!._id,
+            requestActor(req),
           ),
         };
         res.status(201).json(body);
       }) satisfies RequestHandler,
     ],
+
+    remove: (async (req, res) => {
+      await partners.remove(String(req.params.id), requestActor(req));
+      res.status(204).end();
+    }) satisfies RequestHandler,
 
     update: [
       validateBody(updatePartnerOrganizationRequestSchema),
@@ -77,7 +83,7 @@ export function partnerHandlers(partners: Partners) {
           organization: await partners.update(
             String(req.params.id),
             req.body as UpdatePartnerOrganizationRequest,
-            req.apiClient!._id,
+            requestActor(req),
           ),
         };
         res.json(body);

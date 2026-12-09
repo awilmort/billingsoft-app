@@ -42,7 +42,8 @@
     "certification": "Certificación como emisor",
     "subscription": "Suscripción",
     "billing": "Facturación",
-    "acceptInvitation": "Aceptar invitación"
+    "acceptInvitation": "Aceptar invitación",
+    "partnerOrganizations": "Organizaciones"
   },
   "notFound": {
     "title": "Página no encontrada",
@@ -81,6 +82,8 @@
   "shell": {
     "openMenu": "Abrir menú",
     "closeMenu": "Cerrar menú",
+    "collapseSidebar": "Contraer menú",
+    "expandSidebar": "Expandir menú",
     "navigation": "Navegación principal",
     "accountMenu": "Menú de la cuenta",
     "signOut": "Cerrar sesión",
@@ -119,7 +122,8 @@
       "contingency": "Contingencia",
       "integrations": "Integraciones",
       "certification": "Certificación",
-      "subscription": "Suscripción"
+      "subscription": "Suscripción",
+      "partnerOrganizations": "Organizaciones"
     },
     "home": {
       "greeting": "Hola, {name}",
@@ -177,7 +181,14 @@
       "defaultTax": "Impuesto por defecto de una línea nueva",
       "save": "Guardar",
       "saving": "Guardando…",
-      "saved": "Configuración guardada."
+      "saved": "Configuración guardada.",
+      "documentDefaults": "Facturas nuevas",
+      "pricesIncludeTax": "Los precios incluyen ITBIS",
+      "legalTip": "Cobrar la propina legal (10%) en las líneas nuevas",
+      "legalTipHelp": "Solo para restaurantes, bares y hoteles: lo que se consume en el establecimiento.",
+      "fees": "Descuentos y cargos guardados",
+      "feesHelp": "Se agregan a un comprobante con un clic. Por ejemplo, la cortesía de la casa o un cargo por empaque. La API nunca los usa por su cuenta: quien factura por la API los envía en cada solicitud.",
+      "addFee": "Agregar descuento o cargo guardado"
     },
     "users": {
       "title": "Usuarios",
@@ -255,6 +266,7 @@
       "customer": "Cliente",
       "issuedOn": "Fecha de emisión",
       "total": "Total",
+      "includesLegalTip": "Incluye propina legal de DOP {amount}",
       "securityCode": "Código de seguridad",
       "creditable": "Disponible para notas de crédito",
       "printed": "Ver representación impresa (PDF)",
@@ -380,7 +392,40 @@
       "removeLine": "Quitar la línea {number}",
       "itbisWithheld": "ITBIS retenido",
       "isrWithheld": "ISR retenido",
-      "optional": "Opcional."
+      "optional": "Opcional.",
+      "unitPriceWithTax": "Precio unitario (con ITBIS)",
+      "lineDiscount": "Descuento de la línea",
+      "lineDiscountValue": "Valor del descuento",
+      "lineSurcharge": "Recargo de la línea",
+      "lineSurchargeValue": "Valor del recargo",
+      "legalTipLine": "Cobrar la propina legal ({rate}%) en esta línea",
+      "charges": "Precios, propina y cargos",
+      "pricesIncludeTax": "Los precios incluyen ITBIS",
+      "pricesIncludeTaxHint": "El sistema separa el ITBIS de cada precio. El total puede diferir en un centavo de la suma de los precios, porque la DGII redondea la base y el ITBIS.",
+      "legalTipAll": "Cobrar la propina legal ({rate}%) en todas las líneas",
+      "legalTipHint": "Solo para lo que se consume en el establecimiento (restaurantes, bares, hoteles). No aplica a comida para llevar ni a domicilio, ni a servicios gratuitos.",
+      "adjustmentsHint": "Un descuento o cargo afecta a un tipo de impuesto: es un porcentaje de lo que suman esas líneas, o un monto fijo (con ITBIS si los precios lo incluyen).",
+      "adjustment": "Descuento o cargo {number}",
+      "adjustmentKind": "Tipo",
+      "adjustmentDescription": "Concepto",
+      "adjustmentTax": "Aplica a",
+      "adjustmentMode": "Se expresa como",
+      "adjustmentValue": "Valor",
+      "addAdjustment": "Agregar descuento o cargo",
+      "addSavedFee": "Agregar uno guardado",
+      "chooseSavedFee": "Elegir…",
+      "removeAdjustment": "Quitar el descuento o cargo {number}",
+      "preview": {
+        "title": "Total del comprobante",
+        "incomplete": "Complete los datos para ver el total.",
+        "calculating": "Calculando…",
+        "failed": "No se pudo calcular el total.",
+        "taxed": "Subtotal gravado",
+        "exempt": "Subtotal exento",
+        "itbis": "Total ITBIS",
+        "legalTip": "Propina legal ({rate}%)",
+        "total": "Total"
+      }
     },
     "noteForm": {
       "backToDocument": "Volver al comprobante",
@@ -1014,6 +1059,39 @@
       "buyAction": "Comprar transacciones",
       "trialLimit": "Está llegando a los {limit} documentos de la prueba gratuita en producción. Suscríbase para seguir emitiendo.",
       "trialExhausted": "Alcanzó los {limit} documentos de la prueba gratuita en producción: suscríbase para seguir emitiendo."
+    },
+    "notPartner": {
+      "title": "Solo para socios",
+      "description": "Esta página es de las organizaciones con el plan Socio, que administran organizaciones de sus propios clientes."
+    },
+    "partnerOrganizations": {
+      "title": "Organizaciones que administra",
+      "description": "Las organizaciones que usted agregó por la API para sus clientes, y cómo va cada una. Solo lectura: se agregan y se cambian por la API.",
+      "empty": "Todavía no ha agregado ninguna organización. Agréguelas con POST /v1/partner/organizations.",
+      "columns": {
+        "organization": "Organización",
+        "plan": "Plan",
+        "certificate": "Certificado digital",
+        "certification": "Certificación ante la DGII",
+        "status": "Estado"
+      },
+      "certificateStates": {
+        "none": "Sin certificado",
+        "valid": "Vigente",
+        "expiring": "Por vencer",
+        "expired": "Vencido",
+        "not_yet_valid": "Aún no vigente"
+      },
+      "certificationStatuses": {
+        "not_started": "Sin iniciar",
+        "in_progress": "En curso",
+        "needs_action": "Requiere atención",
+        "complete": "Completada",
+        "certified": "Certificada"
+      },
+      "active": "Activa",
+      "inactive": "Inactiva",
+      "sandbox": "De prueba"
     }
   },
   "permissions": {
@@ -2326,6 +2404,14 @@
       "cash": "Contado",
       "credit": "Crédito",
       "free": "Gratuito"
+    },
+    "adjustmentKinds": {
+      "discount": "Descuento",
+      "surcharge": "Cargo"
+    },
+    "adjustmentModes": {
+      "percent": "Porcentaje (%)",
+      "amount": "Monto (DOP)"
     }
   },
   "contingency": {
@@ -2565,6 +2651,7 @@
         "paid": "Pagado",
         "refunded": "Reembolsado"
       },
+      "cardNote": "Con tarjeta se paga {total}: el saldo más {fee} de cargo por procesamiento del pago.",
       "pay": "Pagar con tarjeta",
       "kind": {
         "subscription": "Suscripción",

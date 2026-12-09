@@ -1,5 +1,7 @@
 import {
   ACCOUNT_LOCK_REASONS,
+  ADJUSTMENT_KINDS,
+  ADJUSTMENT_MODES,
   BILLING_INTERVALS,
   DGII_ENVIRONMENTS,
   DISCOUNT_KINDS,
@@ -201,9 +203,9 @@ const organizationSchema = new Schema(
     },
     /**
      * A partner's customer was added part-way through the partner's cycle and owes the days left in
-     * it, to be put on the partner's next monthly charge (fewer than `PRORATION_MIN_DAYS` were
-     * left): the plan it was added on, the days and the amount (prorated, at the partner's price).
-     * Cleared by the charge that carries it.
+     * it, to be put on the partner's next monthly charge: the plan it was added on, the days and
+     * the amount (prorated, at the partner's price). It stays owed if the customer is deactivated
+     * before. Cleared by the charge that carries it.
      */
     pendingProration: {
       type: new Schema(
@@ -256,6 +258,25 @@ const organizationSchema = new Schema(
     email: { type: String, trim: true, maxlength: 80 },
     /** The tax a new document line starts with, where its type admits it (Settings). */
     defaultTax: { type: String, enum: LINE_TAXES, required: true, default: 'itbis18' },
+    /** What a new invoice of the dashboard starts with: prices that include ITBIS, the legal tip. */
+    pricesIncludeTax: { type: Boolean, required: true, default: false },
+    legalTip: { type: Boolean, required: true, default: false },
+    /** Named discounts and surcharges to add to a document in one click (Settings). */
+    fees: {
+      type: [
+        new Schema(
+          {
+            kind: { type: String, enum: ADJUSTMENT_KINDS, required: true },
+            description: { type: String, required: true, trim: true, maxlength: 45 },
+            tax: { type: String, enum: LINE_TAXES, required: true },
+            mode: { type: String, enum: ADJUSTMENT_MODES, required: true },
+            value: { type: String, required: true },
+          },
+          { _id: false },
+        ),
+      ],
+      default: [],
+    },
     /** The DGII environment this Organization is certified against (§3.5). */
     ambiente: { type: String, enum: DGII_ENVIRONMENTS, required: true, default: 'testecf' },
     /**
@@ -275,6 +296,17 @@ const organizationSchema = new Schema(
      * plan is charged to the partner (BILLINGSOFT_ARCHITECTURE.md §6.4).
      */
     partnerId: { type: Schema.Types.ObjectId, ref: 'Organization', immutable: true },
+    /**
+     * A partner's customer for testing the integration (shared `PARTNER_MAX_SANDBOXES`): free,
+     * never leaves DGII's test environment, and its RNC is a placeholder BillingSoft chose, never
+     * a real taxpayer's. The partner may delete it for good (`purgeSandbox`). Absent on a real one.
+     */
+    sandbox: { type: Boolean },
+    /**
+     * When a customer that was for testing became a real one, and so began to be billed: its
+     * partner's charges count it from the cycle after, not from the day it was created.
+     */
+    billableSince: { type: Date },
     /** The partner's own identifier for it (Pilloto's tenant id), unique within the partner. */
     externalRef: { type: String, trim: true, maxlength: 100, immutable: true },
   },

@@ -12,11 +12,20 @@ import { currentOrganizationId } from '../../tenancy/tenantContext';
 import { userActor } from '../../lib/actor';
 import { recordAudit } from '../audit/audit';
 import { requirePermission } from '../roles/permissions';
+import { documentDefaultsOf } from './documentDefaults';
 import { Organization, type OrganizationAttributes } from './organization.model';
 
 type Settings = z.output<typeof updateOrganizationSettingsRequestSchema>;
 
-const FIELDS = ['razonSocial', 'tradeName', 'address', 'email', 'defaultTax'] as const;
+const FIELDS = [
+  'razonSocial',
+  'tradeName',
+  'address',
+  'email',
+  'defaultTax',
+  'pricesIncludeTax',
+  'legalTip',
+] as const;
 
 const toBody = (organization: OrganizationAttributes): OrganizationSettingsResponse => ({
   organization: {
@@ -26,6 +35,7 @@ const toBody = (organization: OrganizationAttributes): OrganizationSettingsRespo
     address: organization.address ?? undefined,
     email: organization.email ?? undefined,
     defaultTax: organization.defaultTax,
+    ...documentDefaultsOf(organization),
   },
 });
 
@@ -62,6 +72,12 @@ export function organizationSettingsRouter(logger: Logger): Router {
         // A field left blank is removed.
         stored.set(field, changes[field]);
       }
+      // The fees are a list, replaced whole: changed when they are not what they were.
+      const fees = documentDefaultsOf(stored).fees;
+      if (JSON.stringify(fees) !== JSON.stringify(changes.fees)) {
+        diff.fees = { from: fees, to: changes.fees };
+      }
+      stored.set('fees', changes.fees);
       if (Object.keys(diff).length > 0) {
         await stored.save({ session });
         await recordAudit(

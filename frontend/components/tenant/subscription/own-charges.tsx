@@ -116,6 +116,14 @@ function ChargeRow({
           {t('total', { amount: formatPesos(charge.total) })}
           {owes && ` · ${t('due', { date: calendarDate(charge.dueDate) })}`}
         </span>
+        {owes && canPay && charge.card && charge.card.fee > 0 && (
+          <span className="text-sm text-muted-foreground">
+            {t('cardNote', {
+              total: formatPesos(charge.card.total),
+              fee: formatPesos(charge.card.fee),
+            })}
+          </span>
+        )}
       </div>
       <div className="flex items-center gap-2">
         {charge.overdue && owes ? (

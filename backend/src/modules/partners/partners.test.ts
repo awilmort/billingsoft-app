@@ -7,6 +7,7 @@ import {
   ORGANIZATION_HEADER,
   partnerOrganizationListResponseSchema,
   partnerOrganizationResponseSchema,
+  partnerStatementResponseSchema,
   planCatalog,
   plansResponseSchema,
   subscriptionResponseSchema,
@@ -23,6 +24,7 @@ import {
   type BillingTestApp,
 } from '../../../test/billing';
 import { operatorClient } from '../../../test/operator';
+import { dashboardUser } from '../../../test/dashboard';
 import { useTestDatabase } from '../../../test/database';
 import { runAsPlatform, runWithTenant } from '../../tenancy/tenantContext';
 import { pino } from 'pino';
@@ -60,6 +62,7 @@ let app: Express;
 let partnerId: Types.ObjectId;
 let partnerKey: string;
 let partnerKeyId: string;
+let partnerAdmin: Awaited<ReturnType<typeof billingOrganization>>['admin'];
 
 /** A key for `organization`'s admin, as its integrator would hold. */
 async function keyFor(admin: Awaited<ReturnType<typeof billingOrganization>>['admin']) {
@@ -81,6 +84,7 @@ const api = (token: string, customerId?: string | Types.ObjectId) => {
       withHeaders(request(app).post(`/v1${path}`), idempotencyKey).send(body),
     put: (path: string, body: object) => withHeaders(request(app).put(`/v1${path}`)).send(body),
     patch: (path: string, body: object) => withHeaders(request(app).patch(`/v1${path}`)).send(body),
+    delete: (path: string) => withHeaders(request(app).delete(`/v1${path}`)),
   };
 };
 
@@ -89,6 +93,7 @@ beforeEach(async () => {
   ({ app } = context);
   const partner = await billingOrganization(context, '131000001');
   partnerId = partner.organizationId;
+  partnerAdmin = partner.admin;
   await Organization.updateOne({ _id: partnerId }, { plan: 'partner' });
   const issued = await keyFor(partner.admin);
   partnerKey = issued.key;
@@ -103,6 +108,61 @@ async function provision(
   const res = await api(key).post('/partner/organizations', { ...NEW_CUSTOMER, ...overrides });
   return res;
 }
+
+describe('GET /api/partner/organizations: the partner’s Organizaciones page', () => {
+  it('lists the Organizations the partner provisioned, as the API does, read-only', async () => {
+    await provision({ rnc: '131000051', externalRef: 'tenant-a' });
+    await provision({ rnc: '131000052', externalRef: 'tenant-b' });
+
+    const res = await partnerAdmin.get('/partner/organizations');
+
+    expect(res.status).toBe(200);
+    const page = partnerOrganizationListResponseSchema.parse(res.body);
+    expect(page.total).toBe(2);
+    expect(page.organizations.map((organization) => organization.externalRef)).toEqual([
+      'tenant-b',
+      'tenant-a',
+    ]);
+    expect(page.organizations[0]).toMatchObject({
+      certification: 'not_started',
+      certificate: 'none',
+      isActive: true,
+    });
+    expect(res.headers['cache-control']).toBe('no-store');
+    // Nothing to change from the page: no verb but GET.
+    expect((await partnerAdmin.post('/partner/organizations', NEW_CUSTOMER)).status).toBe(404);
+    expect(
+      (await partnerAdmin.put(`/partner/organizations/${page.organizations[0]!.id}`, {})).status,
+    ).toBe(404);
+  });
+
+  it('pages like the API, and never lists another partner’s Organizations', async () => {
+    const other = await billingOrganization(context, '131000002');
+    await Organization.updateOne({ _id: other.organizationId }, { plan: 'partner' });
+    const otherKey = (await keyFor(other.admin)).key;
+    await provision({ rnc: '131000051' }, otherKey);
+    await provision({ rnc: '131000052' });
+
+    const mine = partnerOrganizationListResponseSchema.parse(
+      (await partnerAdmin.get('/partner/organizations')).body,
+    );
+    expect(mine.organizations.map((organization) => organization.rnc)).toEqual(['131000052']);
+    expect(
+      partnerOrganizationListResponseSchema.parse(
+        (await partnerAdmin.get('/partner/organizations?page=2')).body,
+      ).organizations,
+    ).toEqual([]);
+  });
+
+  it('is for those who manage the partner’s subscription, and for partners only', async () => {
+    const accountant = await dashboardUser(app, partnerId, ['billing.invoices.view']);
+    const ordinary = await billingOrganization(context, '131000004');
+    await Organization.updateOne({ _id: ordinary.organizationId }, { plan: 'pro' });
+
+    expect((await accountant.get('/partner/organizations')).status).toBe(403);
+    expect((await ordinary.admin.get('/partner/organizations')).status).toBe(403);
+  });
+});
 
 describe('POST /v1/partner/organizations', () => {
   it('provisions the customer for the partner, with no users and no email', async () => {
@@ -591,7 +651,9 @@ describe('adding a customer part-way through the partner’s cycle', () => {
   const DAY = 24 * 60 * 60 * 1000;
   /** The partner’s cycle began on 22 October (the day the test clock starts) and ends on 22 November. */
   const added = () =>
-    context.outbox.messages.filter((message) => message.subject.startsWith('Cliente agregado'));
+    context.outbox.messages.filter((message) =>
+      message.subject.startsWith('Organización agregada'),
+    );
 
   beforeEach(async () => {
     await startPlanOn(partnerId, '2026-10-22');
@@ -608,30 +670,40 @@ describe('adding a customer part-way through the partner’s cycle', () => {
     return operator;
   }
 
-  it('charges at once the days left, prorated, when 15 or more are left, and tells the partner so', async () => {
+  it('charges nothing at once, however many days are left, and tells the partner when it will be', async () => {
     await chargeFirstCycle();
     context.clock.advance(5 * DAY);
 
     const res = await provision({ plan: 'pro' });
 
     expect(res.status).toBe(201);
-    // 26 of the cycle’s 31 days: RD$560, the partner’s price for Pro, prorated.
-    const charges = await BillingCharge.find({
-      organizationId: partnerId,
-      kind: 'proration',
-    }).lean();
-    expect(charges).toHaveLength(1);
-    expect(charges[0]).toMatchObject({ subtotal: 469.68, status: 'open', balance: 469.68 });
-    expect(charges[0]!.lines).toHaveLength(1);
-    expect(charges[0]!.lines[0]).toMatchObject({ quantity: 1, amount: 469.68 });
-    expect(charges[0]!.lines[0]!.description).toContain('prorrateo de 26 de 31 días');
-    // Nothing waits for the next charge, and the customer is not charged by itself.
-    expect(await Organization.countDocuments({ pendingProration: { $exists: true } })).toBe(0);
+    // Only the partner's first charge exists: a partner pays once a month.
+    expect(await BillingCharge.countDocuments()).toBe(1);
+    // 26 of the cycle’s 31 days: RD$560, the partner’s price for Pro, prorated, waits for the next.
+    const customer = await Organization.findOne({ partnerId }).lean();
+    expect(customer!.pendingProration).toMatchObject({
+      plan: 'pro',
+      days: 26,
+      cycleDays: 31,
+      amount: 469.68,
+    });
     const [email] = added();
-    expect(email!.text).toContain('Quedan 26 días');
-    expect(email!.text).toContain(charges[0]!.number);
+    expect(email!.text).toContain('No se genera un cobro ahora');
+    expect(email!.text).toContain('22/11/2026');
+    expect(email!.text).toContain('26 días');
+    // 469.68 for the days, 560 for the cycle after: 1,029.68 for this customer in that charge.
     expect(email!.text).toContain('469.68');
-    expect(email!.text).toContain('próximo cobro mensual');
+    expect(email!.text).toContain('1,029.68');
+  });
+
+  it('says a customer added on the day the cycle began owes all of it, not a proration', async () => {
+    await chargeFirstCycle();
+
+    await provision({ plan: 'essential' });
+
+    const customer = await Organization.findOne({ partnerId }).lean();
+    expect(customer!.pendingProration).toMatchObject({ days: 31, cycleDays: 31, amount: 332.5 });
+    expect(added()[0]!.text).toContain('el ciclo actual completo (31 días)');
   });
 
   it('has the customer’s full transactions from the day it is added', async () => {
@@ -656,7 +728,7 @@ describe('adding a customer part-way through the partner’s cycle', () => {
     expect(subscription.period.end).toBe('2026-12-01T04:00:00.000Z');
   });
 
-  it('adds the days to the next monthly charge when fewer than 15 are left, and says what it comes to', async () => {
+  it('adds the days to the next monthly charge, and says what it comes to', async () => {
     await chargeFirstCycle();
     context.clock.advance(20 * DAY);
 
@@ -667,8 +739,7 @@ describe('adding a customer part-way through the partner’s cycle', () => {
       { partnerId },
       { $set: { createdAt: context.clock.now() } },
     );
-    // 11 days left of 31: no charge now.
-    expect(await BillingCharge.countDocuments({ kind: 'proration' })).toBe(0);
+    // 11 days left of 31.
     const customer = await Organization.findOne({ partnerId }).lean();
     expect(customer!.pendingProration).toMatchObject({
       plan: 'pro',
@@ -677,7 +748,7 @@ describe('adding a customer part-way through the partner’s cycle', () => {
       amount: 198.71,
     });
     const [email] = added();
-    expect(email!.text).toContain('Quedan 11 días');
+    expect(email!.text).toContain('11 días que quedan de su ciclo');
     expect(email!.text).toContain('22/11/2026');
     // 198.71 for the days, 560 for the cycle after: 758.71 for this customer in that charge.
     expect(email!.text).toContain('198.71');
@@ -709,14 +780,22 @@ describe('adding a customer part-way through the partner’s cycle', () => {
     expect(added()[0]!.text).toContain('periodo de prueba');
   });
 
-  it('leaves the days for the next charge when the partner’s billing is paused, however many are left', async () => {
-    await Organization.updateOne({ _id: partnerId }, { 'billing.paused': true });
+  it('keeps what a customer owes for its days even if it is deactivated before the next charge', async () => {
+    await chargeFirstCycle();
+    context.clock.advance(5 * DAY);
+    const created = partnerOrganizationResponseSchema.parse(
+      (await provision({ plan: 'pro' })).body,
+    );
 
-    await provision({ plan: 'pro' });
+    await api(partnerKey).patch(`/partner/organizations/${created.organization.id}`, {
+      isActive: false,
+    });
+    context.clock.advance(27 * DAY);
+    await (await operatorClient(app, 'later@billingsoft.net')).post('/billing/charges/run');
 
-    expect(await BillingCharge.countDocuments({ kind: 'proration' })).toBe(0);
-    expect(await Organization.countDocuments({ pendingProration: { $exists: true } })).toBe(1);
-    expect(added()[0]!.text).toContain('próximo cobro mensual');
+    const next = await BillingCharge.findOne({ subjectId: partnerId, cycleIndex: 1 }).lean();
+    // The platform fee and the days it was added for: it is not in the cycle after, being inactive.
+    expect(next!.lines.map((line) => line.amount)).toEqual([1500, 469.68]);
   });
 
   it('still provisions the customer when the partner cannot be told', async () => {
@@ -727,5 +806,231 @@ describe('adding a customer part-way through the partner’s cycle', () => {
 
     expect(res.status).toBe(201);
     expect(added()).toHaveLength(0);
+  });
+});
+
+describe('customers for testing', () => {
+  const sandbox = (overrides: Partial<CreatePartnerOrganizationRequest> = {}) =>
+    provision({ sandbox: true, rnc: undefined, ...overrides });
+  const created = async (overrides: Partial<CreatePartnerOrganizationRequest> = {}) => {
+    const res = await sandbox(overrides);
+    expect(res.status).toBe(201);
+    return partnerOrganizationResponseSchema.parse(res.body).organization;
+  };
+  const added = () =>
+    context.outbox.messages.filter((message) =>
+      message.subject.startsWith('Organización agregada'),
+    );
+
+  beforeEach(async () => {
+    await startPlanOn(partnerId, '2026-10-22');
+    await Organization.updateOne({ _id: partnerId }, { email: 'socio@example.com' });
+  });
+
+  it('is made with no RNC, which BillingSoft gives a placeholder no taxpayer has, in the test environment', async () => {
+    const customer = await created({ externalRef: 'demo-1' });
+
+    expect(customer).toMatchObject({ sandbox: true, environment: 'testecf', isActive: true });
+    expect(customer.rnc).toMatch(/^000\d{6}$/);
+    expect(await Organization.findById(customer.id)).toMatchObject({ sandbox: true });
+  });
+
+  it('asks for the RNC of a real customer, and refuses one for a customer for testing', async () => {
+    const withRnc = await provision({ sandbox: true });
+    const without = await provision({ rnc: undefined });
+
+    expect(withRnc.status).toBe(400);
+    expect(without.status).toBe(400);
+    expect(await Organization.countDocuments({ partnerId })).toBe(0);
+  });
+
+  it('costs nothing: no proration, no email of one, no line on the partner’s charge or statement', async () => {
+    await created({ plan: 'pro' });
+
+    expect(await Organization.countDocuments({ pendingProration: { $exists: true } })).toBe(0);
+    expect(added()).toHaveLength(0);
+    const operator = await operatorClient(app);
+    await operator.post('/billing/charges/generate', { organizationId: String(partnerId) });
+    context.clock.advance(31 * 24 * 60 * 60 * 1000);
+    await (await operatorClient(app, 'later@billingsoft.net')).post('/billing/charges/run');
+    const charges = await BillingCharge.find({ subjectId: partnerId }).sort({ cycleIndex: 1 }).lean();
+    expect(charges.length).toBeGreaterThan(1);
+    for (const charge of charges) expect(charge.lines.map((line) => line.amount)).toEqual([1500]);
+    const statement = await api(partnerKey).get('/partner/statement');
+    expect(partnerStatementResponseSchema.parse(statement.body).statement.customers).toEqual([]);
+  });
+
+  it('is limited to five, and room is made by deleting one', async () => {
+    const all = [];
+    for (let i = 1; i <= 5; i++) all.push(await created({ externalRef: `demo-${i}` }));
+
+    const sixth = await sandbox({ externalRef: 'demo-6' });
+    expect(sixth.status).toBe(409);
+
+    expect((await api(partnerKey).delete(`/partner/organizations/${all[0]!.id}`)).status).toBe(204);
+    expect((await sandbox({ externalRef: 'demo-6' })).status).toBe(201);
+  });
+
+  it('does not count among the customers of a partner’s trial', async () => {
+    await Organization.updateOne({ _id: partnerId }, { trialEndsAt: new Date('2026-12-30T12:00:00Z') });
+    for (let i = 1; i <= 3; i++) {
+      expect((await provision({ rnc: `13100005${i}`, externalRef: `real-${i}` })).status).toBe(201);
+    }
+
+    expect((await provision({ rnc: '131000059', externalRef: 'real-4' })).status).toBe(402);
+    expect((await sandbox({ externalRef: 'demo-1' })).status).toBe(201);
+  });
+
+  it('cannot be certified, nor moved out of the test environment by an operator', async () => {
+    const customer = await created();
+
+    const start = await api(partnerKey, customer.id).post('/certification/start');
+    expect(start.status).toBe(409);
+    const operator = await operatorClient(app);
+    const moved = await operator.patch(`/organizations/${customer.id}`, { ambiente: 'certecf' });
+    expect(moved.status).toBe(409);
+    const renamed = await operator.patch(`/organizations/${customer.id}`, { rnc: '131000077' });
+    expect(renamed.status).toBe(409);
+    expect(await Organization.findById(customer.id)).toMatchObject({
+      ambiente: 'testecf',
+      rnc: customer.rnc,
+    });
+  });
+
+  describe('becoming a real customer', () => {
+    it('takes its RNC, is billed from then, and is on the partner’s next charge for its days and then in full', async () => {
+      const customer = await created({ plan: 'pro', externalRef: 'demo-1' });
+      context.clock.advance(5 * 24 * 60 * 60 * 1000);
+
+      const res = await api(partnerKey).patch(`/partner/organizations/${customer.id}`, {
+        sandbox: false,
+        rnc: '131000088',
+      });
+
+      expect(res.status).toBe(200);
+      expect(partnerOrganizationResponseSchema.parse(res.body).organization).toMatchObject({
+        sandbox: false,
+        rnc: '131000088',
+        environment: 'testecf',
+      });
+      const stored = await Organization.findById(customer.id).lean();
+      expect(stored!.sandbox).toBeUndefined();
+      expect(stored!.billableSince).toBeInstanceOf(Date);
+      expect(stored!.pendingProration).toMatchObject({ plan: 'pro', days: 26, cycleDays: 31 });
+      expect(added()).toHaveLength(1);
+      const audit = await runWithTenant(partnerId, () =>
+        AuditEvent.findOne({ action: 'partner.organization_updated' }).lean(),
+      );
+      expect(audit!.details).toMatchObject({
+        sandbox: { from: true, to: false },
+        rnc: { from: customer.rnc, to: '131000088' },
+      });
+    });
+
+    it('is refused for a customer that is real already, and for an RNC another Organization has', async () => {
+      const real = partnerOrganizationResponseSchema.parse((await provision()).body).organization;
+      const customer = await created({ externalRef: 'demo-1' });
+
+      const again = await api(partnerKey).patch(`/partner/organizations/${real.id}`, {
+        sandbox: false,
+        rnc: '131000088',
+      });
+      const taken = await api(partnerKey).patch(`/partner/organizations/${customer.id}`, {
+        sandbox: false,
+        rnc: real.rnc,
+      });
+
+      expect(again.status).toBe(409);
+      expect(taken.status).toBe(409);
+      expect(await Organization.findById(customer.id)).toMatchObject({ sandbox: true });
+    });
+
+    it('needs the RNC, and the RNC needs it: a real customer’s does not change', async () => {
+      const customer = await created({ externalRef: 'demo-1' });
+      const real = partnerOrganizationResponseSchema.parse((await provision()).body).organization;
+
+      const noRnc = await api(partnerKey).patch(`/partner/organizations/${customer.id}`, {
+        sandbox: false,
+      });
+      const rncOnly = await api(partnerKey).patch(`/partner/organizations/${real.id}`, {
+        rnc: '131000088',
+      });
+
+      expect([noRnc.status, rncOnly.status]).toEqual([400, 400]);
+    });
+  });
+
+  describe('deleting it', () => {
+    it('removes it and everything it holds, and says so in the partner’s trail', async () => {
+      const customer = await created({ externalRef: 'demo-1' });
+      const other = await created({ externalRef: 'demo-2' });
+      for (const id of [customer.id, other.id]) {
+        // Registering it also leaves a record in the customer's own audit trail.
+        await api(partnerKey, id).put('/webhook', { url: 'https://8.8.8.8/hook' });
+      }
+
+      const res = await api(partnerKey).delete(`/partner/organizations/${customer.id}`);
+
+      expect(res.status).toBe(204);
+      expect(await Organization.findById(customer.id)).toBeNull();
+      const left = await inPlatform(async () => ({
+        webhooks: (await WebhookEndpoint.find().lean()).map((e) => String(e.organizationId)),
+        audit: (await AuditEvent.find({ action: 'webhook.set' }).lean()).map((e) =>
+          String(e.organizationId),
+        ),
+      }));
+      // The other test customer’s records are untouched.
+      expect(left.webhooks).toEqual([other.id]);
+      expect(left.audit).toEqual([other.id]);
+      expect(await Organization.findById(other.id)).not.toBeNull();
+      const trail = await runWithTenant(partnerId, () =>
+        AuditEvent.findOne({ action: 'partner.organization_deleted' }).lean(),
+      );
+      expect(trail!.details).toMatchObject({
+        id: customer.id,
+        rnc: customer.rnc,
+        sandbox: true,
+        removed: { WebhookEndpoint: 1, AuditEvent: 1 },
+      });
+    });
+
+    it('is refused for a real customer, which is deactivated instead, and keeps it', async () => {
+      const real = partnerOrganizationResponseSchema.parse((await provision()).body).organization;
+
+      const res = await api(partnerKey).delete(`/partner/organizations/${real.id}`);
+
+      expect(res.status).toBe(409);
+      expect(await Organization.findById(real.id)).not.toBeNull();
+    });
+
+    it('is refused when it ever had a document in production, whatever it is called', async () => {
+      const customer = await created();
+      await Organization.updateOne({ _id: customer.id }, { ambiente: 'ecf' });
+
+      const res = await api(partnerKey).delete(`/partner/organizations/${customer.id}`);
+
+      expect(res.status).toBe(409);
+      expect(await Organization.findById(customer.id)).not.toBeNull();
+    });
+
+    it('never reaches another partner’s customer', async () => {
+      const other = await billingOrganization(context, '131000002');
+      await Organization.updateOne({ _id: other.organizationId }, { plan: 'partner' });
+      const otherKey = (await keyFor(other.admin)).key;
+      const theirs = partnerOrganizationResponseSchema.parse(
+        (
+          await api(otherKey).post('/partner/organizations', {
+            ...NEW_CUSTOMER,
+            sandbox: true,
+            rnc: undefined,
+          })
+        ).body,
+      ).organization;
+
+      const res = await api(partnerKey).delete(`/partner/organizations/${theirs.id}`);
+
+      expect(res.status).toBe(404);
+      expect(await Organization.findById(theirs.id)).not.toBeNull();
+    });
   });
 });

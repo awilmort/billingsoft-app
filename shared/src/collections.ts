@@ -67,6 +67,11 @@ export const ownChargeSchema = z.object({
   status: z.enum(['open', 'partial', 'paid', 'refunded']),
   dueDate: z.string(),
   overdue: z.boolean(),
+  /**
+   * What paying the balance by card costs: the balance plus the processor's fee, which the payer
+   * pays (a transfer pays none). Only on a charge that is owed.
+   */
+  card: z.object({ total: z.number(), fee: z.number() }).optional(),
   /** The transfer it reported for it, if it did: waiting, confirmed or rejected. */
   transfer: ownTransferSchema.optional(),
 });

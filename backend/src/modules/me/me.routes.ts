@@ -1,5 +1,6 @@
 import {
   changePasswordRequestSchema,
+  PARTNER_PLAN_ID,
   type ChangePasswordRequest,
   type MeResponse,
 } from '@billingsoft/shared';
@@ -17,6 +18,7 @@ import {
 import { runWithTenant } from '../../tenancy/tenantContext';
 import type { AuthService } from '../auth/auth.service';
 import { includesApiAccess } from '../organizations/apiAccess';
+import { documentDefaultsOf } from '../organizations/documentDefaults';
 import { membershipPermissions } from '../roles/permissions';
 import { Role } from '../roles/role.model';
 import { rotateSession, setSessionCookie } from '../sessions/session.service';
@@ -49,6 +51,8 @@ async function activeOrganization(
     isOrgOwner: membership.isOrgOwner,
     permissions: membershipPermissions(membership, role),
     defaultTax: organization.defaultTax,
+    ...documentDefaultsOf(organization),
+    isPartner: organization.plan === PARTNER_PLAN_ID,
     apiAccess: includesApiAccess(organization),
   };
 }

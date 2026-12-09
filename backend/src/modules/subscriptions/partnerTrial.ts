@@ -118,7 +118,11 @@ export function createPartnerTrial({ logger, now }: PartnerTrialDependencies) {
     async usage(partner: Pick<OrganizationDocument, '_id'>) {
       return {
         documents: await issued(partner._id),
-        customers: await Organization.countDocuments({ partnerId: partner._id, isActive: true }),
+        customers: await Organization.countDocuments({
+          partnerId: partner._id,
+          isActive: true,
+          sandbox: { $ne: true },
+        }),
       };
     },
 
@@ -166,7 +170,11 @@ export function createPartnerTrial({ logger, now }: PartnerTrialDependencies) {
       if (now() >= partner.trialEndsAt) {
         throw new AppError(402, 'PAYMENT_REQUIRED', PARTNER_TRIAL_MESSAGES.tenantsEnded);
       }
-      const active = await Organization.countDocuments({ partnerId: partner._id, isActive: true });
+      const active = await Organization.countDocuments({
+        partnerId: partner._id,
+        isActive: true,
+        sandbox: { $ne: true },
+      });
       if (active >= PARTNER_TRIAL_MAX_TENANTS) {
         throw new AppError(402, 'QUOTA_EXCEEDED', PARTNER_TRIAL_MESSAGES.tenants);
       }

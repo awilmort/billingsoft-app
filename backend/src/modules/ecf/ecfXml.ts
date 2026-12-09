@@ -1,4 +1,10 @@
-import { ECF_TYPE_RULES, MODIFICATIONS, type EcfTypeRules } from '@billingsoft/shared';
+import {
+  ECF_TYPE_RULES,
+  LEGAL_TIP_CODE,
+  LEGAL_TIP_RATE,
+  MODIFICATIONS,
+  type EcfTypeRules,
+} from '@billingsoft/shared';
 import { DOMImplementation, type Document, type Element } from '@xmldom/xmldom';
 import Big from 'big.js';
 import { serializeElement, XML_DECLARATION } from '../dgii/xmlWriter';
@@ -99,12 +105,35 @@ function withholdingOf(line: EcfInvoiceLine, rules: EcfTypeRules): EcfInvoiceLin
   return { ...line.withholding, itbis: line.withholding.itbis ?? (statesZero ? '0' : undefined) };
 }
 
+/** The tags of a line's discount and of its surcharge, which mirror each other. */
+export const LINE_ADJUSTMENT_TAGS = {
+  discount: {
+    total: 'DescuentoMonto',
+    table: 'TablaSubDescuento',
+    entry: 'SubDescuento',
+    mode: 'TipoSubDescuento',
+    percent: 'SubDescuentoPorcentaje',
+    amount: 'MontoSubDescuento',
+  },
+  surcharge: {
+    total: 'RecargoMonto',
+    table: 'TablaSubRecargo',
+    entry: 'SubRecargo',
+    mode: 'TipoSubRecargo',
+    percent: 'SubRecargoPorcentaje',
+    amount: 'MontoSubRecargo',
+  },
+} as const;
+
 /** Generates an invoice's e-CF XML, or throws `EcfInvoiceError` naming what is wrong. */
 export function generateEcfXml(input: unknown): GeneratedEcf {
   const invoice = parseEcfInvoice(input);
   const rules = ECF_TYPE_RULES[invoice.type];
   const lines = invoice.lines.map((line) => ({ ...line, withholding: withholdingOf(line, rules) }));
-  const totals = computeTotals(lines);
+  const totals = computeTotals(lines, {
+    pricesIncludeTax: invoice.pricesIncludeTax,
+    adjustments: invoice.adjustments,
+  });
   const { issuer, buyer, payment, reference } = invoice;
 
   const { identifiedFrom } = rules.buyer;
@@ -141,8 +170,10 @@ export function generateEcfXml(input: unknown): GeneratedEcf {
           ? leaf('FechaVencimientoSecuencia', dgiiDate(invoice.sequenceExpiresOn))
           : undefined,
         rules.creditNote ? leaf('IndicadorNotaCredito', creditsOldDocument ? 1 : 0) : undefined,
-        // Prices exclude ITBIS; the indicator only applies when a line is taxed.
-        rules.pricesIndicator && hasTaxedLines ? leaf('IndicadorMontoGravado', 0) : undefined,
+        // The indicator only applies when a line is taxed.
+        rules.pricesIndicator && hasTaxedLines
+          ? leaf('IndicadorMontoGravado', invoice.pricesIncludeTax ? 1 : 0)
+          : undefined,
         leaf('TipoIngresos', invoice.incomeType),
         leaf('TipoPago', { cash: 1, credit: 2, free: 3 }[payment.type]),
         payment.type === 'credit' ? leaf('FechaLimitePago', dgiiDate(payment.dueOn)) : undefined,
@@ -178,6 +209,18 @@ export function generateEcfXml(input: unknown): GeneratedEcf {
         leaf('TotalITBIS1', amount(rate(1)?.itbis)),
         leaf('TotalITBIS2', amount(rate(2)?.itbis)),
         leaf('TotalITBIS3', amount(rate(3)?.itbis)),
+        leaf('MontoImpuestoAdicional', amount(totals.legalTip)),
+        totals.legalTip
+          ? node(
+              'ImpuestosAdicionales',
+              node(
+                'ImpuestoAdicional',
+                leaf('TipoImpuesto', LEGAL_TIP_CODE),
+                leaf('TasaImpuestoAdicional', LEGAL_TIP_RATE),
+                leaf('OtrosImpuestosAdicionales', amount(totals.legalTip)),
+              ),
+            )
+          : undefined,
         leaf('MontoTotal', amount(totals.total)),
         leaf('TotalITBISRetenido', amount(totals.itbisWithheld)),
         leaf('TotalISRRetencion', amount(totals.isrWithheld)),
@@ -185,6 +228,34 @@ export function generateEcfXml(input: unknown): GeneratedEcf {
     ),
     'Encabezado',
   );
+
+  /**
+   * A line's discount or surcharge: its total (`DescuentoMonto`) and the table that distributes it
+   * (`TablaSubDescuento`, "Condicional a que exista descuento en el ítem"), with the one entry the
+   * caller stated: a percentage or an amount, and the amount it comes to.
+   */
+  const lineAdjustment = (
+    kind: 'discount' | 'surcharge',
+    stated: EcfInvoiceLine['discount'],
+    total: Big | undefined,
+  ) => {
+    const tags = LINE_ADJUSTMENT_TAGS[kind];
+    if (!stated || !total) return [];
+    return [
+      leaf(tags.total, amount(total)),
+      node(
+        tags.table,
+        node(
+          tags.entry,
+          leaf(tags.mode, stated.mode === 'percent' ? '%' : '$'),
+          stated.mode === 'percent'
+            ? leaf(tags.percent, new Big(stated.value).toFixed(2))
+            : undefined,
+          leaf(tags.amount, amount(total)),
+        ),
+      ),
+    ];
+  };
 
   const items = lines.map((line, index) =>
     node(
@@ -207,13 +278,45 @@ export function generateEcfXml(input: unknown): GeneratedEcf {
       leaf('DescripcionItem', line.description),
       leaf('CantidadItem', new Big(line.quantity).toFixed(2)),
       leaf('PrecioUnitarioItem', price(line.unitPrice)),
-      leaf('MontoItem', amount(totals.lineAmounts[index])),
+      ...lineAdjustment('discount', line.discount, totals.lines[index]!.discount),
+      ...lineAdjustment('surcharge', line.surcharge, totals.lines[index]!.surcharge),
+      line.legalTip
+        ? node(
+            'TablaImpuestoAdicional',
+            node('ImpuestoAdicional', leaf('TipoImpuesto', LEGAL_TIP_CODE)),
+          )
+        : undefined,
+      leaf('MontoItem', amount(totals.lines[index]!.amount)),
     ),
   );
 
   const root = document.documentElement!;
   root.appendChild(encabezado);
   root.appendChild(required(node('DetallesItems', ...items), 'DetallesItems'));
+  if (totals.adjustments.length > 0) {
+    root.appendChild(
+      required(
+        node(
+          'DescuentosORecargos',
+          ...totals.adjustments.map((adjustment, index) =>
+            node(
+              'DescuentoORecargo',
+              leaf('NumeroLinea', index + 1),
+              leaf('TipoAjuste', adjustment.kind === 'discount' ? 'D' : 'R'),
+              leaf('DescripcionDescuentooRecargo', adjustment.description),
+              leaf('TipoValor', adjustment.mode === 'percent' ? '%' : '$'),
+              adjustment.mode === 'percent'
+                ? leaf('ValorDescuentooRecargo', new Big(adjustment.value).toFixed(2))
+                : undefined,
+              leaf('MontoDescuentooRecargo', amount(adjustment.amount)),
+              leaf('IndicadorFacturacionDescuentooRecargo', adjustment.indicator),
+            ),
+          ),
+        ),
+        'DescuentosORecargos',
+      ),
+    );
+  }
   if (reference) {
     root.appendChild(
       required(

@@ -151,7 +151,8 @@ export const CHARGE_LINE_KINDS = ['plan', 'overage', 'pack', 'fee'] as const;
  * What a charge is for: `monthly`, a cycle of a plan charged in advance and paid by transfer (a
  * custom contract, a partner and its customers, an Organization billed by hand), with the extra
  * transactions of the cycle before; `proration`, a partner's new customer for the rest of the
- * partner's cycle, charged at once (shared `partner.ts`, `PRORATION_MIN_DAYS`); `settlement`, the
+ * partner's cycle, charged at once (no longer made: they go on the partner's next monthly charge,
+ * but those already made stay owed and shown); `settlement`, the
  * extra transactions of a plan that ended or was replaced, which no later `monthly` charge would
  * carry; `subscription`, a term paid in advance by card; `pack`, transactions bought by card.
  */

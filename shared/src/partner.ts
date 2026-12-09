@@ -68,6 +68,12 @@ export const partnerOrganizationSchema = z.object({
   /** Where its DGII certification stands, in detail: who the process is waiting on. */
   process: certificationProcessSchema,
   isActive: z.boolean(),
+  /**
+   * A customer for testing: free, only in DGII's test environment, with an RNC BillingSoft chose
+   * (never a real taxpayer's). It becomes a real customer when it is given its RNC, and billing
+   * starts then.
+   */
+  sandbox: z.boolean(),
   createdAt: z.iso.datetime(),
 });
 export type PartnerOrganization = z.infer<typeof partnerOrganizationSchema>;
@@ -80,7 +86,14 @@ export type PartnerOrganization = z.infer<typeof partnerOrganizationSchema>;
 export const createPartnerOrganizationRequestSchema = z
   .object({
     externalRef: externalRefSchema,
-    rnc: rncSchema,
+    /** The customer's taxpayer; none for a `sandbox`, which BillingSoft gives a placeholder one. */
+    rnc: rncSchema.optional(),
+    /**
+     * A customer to test the integration with: it costs nothing, works only in DGII's test
+     * environment and can be deleted for good. Give it its RNC (`PATCH`, `sandbox: false`) when the
+     * company is real.
+     */
+    sandbox: z.boolean().optional(),
     razonSocial: razonSocialSchema,
     address: addressSchema,
     /** One of the offered plans, or `custom` with `customTransactions`. */
@@ -88,15 +101,29 @@ export const createPartnerOrganizationRequestSchema = z
     /** For `plan: custom`: its monthly transactions, from 30,000 in steps of 5,000. */
     customTransactions: customTransactionsSchema.optional(),
   })
-  .superRefine(checkCustomPlanChoice);
+  .superRefine(checkCustomPlanChoice)
+  .superRefine((customer, ctx) => {
+    if (customer.sandbox && customer.rnc !== undefined) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['rnc'],
+        message: 'Un cliente de prueba no lleva RNC: BillingSoft le asigna uno de prueba.',
+      });
+    }
+    if (!customer.sandbox && customer.rnc === undefined) {
+      ctx.addIssue({ code: 'custom', path: ['rnc'], message: 'Indique el RNC del cliente.' });
+    }
+  });
 export type CreatePartnerOrganizationRequest = z.input<
   typeof createPartnerOrganizationRequestSchema
 >;
 
 /**
  * `PATCH /v1/partner/organizations/:id`. The RNC never changes (it is the taxpayer), nor does the
- * environment (DGII grants it). Deactivating (`isActive: false`) is how a customer is removed:
- * retention obligations forbid deleting.
+ * environment (DGII grants it), with one exception: a customer for testing becomes a real one when
+ * it is given its RNC (`sandbox: false`), and is billed from then. Deactivating (`isActive: false`)
+ * is how a real customer is removed: retention obligations forbid deleting it. A customer for
+ * testing is deleted instead (`DELETE`).
  */
 export const updatePartnerOrganizationRequestSchema = z
   .object({
@@ -106,11 +133,23 @@ export const updatePartnerOrganizationRequestSchema = z
     plan: offeredPlanIdSchema.or(z.literal('custom')),
     customTransactions: customTransactionsSchema,
     isActive: z.boolean(),
+    /** `false` makes a customer for testing a real one, with the `rnc` of its company. */
+    sandbox: z.literal(false),
+    rnc: rncSchema,
   })
   .partial()
   .strict()
   .refine((update) => Object.keys(update).length > 0, 'Indique al menos un cambio.')
-  .superRefine(checkCustomPlanChoice);
+  .superRefine(checkCustomPlanChoice)
+  .superRefine((update, ctx) => {
+    if ((update.sandbox === false) !== (update.rnc !== undefined)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['rnc'],
+        message: 'Para pasar un cliente de prueba a real envíe `sandbox: false` y su `rnc`.',
+      });
+    }
+  });
 export type UpdatePartnerOrganizationRequest = z.infer<
   typeof updatePartnerOrganizationRequestSchema
 >;
@@ -155,8 +194,8 @@ const statementLineSchema = z.object({
  * What a partner is charged (BILLINGSOFT_ARCHITECTURE.md §4.5): one charge a month, in advance, on
  * the day its cycle starts, with its own plan's platform fee, every active customer's plan at the
  * partner's price, the extra transactions of the last calendar month that is over, and what
- * customers added part-way through the cycle owe for the days they had (when fewer than
- * `PRORATION_MIN_DAYS` were left; otherwise it was charged when they were added). The statement
+ * customers added part-way through the previous cycle owe for the days they had, whatever
+ * the number: nothing is charged when a customer is added. The statement
  * shows each plan's price and the extra transactions of the current month so far, which go on the
  * first charge after the month is over, and the prorated amounts waiting for the next. It is not a
  * charge: charges are made when each cycle starts.

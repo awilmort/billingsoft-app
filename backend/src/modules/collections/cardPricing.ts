@@ -1,13 +1,18 @@
 import { type BillingTax, type Quote } from '@billingsoft/shared';
-import { chargeTotals, fromCents, taxRateOf, toCents } from '../billing/chargeMath';
+import {
+  CARD_FEE_DESCRIPTION,
+  chargeTotals,
+  fromCents,
+  netForGross,
+  taxRateOf,
+  toCents,
+} from '../billing/chargeMath';
 
 /** What the card processor keeps of a payment, which the customer pays: a share and a fixed peso amount. */
 export interface CardFee {
   percent: number;
   fixed: number;
 }
-
-export const CARD_FEE_DESCRIPTION = 'Cargo por procesamiento de pago con tarjeta';
 
 /**
  * What a card payment for `product` (a net amount, before ITBIS) comes to once the customer pays
@@ -47,4 +52,35 @@ export function cardQuote(
       tax,
     ),
   };
+}
+
+/**
+ * The fee a card payment of what is still owed on `charge` adds to it, the customer paying it:
+ * `net` is the line the e-CF carries, and `gross` (with ITBIS) what the card is charged on top of
+ * the balance. Paid whole, the charge's own lines with the fee come to exactly `charge.total +
+ * gross`, so the e-CF is for what the card was charged; paid in part, the fee is on the part owed.
+ * Nothing when the processor's fee is zero, or the charge already has its own.
+ */
+export function cardFeeOn(
+  charge: {
+    lines: { kind: string; amount: number }[];
+    subtotal: number;
+    total: number;
+    balance: number;
+    tax: BillingTax;
+  },
+  fee: CardFee,
+): { net: number; gross: number } {
+  // A charge made for a card payment already carries its fee (a renewal, a pack).
+  if (charge.lines.some((line) => line.kind === 'fee')) return { net: 0, gross: 0 };
+  const whole = toCents(charge.balance) === toCents(charge.total);
+  const owed = whole ? charge.subtotal : netForGross(charge.balance, charge.tax).net;
+  const { lines } = cardQuote({ kind: 'plan', description: '', amount: owed }, charge.tax, fee);
+  const net = lines.find((line) => line.kind === 'fee')?.amount ?? 0;
+  if (net === 0) return { net: 0, gross: 0 };
+  const gross = whole
+    ? chargeTotals([...charge.lines.map((line) => line.amount), net], charge.tax).total -
+      charge.total
+    : chargeTotals([net], charge.tax).total;
+  return { net, gross: fromCents(toCents(gross)) };
 }

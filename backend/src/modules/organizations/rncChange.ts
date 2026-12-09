@@ -22,7 +22,7 @@ const PRODUCTION = 'ecf' as const;
  * operator can move an Organization out of production, but what it issued there stays real).
  * Tests (`testecf`, `certecf`) never count. Runs in platform mode, so it names the Organization.
  */
-async function hasBeenInProduction(
+export async function hasBeenInProduction(
   organization: OrganizationDocument,
   session: ClientSession,
 ): Promise<boolean> {

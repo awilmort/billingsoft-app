@@ -2,7 +2,8 @@ import type { PartnerStatementResponse } from '@billingsoft/shared';
 import { Router, type RequestHandler } from 'express';
 import { requestActor } from '../../lib/actor';
 import { requirePermission } from '../roles/permissions';
-import { requirePartner } from './partners.routes';
+import { partnerHandlers, requirePartner } from './partners.routes';
+import type { Partners } from './partners.service';
 import type { PartnerStatementService } from './statement.service';
 
 /**
@@ -22,13 +23,26 @@ export function statementHandlers(statements: Pick<PartnerStatementService, 'cur
 }
 
 /**
- * `/api/partner`: the partner's statement for the people who manage its subscription. Mounted
- * behind `tenantFromSession`; needs `billing.subscription.manage`, like the amounts the
- * subscription shows, and an Organization that is a partner.
+ * `/api/partner`: what a partner sees of the Organizations it provisioned, for the people who
+ * manage its subscription: its statement, and the Organizaciones page, which is read-only (the
+ * partner provisions and changes them through the API, not here). Mounted behind
+ * `tenantFromSession`; needs `billing.subscription.manage`, like the amounts the subscription
+ * shows, and an Organization that is a partner.
  */
-export function partnerRouter(statements: Pick<PartnerStatementService, 'current'>): Router {
+export function partnerRouter(
+  statements: Pick<PartnerStatementService, 'current'>,
+  partners: Partners,
+): Router {
   const router = Router();
   router.use(requirePermission('billing.subscription.manage'), requirePartner);
   router.get('/statement', statementHandlers(statements).get);
+  router.get(
+    '/organizations',
+    (_req, res, next) => {
+      res.set('Cache-Control', 'no-store');
+      next();
+    },
+    partnerHandlers(partners).list,
+  );
   return router;
 }

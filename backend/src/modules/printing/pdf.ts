@@ -1,5 +1,5 @@
 import { createRequire } from 'node:module';
-import { formatAmount } from '@billingsoft/shared';
+import { formatAmount, LEGAL_TIP_RATE } from '@billingsoft/shared';
 import PDFDocument from 'pdfkit';
 import type { PrintedDocument, PrintedLine } from './printedDocument';
 import { timbreQr } from './timbre';
@@ -44,10 +44,21 @@ const COLUMNS = [
   { title: 'Valor', width: 85, align: 'right' },
 ] as const;
 const CELL_PADDING = 4;
+const LEGAL_TIP_LABEL = `Propina legal (${LEGAL_TIP_RATE}%)`;
+
+/** The line's description, and under it what its own discount and surcharge take off and add. */
+const descriptionOf = (line: PrintedLine) =>
+  [
+    `${line.exempt ? 'E  ' : ''}${line.name}`,
+    line.discount === undefined ? undefined : `Descuento: -${formatAmount(line.discount)}`,
+    line.surcharge === undefined ? undefined : `Recargo: +${formatAmount(line.surcharge)}`,
+  ]
+    .filter((text) => text !== undefined)
+    .join('\n');
 
 const cells = (line: PrintedLine) => [
   line.quantity,
-  `${line.exempt ? 'E  ' : ''}${line.name}`,
+  descriptionOf(line),
   formatAmount(line.unitPrice),
   line.itbis === undefined ? '' : formatAmount(line.itbis),
   formatAmount(line.amount),
@@ -173,20 +184,32 @@ export function renderPdf(printed: PrintedDocument): Promise<Buffer> {
   // The totals, right-aligned under the lines.
   const { totals } = printed;
   const candidates: [label: string, amount: string | undefined][] = [
+    ...printed.adjustments.map(({ kind, description, amount }): [string, string] => [
+      `${kind === 'discount' ? 'Descuento' : 'Cargo'}: ${description}`,
+      amount,
+    ]),
     ['Subtotal gravado', totals.taxed],
     ['Subtotal exento', totals.exempt],
     ['Total ITBIS', totals.itbis],
+    [LEGAL_TIP_LABEL, totals.legalTip],
     ['Total', totals.total],
     ['ITBIS retenido', totals.itbisWithheld],
     ['ISR retenido', totals.isrWithheld],
   ];
   const totalRows = candidates.filter((entry): entry is [string, string] => !!entry[1]);
-  const totalsHeight = totalRows.length * 14 + 8;
+  const totalsHeight = totalRows.length * 14 + 8 + (printed.pricesIncludeTax ? 14 : 0);
   if (y + totalsHeight > CONTENT_BOTTOM) {
     pdf.addPage();
     y = MARGIN;
   }
   y += 8;
+  if (printed.pricesIncludeTax) {
+    pdf
+      .font(FONT)
+      .fontSize(8)
+      .text('Precios con ITBIS incluido.', MARGIN, y, { width: CONTENT_WIDTH });
+    y += 14;
+  }
   const labelX = PAGE.width - MARGIN - 230;
   for (const [label, amount] of totalRows) {
     const bold = label === 'Total';
