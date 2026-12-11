@@ -88,6 +88,11 @@ function Progress({ state }: { state: CertificationState }) {
       {process.status === 'not_started' && (
         <p className="rounded-xl border bg-card p-6 text-muted-foreground">{t('notStarted')}</p>
       )}
+      {process.status === 'complete' && (
+        <p role="note" className="rounded-xl border border-warning/40 bg-warning/5 p-6 text-sm">
+          {t('completeNote')}
+        </p>
+      )}
       {process.status === 'certified' && (
         <p className="rounded-xl border border-success/40 bg-success/5 p-6">{t('certified')}</p>
       )}

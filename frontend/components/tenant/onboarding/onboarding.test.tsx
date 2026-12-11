@@ -201,6 +201,16 @@ describe('onboarding', () => {
     renderWithProviders(<OnboardingBoard />);
 
     const signed = (await screen.findByText('Empresa 131000001')).closest('tr')!;
+    // The column is right after the certificate file's, not at the end.
+    expect(screen.getAllByRole('columnheader').map((header) => header.textContent)).toEqual([
+      'Organización',
+      'Datos de la empresa',
+      'Certificado digital',
+      'Certificación DGII',
+      'Secuencias',
+      'Primer comprobante',
+      'Estado',
+    ]);
     expect(screen.getByRole('columnheader', { name: 'Certificado digital' })).toBeDefined();
     expect(screen.getByRole('columnheader', { name: 'Certificación DGII' })).toBeDefined();
     expect(screen.getByText(/no indica que la DGII haya autorizado/)).toBeDefined();

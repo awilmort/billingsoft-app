@@ -20,6 +20,7 @@ import { createSecretBox } from '../../lib/secretBox';
 import { runWithTenant } from '../../tenancy/tenantContext';
 import { createCertificateCustody } from '../certificates/certificateCustody';
 import { SigningEvent } from '../certificates/signingEvent.model';
+import { AuditEvent } from '../audit/auditEvent.model';
 import { Organization } from '../organizations/organization.model';
 import { Certification, SetDocument } from './certification.model';
 import {
@@ -1628,6 +1629,98 @@ describe('the events the software following the certification is told', () => {
       stage: 'production',
       phase: 'complete',
       activity: 'finished',
+    });
+  });
+
+  describe('when DGII’s portal shows the process finished', () => {
+    const environment = async () =>
+      (await Organization.findById(organizationId).select('ambiente'))!.ambiente;
+    const audits = () =>
+      inTenant(() => AuditEvent.find({ action: 'organization.moved_to_production' }));
+    const certifiedEvents = () =>
+      events.emit.mock.calls.filter(([type]) => type === 'organization.certified');
+
+    beforeEach(() => {
+      session.status.mockResolvedValue({ step: 15, logs: [] });
+    });
+
+    it('moves the Organization to production, tells its webhook and records who did it', async () => {
+      await started();
+
+      await runDue();
+
+      expect(await environment()).toBe('ecf');
+      expect(certifiedEvents()).toEqual([['organization.certified', { environment: 'ecf' }]]);
+      expect(await progress()).toMatchObject({ phase: 'complete', activity: 'finished' });
+      expect((await stored()).portalPassword).toBeUndefined();
+      const [audit] = await audits();
+      expect(audit).toMatchObject({
+        actor: 'system:certification-automation',
+        details: { ambiente: { from: 'certecf', to: 'ecf' } },
+      });
+    });
+
+    it.each(['testecf', 'ecf'] as const)(
+      'leaves alone an Organization that is in %s: an operator’s choice, or already done',
+      async (ambiente) => {
+        await started();
+        await Organization.updateOne({ _id: organizationId }, { ambiente });
+        events.emit.mockClear();
+
+        await runDue();
+
+        expect(await environment()).toBe(ambiente);
+        expect(certifiedEvents()).toEqual([]);
+        expect(await audits()).toHaveLength(0);
+        expect(await progress()).toMatchObject({ phase: 'complete', activity: 'finished' });
+      },
+    );
+
+    it('does not move another Organization', async () => {
+      const dgii = new FakeDgii();
+      const custody = createCertificateCustody({
+        dataKeys: new LocalDataKeys(),
+        logger,
+        now: clock.now,
+      });
+      const { organizationId: other } = await createIssuer(custody, dgii, '131000002');
+      await Organization.updateOne({ _id: other }, { ambiente: 'certecf' });
+      await started();
+
+      await runDue();
+
+      expect((await Organization.findById(other))!.ambiente).toBe('certecf');
+    });
+
+    it('stays in production when the webhook cannot be told', async () => {
+      events.emit.mockRejectedValue(new Error('database unavailable'));
+      await started();
+
+      await runDue();
+
+      expect(await environment()).toBe('ecf');
+      expect(await progress()).toMatchObject({ phase: 'complete', activity: 'finished' });
+    });
+
+    it('stops for support, keeping the password, when it cannot be moved; retrying moves it', async () => {
+      await started();
+      const failing = vi
+        .spyOn(Organization, 'updateOne')
+        .mockRejectedValueOnce(new Error('database unavailable'));
+
+      await runDue();
+
+      failing.mockRestore();
+      expect(await environment()).toBe('certecf');
+      expect(await progress()).toMatchObject({ phase: 'blocked', hint: 'support' });
+      expect((await stored()).portalPassword).toBeDefined();
+
+      await start();
+      await runDue();
+
+      expect(await environment()).toBe('ecf');
+      expect(await progress()).toMatchObject({ phase: 'complete' });
+      expect(certifiedEvents()).toHaveLength(1);
     });
   });
 

@@ -22,6 +22,7 @@ export const AUDIT_ACTIONS = [
   'partner.organization_deleted',
   'partner.organization_updated',
   'organization.signed_up',
+  'organization.moved_to_production',
   'subscription.changed',
   'subscription.trial_ended',
   'subscription.cancellation_requested',

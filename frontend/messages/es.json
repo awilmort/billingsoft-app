@@ -1301,6 +1301,7 @@
       "portalPasswordKept": "Guardada",
       "portalPasswordMissing": "No guardada",
       "notStarted": "La organización todavía no ha iniciado la certificación.",
+      "completeNote": "La DGII dio por terminado el proceso, pero la organización sigue en el ambiente de certificación (certecf): todavía no emite con valor fiscal. Pásela a producción (ecf) desde su página.",
       "certified": "La DGII autorizó a la organización: emite comprobantes con valor fiscal en producción.",
       "stages": "Etapas",
       "confirmations": "Confirmaciones de la organización: {done} de {total}",

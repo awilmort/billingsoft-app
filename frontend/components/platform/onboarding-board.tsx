@@ -4,11 +4,15 @@ import { useQuery } from '@tanstack/react-query';
 import { Check, X } from 'lucide-react';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
+import { Fragment } from 'react';
 import { QueryStatus } from '@/components/tenant/billing/loading';
 import { Badge } from '@/components/ui/badge';
 import { platformApi } from '@/lib/api';
 import { CertificationStatusBadge } from '@/components/platform/organization-badges';
 import { ORGANIZATIONS_PATH, organizationCertificationPath } from '@/lib/platform-routes';
+
+/** The step the DGII certification column follows: the one it is most often confused with. */
+const CERTIFICATE_STEP = 'certificate';
 
 /** Every active Organization's onboarding: which steps are done, and exactly which are missing. */
 export function OnboardingBoard() {
@@ -37,13 +41,17 @@ export function OnboardingBoard() {
                   {t('organization')}
                 </th>
                 {board.data.organizations[0]!.steps.map(({ step }) => (
-                  <th key={step} scope="col" className="px-4 py-3 font-medium">
-                    {tSteps(`${step}.title`)}
-                  </th>
+                  <Fragment key={step}>
+                    <th scope="col" className="px-4 py-3 font-medium">
+                      {tSteps(`${step}.title`)}
+                    </th>
+                    {step === CERTIFICATE_STEP && (
+                      <th scope="col" className="px-4 py-3 font-medium">
+                        {t('certification')}
+                      </th>
+                    )}
+                  </Fragment>
                 ))}
-                <th scope="col" className="px-4 py-3 font-medium">
-                  {t('certification')}
-                </th>
                 <th scope="col" className="px-4 py-3 font-medium">
                   {t('status')}
                 </th>
@@ -64,27 +72,31 @@ export function OnboardingBoard() {
                     </span>
                   </td>
                   {organization.steps.map(({ step, done }) => (
-                    <td key={step} className="px-4 py-3">
-                      {done ? (
-                        <Check className="size-4 text-success" aria-label={t('done')} />
-                      ) : (
-                        <X className="size-4 text-destructive" aria-label={t('missing')} />
+                    <Fragment key={step}>
+                      <td className="px-4 py-3">
+                        {done ? (
+                          <Check className="size-4 text-success" aria-label={t('done')} />
+                        ) : (
+                          <X className="size-4 text-destructive" aria-label={t('missing')} />
+                        )}
+                      </td>
+                      {step === CERTIFICATE_STEP && (
+                        <td className="px-4 py-3">
+                          <Link
+                            href={organizationCertificationPath(organization.organizationId)}
+                            className="flex flex-col items-start gap-1 underline-offset-4 hover:underline"
+                          >
+                            <CertificationStatusBadge status={organization.certification.status} />
+                            {organization.certification.stage && (
+                              <span className="text-xs text-muted-foreground">
+                                {tStages(`${organization.certification.stage}.title`)}
+                              </span>
+                            )}
+                          </Link>
+                        </td>
                       )}
-                    </td>
+                    </Fragment>
                   ))}
-                  <td className="px-4 py-3">
-                    <Link
-                      href={organizationCertificationPath(organization.organizationId)}
-                      className="flex flex-col items-start gap-1 underline-offset-4 hover:underline"
-                    >
-                      <CertificationStatusBadge status={organization.certification.status} />
-                      {organization.certification.stage && (
-                        <span className="text-xs text-muted-foreground">
-                          {tStages(`${organization.certification.stage}.title`)}
-                        </span>
-                      )}
-                    </Link>
-                  </td>
                   <td className="px-4 py-3">
                     <Badge variant={organization.complete ? 'success' : 'warning'}>
                       {organization.complete

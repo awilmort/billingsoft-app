@@ -1301,6 +1301,7 @@
       "portalPasswordKept": "Saved",
       "portalPasswordMissing": "Not saved",
       "notStarted": "The organization has not started the certification yet.",
+      "completeNote": "The DGII finished the process, but the organization is still in the certification environment (certecf): it does not issue with fiscal value yet. Move it to production (ecf) from its page.",
       "certified": "The DGII authorized the organization: it issues fiscally valid documents in production.",
       "stages": "Stages",
       "confirmations": "Confirmations by the organization: {done} of {total}",

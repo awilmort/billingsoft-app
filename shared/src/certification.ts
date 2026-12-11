@@ -200,7 +200,10 @@ export type AutomationProgress = z.infer<typeof automationProgressSchema>;
  * - `not_started`: nothing has begun.
  * - `in_progress`: BillingSoft is working on it, or DGII is reviewing what it sent.
  * - `needs_action`: waiting for a person (the portal password, a fix DGII asked for, or starting it).
- * - `complete`: DGII finished the process; BillingSoft moves the Organization to production.
+ * - `complete`: DGII finished the process, and the Organization is not in production yet: BillingSoft
+ *   moves one that did it in the automated way as soon as it sees it finished, so this is only an
+ *   instant for it (and stays so if the move failed); an operator moves one that did it in the
+ *   guided way.
  * - `certified`: in production.
  */
 export const CERTIFICATION_PROCESS_STATUSES = [

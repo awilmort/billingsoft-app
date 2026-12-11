@@ -147,6 +147,21 @@ describe('OrganizationCertification', () => {
     expect(screen.getByText('Requiere atención')).toBeTruthy();
   });
 
+  it('says a finished process still waits for an operator to move the Organization to production', async () => {
+    show(
+      stateFor({
+        mode: 'automated',
+        automation: { phase: 'complete', activity: 'finished', portalStep: 15 },
+      }),
+    );
+
+    expect(
+      await screen.findByText(/sigue en el ambiente de certificación \(certecf\)/),
+    ).toBeTruthy();
+    expect(screen.getByText('Completada', { selector: '[data-slot="badge"]' })).toBeTruthy();
+    expect(screen.getByText('Certificación (certecf)')).toBeTruthy();
+  });
+
   it('only says an Organization in production is authorized, without its stages', async () => {
     show(stateFor({ environment: 'ecf' }));
 

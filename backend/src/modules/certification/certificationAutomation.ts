@@ -12,10 +12,12 @@ import {
   type SimulationProgress,
   type SimulationRequirementId,
 } from '@billingsoft/shared';
+import mongoose, { type Types } from 'mongoose';
 import { AppError } from '../../lib/errors';
 import type { Logger } from '../../lib/logger';
 import type { SecretBox } from '../../lib/secretBox';
 import { findOrganizationsWithWork, runWithTenant } from '../../tenancy/tenantContext';
+import { recordAudit } from '../audit/audit';
 import { Certificate } from '../certificates/certificate.model';
 import { SigningRefusedError, type CertificateCustody } from '../certificates/certificateCustody';
 import { certificateState } from '../certificates/certificateState';
@@ -732,6 +734,8 @@ export function createCertificationAutomation({
     await record({ portalStep });
 
     if (portalStep === PORTAL_STEP_COUNT) {
+      // Before the password goes, so a run that failed here can sign in and move it again.
+      await moveToProduction(organization._id);
       // Nothing more to do in the portal: the password is not kept longer than it is needed.
       await Certification.updateOne({}, { $unset: { portalPassword: '' } });
       return { phase: 'complete', activity: 'finished' };
@@ -773,6 +777,41 @@ export function createCertificationAutomation({
       };
     }
     return { phase: 'blocked', activity: 'step_not_automated' };
+  }
+
+  /**
+   * DGII's portal shows the process finished: the Organization is authorized to issue, so its
+   * documents go to production from now on. Only an Organization still in the certification
+   * environment moves (one an operator put back in testing, or already in production, stays), and
+   * only the one that did the process this way: in the guided one it is the Organization that says
+   * it finished, and an operator moves it. Moving twice changes nothing and tells nobody twice.
+   */
+  async function moveToProduction(organizationId: Types.ObjectId): Promise<void> {
+    const moved = await mongoose.connection.transaction(async (session) => {
+      const { modifiedCount } = await Organization.updateOne(
+        { _id: organizationId, ambiente: 'certecf' },
+        { ambiente: 'ecf' },
+        { session },
+      );
+      if (modifiedCount === 0) return false;
+      await recordAudit(
+        {
+          actor: 'system:certification-automation',
+          action: 'organization.moved_to_production',
+          details: { ambiente: { from: 'certecf', to: 'ecf' } },
+        },
+        logger,
+        session,
+      );
+      return true;
+    });
+    if (!moved) return;
+    // It is in production either way: failing to say so must not undo it or stop the process.
+    try {
+      await events?.emit('organization.certified', { environment: 'ecf' });
+    } catch (err) {
+      logger.error({ err }, 'Telling the webhook the Organization is certified failed');
+    }
   }
 
   /**
