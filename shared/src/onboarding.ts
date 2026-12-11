@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { certificationProcessSchema } from './certification';
 import type { Permission } from './permissions';
 
 /**
@@ -7,7 +8,10 @@ import type { Permission } from './permissions';
  * records, so the checklist can never disagree with them.
  *
  * - `profile`: its address, which DGII requires on every document.
- * - `certificate`: a signing certificate that is valid now.
+ * - `certificate`: a signing certificate (the .p12 file) that is valid now. It says nothing about
+ *   DGII's certification of the Organization as an issuer, which the console's board shows beside
+ *   the steps (`PlatformOnboarding.certification`) and which production, the last two steps,
+ *   already requires.
  * - `sequences`: a production e-NCF range DGII authorized, that documents can still be numbered from.
  * - `first_document`: a production document of its own that DGII accepted.
  */
@@ -70,6 +74,8 @@ export type OnboardingResponse = OnboardingChecklist;
 
 /** One Organization on the platform console's onboarding board. */
 export const platformOnboardingSchema = onboardingChecklistSchema.extend({
+  /** Where DGII's certification of the Organization as an issuer stands, as the API reports it. */
+  certification: certificationProcessSchema,
   organizationId: z.string(),
   razonSocial: z.string(),
   rnc: z.string(),

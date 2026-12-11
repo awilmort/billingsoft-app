@@ -26,7 +26,7 @@ import { ORGANIZATIONS_QUERY_KEY } from '@/components/platform/organizations-lis
 import { AccountLockSection } from '@/components/platform/account-lock';
 import { CustomContractSection } from '@/components/platform/custom-contract';
 import { PlanDiscountSection } from '@/components/platform/plan-discount';
-import { ORGANIZATIONS_PATH } from '@/lib/platform-routes';
+import { ORGANIZATIONS_PATH, organizationCertificationPath } from '@/lib/platform-routes';
 import { Button } from '@/components/ui/button';
 import { platformApi } from '@/lib/api';
 import { formatPesos } from '@/lib/money';
@@ -144,6 +144,12 @@ function OrganizationEditor({ organization }: { organization: PlatformOrganizati
           <ActiveBadge isActive={organization.isActive} />
           <OnboardingBadge status={organization.onboardingStatus} />
         </div>
+        <Link
+          href={organizationCertificationPath(organization.id)}
+          className="w-fit text-sm text-primary-deep underline underline-offset-4"
+        >
+          {t('form.certificationLink')}
+        </Link>
       </div>
 
       <form

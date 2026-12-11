@@ -274,6 +274,18 @@ describe('CreateOrganizationForm', () => {
 });
 
 describe('OrganizationDetail', () => {
+  it('links to where the Organization’s DGII certification stands', async () => {
+    stubApi({
+      ...SUBSCRIPTION_ROUTE,
+      [ORGANIZATION_PATH]: { status: 200, body: { organization: ORGANIZATION } },
+    });
+    renderWithProviders(<OrganizationDetail id={ORGANIZATION.id} />);
+
+    const link = await screen.findByRole('link', { name: /avance de la certificación/ });
+
+    expect(link.getAttribute('href')).toBe(`/organizaciones/${ORGANIZATION.id}/certificacion`);
+  });
+
   describe('locking', () => {
     const LOCK_PATH = '/api/platform/billing/organizations';
     const open = () =>

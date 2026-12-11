@@ -19,6 +19,7 @@
     "organizations": "Organizaciones",
     "newOrganization": "Nueva organización",
     "organization": "Organización",
+    "organizationCertification": "Certificación de la organización",
     "security": "Seguridad",
     "documents": "Comprobantes",
     "newDocument": "Nuevo comprobante",
@@ -1202,6 +1203,7 @@
       "deactivateHint": "Desactivar no borra nada: sus usuarios pierden el acceso y todos sus datos se conservan.",
       "deactivated": "La organización está desactivada.",
       "backToList": "Volver a organizaciones",
+      "certificationLink": "Ver el avance de la certificación ante la DGII",
       "save": "Guardar cambios",
       "saving": "Guardando…",
       "addressHint": "Como aparecerá en sus comprobantes: la DGII la exige.",
@@ -1276,7 +1278,39 @@
       "done": "Hecho",
       "missing": "Falta",
       "complete": "Completa",
-      "missingSteps": "Falta: {steps}"
+      "missingSteps": "Falta: {steps}",
+      "certification": "Certificación DGII",
+      "certificateNote": "«Certificado digital» es el archivo .p12 vigente con el que se firma: no indica que la DGII haya autorizado a la organización a emitir. Eso lo muestra la columna «Certificación DGII»."
+    },
+    "certification": {
+      "title": "Certificación ante la DGII",
+      "description": "Dónde va el proceso que autoriza a la organización a emitir e-CF. Solo lectura: lo completa la organización o su socio.",
+      "back": "Volver a la organización",
+      "summary": "Resumen",
+      "status": "Estado",
+      "environment": "Ambiente DGII",
+      "mode": "Forma de completarla",
+      "modes": {
+        "guided": "Asistente paso a paso",
+        "automated": "Automática"
+      },
+      "certificate": "Certificado digital (.p12)",
+      "certificateReady": "Vigente",
+      "certificateMissing": "No tiene uno vigente",
+      "portalPassword": "Contraseña del portal de la DGII",
+      "portalPasswordKept": "Guardada",
+      "portalPasswordMissing": "No guardada",
+      "notStarted": "La organización todavía no ha iniciado la certificación.",
+      "certified": "La DGII autorizó a la organización: emite comprobantes con valor fiscal en producción.",
+      "stages": "Etapas",
+      "confirmations": "Confirmaciones de la organización: {done} de {total}",
+      "automation": "Proceso automático",
+      "tests": "Pruebas ante la DGII",
+      "sets": {
+        "data": "Set de datos",
+        "approvals": "Set de aprobaciones comerciales",
+        "simulation": "Simulación"
+      }
     },
     "monitoring": {
       "title": "Monitoreo",

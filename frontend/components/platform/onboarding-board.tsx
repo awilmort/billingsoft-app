@@ -7,12 +7,14 @@ import { useTranslations } from 'next-intl';
 import { QueryStatus } from '@/components/tenant/billing/loading';
 import { Badge } from '@/components/ui/badge';
 import { platformApi } from '@/lib/api';
-import { ORGANIZATIONS_PATH } from '@/lib/platform-routes';
+import { CertificationStatusBadge } from '@/components/platform/organization-badges';
+import { ORGANIZATIONS_PATH, organizationCertificationPath } from '@/lib/platform-routes';
 
 /** Every active Organization's onboarding: which steps are done, and exactly which are missing. */
 export function OnboardingBoard() {
   const t = useTranslations('platform.onboarding');
   const tSteps = useTranslations('onboarding.steps');
+  const tStages = useTranslations('tenant.certification.stages');
   const board = useQuery({ queryKey: ['platform', 'onboarding'], queryFn: platformApi.onboarding });
 
   return (
@@ -20,6 +22,7 @@ export function OnboardingBoard() {
       <div className="flex flex-col gap-1">
         <h1 className="text-2xl font-semibold tracking-tight">{t('title')}</h1>
         <p className="text-muted-foreground">{t('description')}</p>
+        <p className="text-sm text-muted-foreground">{t('certificateNote')}</p>
       </div>
       {!board.data && <QueryStatus isPending={board.isPending} error={board.error} />}
       {board.data?.organizations.length === 0 && (
@@ -38,6 +41,9 @@ export function OnboardingBoard() {
                     {tSteps(`${step}.title`)}
                   </th>
                 ))}
+                <th scope="col" className="px-4 py-3 font-medium">
+                  {t('certification')}
+                </th>
                 <th scope="col" className="px-4 py-3 font-medium">
                   {t('status')}
                 </th>
@@ -66,6 +72,19 @@ export function OnboardingBoard() {
                       )}
                     </td>
                   ))}
+                  <td className="px-4 py-3">
+                    <Link
+                      href={organizationCertificationPath(organization.organizationId)}
+                      className="flex flex-col items-start gap-1 underline-offset-4 hover:underline"
+                    >
+                      <CertificationStatusBadge status={organization.certification.status} />
+                      {organization.certification.stage && (
+                        <span className="text-xs text-muted-foreground">
+                          {tStages(`${organization.certification.stage}.title`)}
+                        </span>
+                      )}
+                    </Link>
+                  </td>
                   <td className="px-4 py-3">
                     <Badge variant={organization.complete ? 'success' : 'warning'}>
                       {organization.complete

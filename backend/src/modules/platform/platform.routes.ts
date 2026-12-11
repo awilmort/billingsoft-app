@@ -2,6 +2,7 @@ import {
   createOrganizationRequestSchema,
   loginRequestSchema,
   updateOrganizationRequestSchema,
+  type CertificationState,
   type CreateOrganizationResponse,
   type LoginRequest,
   type MonitoringResponse,
@@ -130,6 +131,11 @@ export function platformRouter({
     const body: PlatformOrganizationResponse = {
       organization: await organizations.get(req.params.id),
     };
+    res.set('Cache-Control', 'no-store').json(body);
+  });
+
+  router.get('/organizations/:id/certification', async (req, res) => {
+    const body: CertificationState = await organizations.certification(req.params.id);
     res.set('Cache-Control', 'no-store').json(body);
   });
 

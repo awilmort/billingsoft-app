@@ -20,6 +20,7 @@ import { createOperator, createOrganization, PASSWORD } from '../../../test/fixt
 import { sessionCookie, sessionTokenFrom } from '../../../test/session';
 import { runWithTenant } from '../../tenancy/tenantContext';
 import { EcfDocument } from '../documents/ecfDocument.model';
+import { Certification } from '../certification/certification.model';
 import { Organization } from '../organizations/organization.model';
 
 useTestDatabase();
@@ -177,6 +178,48 @@ describe('GET /api/platform/onboarding', () => {
       ['131000002', 3, false],
       ['131000001', 4, true],
     ]);
+  });
+
+  it('shows where DGII’s certification stands apart from the certificate file: a valid one is not a certified Organization', async () => {
+    await billingOrganization(context, '131000001'); // a valid .p12, nothing else
+    const certifying = await billingOrganization(context, '131000002');
+    await runWithTenant(certifying.organizationId, async () => {
+      await Certification.create({
+        _id: certifying.organizationId,
+        startedAt: new Date(),
+        mode: 'automated',
+        portalPassword: 'sealed',
+        automation: { phase: 'waiting', portalStep: 3 },
+      });
+    });
+    await Organization.updateOne({ _id: certifying.organizationId }, { ambiente: 'certecf' });
+    const certified = await billingOrganization(context, '131000003');
+    await Organization.updateOne({ _id: certified.organizationId }, { ambiente: 'ecf' });
+    await createOperator('ops@billingsoft.net');
+    const login = await request(app)
+      .post('/api/platform/auth/login')
+      .set(adminHeaders)
+      .send({ email: 'ops@billingsoft.net', password: PASSWORD });
+
+    const res = await request(app)
+      .get('/api/platform/onboarding')
+      .set(adminHeaders)
+      .set('Cookie', sessionCookie(sessionTokenFrom(login)!));
+
+    const { organizations } = platformOnboardingListResponseSchema.parse(res.body);
+    const byRnc = new Map(organizations.map((o) => [o.rnc, o]));
+    for (const rnc of ['131000001', '131000002', '131000003']) {
+      expect(doneSteps(byRnc.get(rnc)!.steps)).toContain('certificate');
+    }
+    expect(byRnc.get('131000001')!.certification).toEqual({
+      status: 'not_started',
+    });
+    expect(byRnc.get('131000002')!.certification).toMatchObject({
+      status: 'in_progress',
+      phase: 'waiting',
+      stage: 'approval_tests',
+    });
+    expect(byRnc.get('131000003')!.certification).toEqual({ status: 'certified' });
   });
 
   it('is closed to a dashboard user', async () => {

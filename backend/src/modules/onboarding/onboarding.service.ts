@@ -8,12 +8,15 @@ import type { Logger } from '../../lib/logger';
 import { runAsPlatform, runWithTenant } from '../../tenancy/tenantContext';
 import { Certificate } from '../certificates/certificate.model';
 import { certificateState } from '../certificates/certificateState';
+import type { CertificationFactsReader } from '../certification/certificationFacts';
 import { EcfDocument } from '../documents/ecfDocument.model';
 import { Organization } from '../organizations/organization.model';
 import type { Sequences } from '../sequences/sequences.service';
 
 export interface OnboardingDependencies {
   sequences: Pick<Sequences, 'list'>;
+  /** Where each Organization's DGII certification stands, for the platform console's board. */
+  certificationFacts: Pick<CertificationFactsReader, 'ofOrganizations'>;
   logger: Logger;
   now: () => Date;
 }
@@ -28,7 +31,12 @@ export interface OnboardingDependencies {
  * environments (the ranges and documents of its own certification) says nothing about being ready
  * to issue for real, and the Organization is not complete until DGII has certified it.
  */
-export function createOnboarding({ sequences, logger, now }: OnboardingDependencies) {
+export function createOnboarding({
+  sequences,
+  certificationFacts,
+  logger,
+  now,
+}: OnboardingDependencies) {
   /** The checklist of the Organization `organizationId`, inside its tenant context. */
   async function checklistIn(organizationId: Types.ObjectId) {
     const organization = await Organization.findById(organizationId);
@@ -79,20 +87,22 @@ export function createOnboarding({ sequences, logger, now }: OnboardingDependenc
     checklist: (organizationId: Types.ObjectId) => checklistIn(organizationId),
 
     /**
-     * Every active Organization's checklist, the furthest from done first, for the platform
-     * console.
+     * Every active Organization's checklist and DGII certification, the furthest from done first,
+     * for the platform console.
      */
     async board(operatorId: Types.ObjectId): Promise<PlatformOnboarding[]> {
-      const organizations = await runAsPlatform(
-        { reason: 'list onboarding', actor: `platform:${String(operatorId)}`, logger },
-        () => Organization.find({ isActive: true }),
+      const actor = `platform:${String(operatorId)}`;
+      const organizations = await runAsPlatform({ reason: 'list onboarding', actor, logger }, () =>
+        Organization.find({ isActive: true }),
       );
+      const certifications = await certificationFacts.ofOrganizations(organizations, actor);
       const board = await Promise.all(
         organizations.map(async (organization) => ({
           organizationId: String(organization._id),
           razonSocial: organization.razonSocial,
           rnc: organization.rnc,
           createdAt: organization.createdAt.toISOString(),
+          certification: certifications.get(String(organization._id))!.process,
           ...(await runWithTenant(organization._id, () => checklistIn(organization._id))),
         })),
       );

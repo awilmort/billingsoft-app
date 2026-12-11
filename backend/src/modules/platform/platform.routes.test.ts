@@ -1,5 +1,6 @@
 import {
   apiErrorBodySchema,
+  certificationStateSchema,
   createOrganizationResponseSchema,
   meResponseSchema,
   PERMISSIONS,
@@ -559,6 +560,83 @@ describe('GET /api/platform/organizations/:id/subscription', () => {
       (
         await request(app)
           .get(`/api/platform/organizations/${String(org)}/subscription`)
+          .set(adminHeaders)
+      ).status,
+    ).toBe(401);
+  });
+});
+
+describe('GET /api/platform/organizations/:id/certification', () => {
+  it('reports an Organization that has not started as the Organization’s own wizard would', async () => {
+    const org = await createOrganization('101000001', 'Primera');
+    const token = await loginOperator();
+
+    const res = await asOperator(token).get(`/organizations/${String(org)}/certification`);
+
+    expect(res.status).toBe(200);
+    expect(res.headers['cache-control']).toBe('no-store');
+    expect(certificationStateSchema.parse(res.body)).toMatchObject({
+      started: false,
+      environment: 'testecf',
+      certificateReady: false,
+      automation: { phase: 'needs_password' },
+    });
+  });
+
+  it('reports the way, the stage and the test documents of one started Organization, and only its own', async () => {
+    const org = await createOrganization('101000001', 'Primera');
+    const other = await createOrganization('101000002', 'Segunda');
+    await Organization.updateOne({ _id: org }, { ambiente: 'certecf' });
+    await runWithTenant(org, async () => {
+      await Certification.create({
+        _id: org,
+        startedAt: new Date(),
+        mode: 'automated',
+        portalPassword: 'sealed',
+        automation: { phase: 'waiting', portalStep: 2, activity: 'sending_test_set' },
+      });
+      await SetDocument.create({
+        set: 'data',
+        key: 'E310000000001',
+        kind: 'ecf',
+        type: '31',
+        fileName: 'a.xml',
+        xml: '<ECF/>',
+        status: 'accepted',
+      });
+    });
+    await runWithTenant(other, () =>
+      Certification.create({ _id: other, startedAt: new Date(), mode: 'guided' }),
+    );
+    const token = await loginOperator();
+
+    const res = await asOperator(token).get(`/organizations/${String(org)}/certification`);
+
+    const state = certificationStateSchema.parse(res.body);
+    expect(state).toMatchObject({
+      started: true,
+      environment: 'certecf',
+      mode: 'automated',
+      automation: { phase: 'waiting', portalStep: 2 },
+      dataSet: { documents: [{ key: 'E310000000001', status: 'accepted' }] },
+    });
+    expect(state.approvalSet).toBeUndefined();
+  });
+
+  it('answers 404 for an unknown Organization, and nothing to anyone but an operator', async () => {
+    const org = await createOrganization('101000001', 'Primera');
+    const token = await loginOperator();
+
+    expect(
+      (await asOperator(token).get('/organizations/0123456789abcdef01234567/certification')).status,
+    ).toBe(404);
+    expect((await asOperator(token).get('/organizations/no-es-un-id/certification')).status).toBe(
+      404,
+    );
+    expect(
+      (
+        await request(app)
+          .get(`/api/platform/organizations/${String(org)}/certification`)
           .set(adminHeaders)
       ).status,
     ).toBe(401);

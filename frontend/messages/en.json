@@ -19,6 +19,7 @@
     "organizations": "Organizations",
     "newOrganization": "New organization",
     "organization": "Organization",
+    "organizationCertification": "Organization certification",
     "security": "Security",
     "documents": "Documents",
     "newDocument": "New document",
@@ -1202,6 +1203,7 @@
       "deactivateHint": "Deactivating deletes nothing: its users lose access and all of its data is kept.",
       "deactivated": "This organization is deactivated.",
       "backToList": "Back to organizations",
+      "certificationLink": "See the DGII certification progress",
       "save": "Save changes",
       "saving": "Saving…",
       "addressHint": "As it will appear on its documents: DGII requires it.",
@@ -1276,7 +1278,39 @@
       "done": "Done",
       "missing": "Missing",
       "complete": "Complete",
-      "missingSteps": "Missing: {steps}"
+      "missingSteps": "Missing: {steps}",
+      "certification": "DGII certification",
+      "certificateNote": "“Digital certificate” is the valid .p12 file used to sign: it does not mean the DGII has authorized the organization to issue. The “DGII certification” column shows that."
+    },
+    "certification": {
+      "title": "DGII certification",
+      "description": "Where the process that authorizes the organization to issue e-CF stands. Read-only: the organization or its partner completes it.",
+      "back": "Back to the organization",
+      "summary": "Summary",
+      "status": "Status",
+      "environment": "DGII environment",
+      "mode": "How it is completed",
+      "modes": {
+        "guided": "Step-by-step wizard",
+        "automated": "Automated"
+      },
+      "certificate": "Digital certificate (.p12)",
+      "certificateReady": "Valid",
+      "certificateMissing": "There is no valid one",
+      "portalPassword": "DGII portal password",
+      "portalPasswordKept": "Saved",
+      "portalPasswordMissing": "Not saved",
+      "notStarted": "The organization has not started the certification yet.",
+      "certified": "The DGII authorized the organization: it issues fiscally valid documents in production.",
+      "stages": "Stages",
+      "confirmations": "Confirmations by the organization: {done} of {total}",
+      "automation": "Automated process",
+      "tests": "Tests with the DGII",
+      "sets": {
+        "data": "Data set",
+        "approvals": "Commercial approvals set",
+        "simulation": "Simulation"
+      }
     },
     "monitoring": {
       "title": "Monitoring",

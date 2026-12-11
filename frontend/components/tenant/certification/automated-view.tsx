@@ -41,7 +41,7 @@ const SIMULATION_PORTAL_STEP = 4;
  * The stages, as far as DGII's portal is: the stages whose portal steps are behind the current one
  * are done. Before BillingSoft has signed in, the Organization is still on the requirements.
  */
-function automatedStages({ automation }: CertificationState): StageItem[] {
+export function automatedStages({ automation }: CertificationState): StageItem[] {
   const step = automation.portalStep;
   return CERTIFICATION_STAGES.map((stage) => {
     const steps: readonly number[] = PORTAL_STEP_STAGES[stage];
@@ -68,7 +68,7 @@ function testRows({ automation, dataSet, approvalSet, simulation }: Certificatio
 }
 
 /** What the automation is doing or did last, in a sentence. */
-function useActivityText() {
+export function useActivityText() {
   const t = useTranslations('tenant.certification.automated.run');
   return (state: CertificationState) => {
     const { phase, activity } = state.automation;
@@ -157,11 +157,72 @@ export function AutomatedView({ state }: { state: CertificationState }) {
   );
 }
 
-/** Where the automation is, what it is doing, and the way to start, pause or retry it. */
-function AutomationStatus({ state, stages }: { state: CertificationState; stages: StageItem[] }) {
+/** Whether BillingSoft is working in DGII's portal now, or waiting for it to answer. */
+const isActive = ({ phase }: CertificationState['automation']) =>
+  phase === 'running' || phase === 'waiting';
+
+/**
+ * What the automation is doing now, or why it stopped: the sentence, DGII's own words and what the
+ * Organization can do about it, and when it last changed. Whoever follows the process reads this.
+ */
+export function AutomationNotice({ state }: { state: CertificationState }) {
   const t = useTranslations('tenant.certification');
   const moment = useMoment();
   const activityText = useActivityText();
+  const { automation } = state;
+  const Icon = {
+    idle: PauseCircle,
+    needs_password: KeyRound,
+    running: Loader2,
+    waiting: Loader2,
+    blocked: AlertTriangle,
+    complete: CheckCircle2,
+  }[automation.phase];
+
+  return (
+    <div
+      role="status"
+      className={`flex items-start gap-3 rounded-lg border p-3 text-sm ${
+        automation.phase === 'blocked'
+          ? 'border-destructive/40 bg-destructive/5'
+          : automation.phase === 'complete'
+            ? 'border-success/40 bg-success/5'
+            : 'bg-muted/30'
+      }`}
+    >
+      <Icon
+        aria-hidden
+        className={`mt-0.5 size-5 shrink-0 ${isActive(automation) ? 'animate-spin' : ''}`}
+      />
+      <div className="flex flex-col gap-1">
+        <p className="font-medium">{activityText(state)}</p>
+        {automation.phase === 'blocked' && automation.message && (
+          <p className="whitespace-pre-line text-muted-foreground">
+            {(automation.activity === 'application_rejected' ||
+              automation.activity === 'test_set_rejected' ||
+              automation.activity === 'printed_rejected' ||
+              automation.activity === 'declaration_rejected' ||
+              automation.activity === 'communication_rejected') &&
+              `${t('automated.run.dgiiSaid')} `}
+            {automation.message}
+          </p>
+        )}
+        {automation.phase === 'blocked' && automation.hint && (
+          <p>{t(`automated.run.hint.${automation.hint}`)}</p>
+        )}
+        {automation.updatedAt && (
+          <p className="text-xs text-muted-foreground">
+            {t('automated.run.updated', { time: moment(automation.updatedAt, { time: true }) })}
+          </p>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** Where the automation is, what it is doing, and the way to start, pause or retry it. */
+function AutomationStatus({ state, stages }: { state: CertificationState; stages: StageItem[] }) {
+  const t = useTranslations('tenant.certification');
   const setCertification = useSetCertification();
   const { automation } = state;
   const { submit, pending, error } = useSubmit(async (action: 'start' | 'pause') => {
@@ -172,15 +233,7 @@ function AutomationStatus({ state, stages }: { state: CertificationState; stages
     );
   });
   const current = stages.find(({ status }) => status === 'current')?.stage;
-  const active = automation.phase === 'running' || automation.phase === 'waiting';
-  const Icon = {
-    idle: PauseCircle,
-    needs_password: KeyRound,
-    running: Loader2,
-    waiting: Loader2,
-    blocked: AlertTriangle,
-    complete: CheckCircle2,
-  }[automation.phase];
+  const active = isActive(automation);
 
   return (
     <section
@@ -192,40 +245,7 @@ function AutomationStatus({ state, stages }: { state: CertificationState; stages
           {current ? t(`stages.${current}.title`) : t('automated.run.finishedHeading')}
         </h2>
       </div>
-      <div
-        role="status"
-        className={`flex items-start gap-3 rounded-lg border p-3 text-sm ${
-          automation.phase === 'blocked'
-            ? 'border-destructive/40 bg-destructive/5'
-            : automation.phase === 'complete'
-              ? 'border-success/40 bg-success/5'
-              : 'bg-muted/30'
-        }`}
-      >
-        <Icon aria-hidden className={`mt-0.5 size-5 shrink-0 ${active ? 'animate-spin' : ''}`} />
-        <div className="flex flex-col gap-1">
-          <p className="font-medium">{activityText(state)}</p>
-          {automation.phase === 'blocked' && automation.message && (
-            <p className="whitespace-pre-line text-muted-foreground">
-              {(automation.activity === 'application_rejected' ||
-                automation.activity === 'test_set_rejected' ||
-                automation.activity === 'printed_rejected' ||
-                automation.activity === 'declaration_rejected' ||
-                automation.activity === 'communication_rejected') &&
-                `${t('automated.run.dgiiSaid')} `}
-              {automation.message}
-            </p>
-          )}
-          {automation.phase === 'blocked' && automation.hint && (
-            <p>{t(`automated.run.hint.${automation.hint}`)}</p>
-          )}
-          {automation.updatedAt && (
-            <p className="text-xs text-muted-foreground">
-              {t('automated.run.updated', { time: moment(automation.updatedAt, { time: true }) })}
-            </p>
-          )}
-        </div>
-      </div>
+      <AutomationNotice state={state} />
       {automation.phase !== 'complete' && <TestsProgress rows={testRows(state)} />}
       {automation.phase !== 'complete' && (
         <div className="flex flex-wrap gap-3">
@@ -261,7 +281,7 @@ function AutomationStatus({ state, stages }: { state: CertificationState; stages
 }
 
 /** What DGII accepted of the tests of the step, kind by kind: what the Organization waits for. */
-function TestsProgress({ rows }: { rows: KindRow[] }) {
+export function TestsProgress({ rows }: { rows: KindRow[] }) {
   const t = useTranslations('tenant.certification.automated.run');
   if (rows.length === 0) return null;
   const { accepted, total } = totalsOf(rows);

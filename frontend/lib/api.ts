@@ -568,6 +568,9 @@ export const platformApi = {
     sendForJson(organizationPath(id), platformOrganizationResponseSchema, 'PATCH', changes),
   organizationSubscription: (id: string) =>
     sendForJson(`${organizationPath(id)}/subscription`, subscriptionResponseSchema),
+  /** Where the Organization's DGII certification stands, as its own wizard reads it. */
+  organizationCertification: (id: string) =>
+    sendForJson(`${organizationPath(id)}/certification`, certificationStateSchema),
   partnerStatement: (id: string) =>
     sendForJson(`${organizationPath(id)}/statement`, partnerStatementResponseSchema),
 

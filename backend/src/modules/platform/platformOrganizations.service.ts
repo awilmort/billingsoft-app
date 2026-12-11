@@ -3,6 +3,7 @@ import {
   customMonthlyPriceOf,
   planChargeOf,
   pricedPlanOf,
+  type CertificationState,
   type CreateOrganizationResponse,
   type PartnerStatement,
   type PlanDiscount,
@@ -18,6 +19,7 @@ import type { Logger } from '../../lib/logger';
 import type { OrganizationDocument } from '../../tenancy/organizationResolution';
 import { runAsPlatform, runWithTenant } from '../../tenancy/tenantContext';
 import type { AuthService } from '../auth/auth.service';
+import type { Certification } from '../certification/certification.service';
 import { CollectionMandate } from '../collections/collectionMandate.model';
 import { Organization } from '../organizations/organization.model';
 import { toAccountLock } from '../billing/locks';
@@ -164,6 +166,8 @@ export interface PlatformOrganizationsDependencies {
   events?: WebhookEmitter;
   /** Reads an Organization's plan and usage for the operator who bills it. */
   subscriptions: Pick<Subscriptions, 'current'>;
+  /** Reads where an Organization's DGII certification stands, for the operator who follows it. */
+  certification: Pick<Certification, 'state'>;
   /** Works out what a partner owes, for the operator who bills it. */
   statements: Pick<PartnerStatementService, 'current'>;
   /**
@@ -183,6 +187,7 @@ export function createPlatformOrganizationsService({
   auth,
   events,
   subscriptions,
+  certification,
   statements,
   endCardSubscription,
 }: PlatformOrganizationsDependencies) {
@@ -231,6 +236,15 @@ export function createPlatformOrganizationsService({
     async subscription(id: string): Promise<Subscription> {
       const organization = await findOrganization(id);
       return runWithTenant(organization._id, () => subscriptions.current());
+    },
+
+    /**
+     * Where the Organization's DGII certification stands, exactly as the Organization's own wizard
+     * reads it, whichever way it completes the process.
+     */
+    async certification(id: string): Promise<CertificationState> {
+      const organization = await findOrganization(id);
+      return runWithTenant(organization._id, () => certification.state());
     },
 
     /**

@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+import type { PlatformOnboarding } from '@billingsoft/shared';
 import { screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { OnboardingBoard } from '@/components/platform/onboarding-board';
@@ -130,7 +131,11 @@ describe('onboarding', () => {
   });
 
   it('shows the platform which steps each organization is missing', async () => {
-    const entry = (rnc: string, done: boolean[]) => ({
+    const entry = (
+      rnc: string,
+      done: boolean[],
+      certification: PlatformOnboarding['certification'] = { status: 'not_started' },
+    ) => ({
       organizationId: `id${rnc}`,
       razonSocial: `Empresa ${rnc}`,
       rnc,
@@ -138,6 +143,7 @@ describe('onboarding', () => {
       steps: steps(done),
       complete: done.every(Boolean),
       inProduction: done.every(Boolean),
+      certification,
     });
     stubApi({
       '/api/platform/onboarding': {
@@ -159,5 +165,52 @@ describe('onboarding', () => {
     expect(
       within(screen.getByText('Empresa 131000001').closest('tr')!).getByText('Completa'),
     ).toBeDefined();
+  });
+
+  it('shows DGII’s certification apart from the certificate file, and links to its progress', async () => {
+    const entry = (
+      rnc: string,
+      done: boolean[],
+      certification: PlatformOnboarding['certification'],
+    ) => ({
+      organizationId: `id${rnc}`,
+      razonSocial: `Empresa ${rnc}`,
+      rnc,
+      createdAt: '2026-10-22T10:00:00.000Z',
+      steps: steps(done),
+      complete: false,
+      inProduction: false,
+      certification,
+    });
+    stubApi({
+      '/api/platform/onboarding': {
+        status: 200,
+        body: {
+          organizations: [
+            entry('131000001', [true, true, false, false], {
+              // The .p12 is valid, yet DGII has not certified the Organization.
+              status: 'in_progress',
+              phase: 'waiting',
+              stage: 'approval_tests',
+            }),
+            entry('131000002', [true, false, false, false], { status: 'not_started' }),
+          ],
+        },
+      },
+    });
+    renderWithProviders(<OnboardingBoard />);
+
+    const signed = (await screen.findByText('Empresa 131000001')).closest('tr')!;
+    expect(screen.getByRole('columnheader', { name: 'Certificado digital' })).toBeDefined();
+    expect(screen.getByRole('columnheader', { name: 'Certificación DGII' })).toBeDefined();
+    expect(screen.getByText(/no indica que la DGII haya autorizado/)).toBeDefined();
+    expect(within(signed).getByText('Aprobaciones comerciales')).toBeDefined();
+    expect(
+      within(signed)
+        .getByRole('link', { name: /En curso/ })
+        .getAttribute('href'),
+    ).toBe('/organizaciones/id131000001/certificacion');
+    const idle = screen.getByText('Empresa 131000002').closest('tr')!;
+    expect(within(idle).getByText('Sin iniciar')).toBeDefined();
   });
 });

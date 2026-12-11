@@ -261,14 +261,6 @@ export function createApp(
   // Issuing and sending documents (implementation plans 2–6), each Organization with its own DGII
   // session, in the DGII environment it is certified against.
   const webhooks = createWebhooks({ secrets: totpSecrets, logger, now });
-  const organizations = createPlatformOrganizationsService({
-    logger,
-    auth,
-    events: webhooks,
-    subscriptions,
-    statements: partnerStatements,
-    endCardSubscription: (organizationId, by) => collections.cancel(organizationId, by),
-  });
   const apiKeys = createApiKeys({ logger, now });
   const sequences = createSequences({ logger, now, events: webhooks });
   const ecfSigning = createEcfSigning({ custody: certificateCustody, now });
@@ -292,7 +284,8 @@ export function createApp(
     events: webhooks,
     documentEvents,
   });
-  const onboarding = createOnboarding({ sequences, logger, now });
+  const certificationFacts = createCertificationFacts({ logger, now });
+  const onboarding = createOnboarding({ sequences, certificationFacts, logger, now });
   const contingencies = createContingencies({ transmission, logger, now, events: webhooks });
   const invoicing = createInvoicing({ issuing, contingencies, transmission, logger, now });
   const billingPayments = createPayments({
@@ -370,7 +363,15 @@ export function createApp(
     certification,
     automation: certificationAutomation,
   });
-  const certificationFacts = createCertificationFacts({ logger, now });
+  const organizations = createPlatformOrganizationsService({
+    logger,
+    auth,
+    events: webhooks,
+    subscriptions,
+    certification,
+    statements: partnerStatements,
+    endCardSubscription: (organizationId, by) => collections.cancel(organizationId, by),
+  });
   const partners = createPartners({
     logger,
     billing: partnerCustomers,
