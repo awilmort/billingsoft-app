@@ -3,11 +3,14 @@
 import {
   ADJUSTMENT_KINDS,
   ADJUSTMENT_MODES,
+  AMOUNTS_IN,
   ECF_TYPE_RULES,
   INCOME_TYPES,
   LEGAL_TIP_RATE,
+  OTHER_CURRENCIES,
   type AdjustmentKind,
   type AdjustmentMode,
+  type AmountsIn,
   type EcfType,
   type EcfTypeRules,
   type IncomeType,
@@ -50,11 +53,29 @@ export interface LineValues {
   surcharge: LineAdjustmentValues;
 }
 
+/** The other currency as the form holds it: all blank for a document in pesos only. */
+export interface CurrencyValues {
+  code: string;
+  rate: string;
+  /** What the form's amounts are typed in. */
+  amountsIn: AmountsIn | '';
+}
+
+export const blankCurrency = (): CurrencyValues => ({ code: '', rate: '', amountsIn: '' });
+
+/**
+ * The code of the currency the form's amounts are typed in, when the document has another one: a
+ * document in pesos only need not say so.
+ */
+export const typedCurrency = ({ code, amountsIn }: CurrencyValues): string | undefined =>
+  code ? (amountsIn === 'currency' ? code : 'DOP') : undefined;
+
 /** What every document's form holds, whatever else it asks. */
 export interface DocumentFieldValues {
   type: EcfType;
   incomeType?: IncomeType;
   payment: { type: (typeof PAYMENT_TYPES)[number]; dueOn?: string };
+  currency: CurrencyValues;
   /** The unit prices include ITBIS. */
   pricesIncludeTax: boolean;
   adjustments: AdjustmentValues[];
@@ -111,9 +132,13 @@ function LineAdjustmentFields({ index, kind }: { index: number; kind: Adjustment
   const tEcf = useTranslations('ecf');
   const {
     register,
+    watch,
     formState: { errors },
   } = useFormContext<DocumentFieldValues>();
   const fieldErrors = errors.lines?.[index]?.[kind];
+  const isAmount = watch(`lines.${index}.${kind}.mode`) === 'amount';
+  const currency = typedCurrency(watch('currency'));
+  const label = t(kind === 'discount' ? 'lineDiscountValue' : 'lineSurchargeValue');
   return (
     <div className="grid gap-4 sm:col-span-3 sm:grid-cols-[2fr_1fr]">
       <SelectField
@@ -126,7 +151,7 @@ function LineAdjustmentFields({ index, kind }: { index: number; kind: Adjustment
         error={fieldErrors?.mode?.message}
       />
       <FormField
-        label={t(kind === 'discount' ? 'lineDiscountValue' : 'lineSurchargeValue')}
+        label={isAmount && currency ? t('inCurrency', { label, currency }) : label}
         inputMode="decimal"
         {...register(`lines.${index}.${kind}.value`)}
         error={fieldErrors?.value?.message}
@@ -140,9 +165,10 @@ function LineAdjustmentFields({ index, kind }: { index: number; kind: Adjustment
  * income type where it states one, its payment (on credit only where it may be sold so), and its
  * lines, with the taxes and kinds it admits and what each line withholds where it does. Renders
  * inside a react-hook-form whose values extend `DocumentFieldValues`, with `shouldUnregister`, so a
- * field its type does not have is never sent.
+ * field its type does not have is never sent. `fixedCurrency`: the document's currency is given, as
+ * a credit note's is, and is shown instead of asked.
  */
-export function DocumentFields() {
+export function DocumentFields({ fixedCurrency = false }: { fixedCurrency?: boolean }) {
   const t = useTranslations('tenant.documentForm');
   const tEcf = useTranslations('ecf');
   const {
@@ -157,6 +183,11 @@ export function DocumentFields() {
   const type = watch('type');
   const rules = ECF_TYPE_RULES[type];
   const paymentType = watch('payment.type');
+  const currency = watch('currency');
+  const typedIn = typedCurrency(currency);
+  /** The label of an amount, saying its currency when the document has more than pesos. */
+  const amountLabel = (label: string) =>
+    typedIn ? t('inCurrency', { label, currency: typedIn }) : label;
   const organization = useTenantSession().organization;
   const pricesIncludeTax = watch('pricesIncludeTax');
 
@@ -168,7 +199,8 @@ export function DocumentFields() {
         setValue(`lines.${index}.kind`, rules.lineKinds[0]!);
       }
       if (!rules.adjustments) {
-        for (const kind of ADJUSTMENT_KINDS) setValue(`lines.${index}.${kind}`, blankLineAdjustment());
+        for (const kind of ADJUSTMENT_KINDS)
+          setValue(`lines.${index}.${kind}`, blankLineAdjustment());
       }
     });
     if (!rules.credit && getValues('payment.type') === 'credit') setValue('payment.type', 'cash');
@@ -208,6 +240,67 @@ export function DocumentFields() {
             error={errors.payment?.dueOn?.message}
             required
           />
+        )}
+        {fixedCurrency ? (
+          <>
+            {/* Still values of the form, which drops unregistered ones. */}
+            <input type="hidden" {...register('currency.code')} />
+            <input type="hidden" {...register('currency.rate')} />
+            <input type="hidden" {...register('currency.amountsIn')} />
+            {typedIn && (
+              <p className="text-sm text-muted-foreground sm:col-span-2">
+                {t('fixedCurrency', { code: currency.code, rate: currency.rate, typedIn })}
+              </p>
+            )}
+          </>
+        ) : (
+          <>
+            <SelectField
+              label={t('currency')}
+              {...register('currency.code', {
+                // Prices are typed in the chosen currency unless the user says otherwise; back to
+                // pesos, neither that nor the rate applies.
+                onChange: (event) => {
+                  if (!event.target.value) setValue('currency', blankCurrency());
+                  else if (!getValues('currency.amountsIn')) {
+                    setValue('currency.amountsIn', 'currency');
+                  }
+                },
+              })}
+              options={[
+                { value: '', label: t('pesosOnly') },
+                ...OTHER_CURRENCIES.map((value) => ({
+                  value,
+                  label: tEcf(`currencies.${value}`),
+                })),
+              ]}
+              error={errors.currency?.code?.message}
+            />
+            {/* Always registered, so that clearing the currency clears what is sent. */}
+            <div className={currency.code ? undefined : 'hidden'}>
+              <FormField
+                label={t('exchangeRate')}
+                hint={t('exchangeRateHint')}
+                inputMode="decimal"
+                {...register('currency.rate')}
+                error={errors.currency?.rate?.message}
+              />
+            </div>
+            <div className={currency.code ? undefined : 'hidden'}>
+              <SelectField
+                label={t('amountsIn')}
+                {...register('currency.amountsIn')}
+                options={[
+                  ...(currency.code ? [] : [{ value: '', label: '' }]),
+                  ...AMOUNTS_IN.toReversed().map((value) => ({
+                    value,
+                    label: value === 'DOP' ? 'DOP' : currency.code,
+                  })),
+                ]}
+                error={errors.currency?.amountsIn?.message}
+              />
+            </div>
+          </>
         )}
       </section>
 
@@ -249,7 +342,7 @@ export function DocumentFields() {
               />
               <div className="sm:col-span-2">
                 <FormField
-                  label={pricesIncludeTax ? t('unitPriceWithTax') : t('unitPrice')}
+                  label={amountLabel(pricesIncludeTax ? t('unitPriceWithTax') : t('unitPrice'))}
                   inputMode="decimal"
                   {...register(`lines.${index}.unitPrice`)}
                   error={lineErrors?.unitPrice?.message}
@@ -284,7 +377,7 @@ export function DocumentFields() {
               {withholds(rules, 'itbis') && (
                 <div className="sm:col-span-3">
                   <FormField
-                    label={t('itbisWithheld')}
+                    label={amountLabel(t('itbisWithheld'))}
                     inputMode="decimal"
                     hint={optional(rules.withholding.itbis)}
                     {...register(`lines.${index}.withholding.itbis`)}
@@ -295,7 +388,7 @@ export function DocumentFields() {
               {withholds(rules, 'isr') && (
                 <div className="sm:col-span-3">
                   <FormField
-                    label={t('isrWithheld')}
+                    label={amountLabel(t('isrWithheld'))}
                     inputMode="decimal"
                     hint={optional(rules.withholding.isr)}
                     {...register(`lines.${index}.withholding.isr`)}

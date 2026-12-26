@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { ADJUSTMENT_KINDS } from './ecf';
+import { ADJUSTMENT_KINDS, otherCurrencySchema } from './ecf';
 
 /**
  * What the printed representation of an issued document shows, read from its signed XML
@@ -71,6 +71,8 @@ export const printedDocumentSchema = z.object({
     itbisWithheld: z.string().optional(),
     isrWithheld: z.string().optional(),
   }),
+  /** The amounts in the other currency the document also states, when it states one. */
+  otherCurrency: otherCurrencySchema.optional(),
   /** The legend of a document issued in contingency, which the print must carry. */
   contingencyLegend: z.string().optional(),
   /** Printed under the QR code. */

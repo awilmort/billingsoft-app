@@ -296,4 +296,63 @@ describe('NoteForm', () => {
     expect(await screen.findByText(message)).toBeDefined();
     expect(screen.queryByRole('button', { name: 'Emitir y enviar a la DGII' })).toBeNull();
   });
+
+  describe('on a document in another currency', () => {
+    const IN_EUROS: DocumentDetail = {
+      ...ORIGINAL,
+      otherCurrency: {
+        code: 'EUR',
+        rate: '65.1000',
+        totals: { total: '54.38' },
+        lines: [],
+        adjustments: [],
+      },
+    };
+    const PRICED = {
+      lines: [{ ...ORIGINAL.lines[0]!, unitPrice: '38.40' }],
+      adjustments: [],
+    };
+
+    async function issued(original: DocumentDetail, noteType: '33' | '34') {
+      const fetchMock = stubApi({
+        [ORIGINAL_PATH]: { status: 200, body: { document: original } },
+        [`POST ${ORIGINAL_PATH}/notes`]: { status: 201, body: { document: NOTE } },
+      });
+      renderAsTenantPage(<NoteForm documentId={ORIGINAL.id} type={noteType} />);
+      await screen.findByRole('heading', { name: /sobre E310000000001/ });
+      return async () => {
+        submit();
+        await vi.waitFor(() => expect(router.push).toHaveBeenCalled());
+        return sentBody(fetchMock, requestsMade(fetchMock).indexOf(`POST ${ORIGINAL_PATH}/notes`));
+      };
+    }
+
+    it('credits it in that currency, at its rate, which are not asked', async () => {
+      const send = await issued({ ...IN_EUROS, pricedInOtherCurrency: PRICED }, '34');
+
+      expect(screen.queryByLabelText('Otra moneda')).toBeNull();
+      expect(screen.getByText(/se escriben en EUR/)).toBeDefined();
+      expect(await send()).toMatchObject({
+        currency: { code: 'EUR', rate: '65.1000', amountsIn: 'currency' },
+        lines: [{ unitPrice: '38.40' }],
+      });
+    });
+
+    it('credits it from its pesos when its amounts are not exact in that currency', async () => {
+      const send = await issued(IN_EUROS, '34');
+
+      expect(screen.getByText(/se escriben en DOP/)).toBeDefined();
+      expect(await send()).toMatchObject({
+        currency: { code: 'EUR', rate: '65.1000', amountsIn: 'DOP' },
+        lines: [{ unitPrice: '2500.00' }, { unitPrice: '250.00' }],
+      });
+    });
+
+    it('starts a debit note in that currency, which can be changed', async () => {
+      await issued(IN_EUROS, '33');
+
+      expect((screen.getByLabelText('Otra moneda') as HTMLSelectElement).value).toBe('EUR');
+      expect(screen.getByLabelText(/^Precio unitario .*en EUR$/)).toBeDefined();
+    });
+  });
 });

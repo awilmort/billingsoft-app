@@ -9,6 +9,7 @@ import { DOMImplementation, type Document, type Element } from '@xmldom/xmldom';
 import Big from 'big.js';
 import { serializeElement, XML_DECLARATION } from '../dgii/xmlWriter';
 import { EcfInvoiceError, parseEcfInvoice, type EcfInvoiceLine } from './ecfInvoice';
+import { toOtherCurrency, unitPriceInOtherCurrency } from './otherCurrency';
 import { computeTotals, EXEMPT_INDICATOR, ITBIS_RATES } from './totals';
 
 /**
@@ -134,7 +135,10 @@ export function generateEcfXml(input: unknown): GeneratedEcf {
     pricesIncludeTax: invoice.pricesIncludeTax,
     adjustments: invoice.adjustments,
   });
-  const { issuer, buyer, payment, reference } = invoice;
+  const { issuer, buyer, payment, reference, currency } = invoice;
+  /** A DOP amount as the document states it in its other currency, when it has one. */
+  const other = (value: Big | undefined) =>
+    currency && value && amount(toOtherCurrency(value, currency.rate));
 
   const { identifiedFrom } = rules.buyer;
   if (
@@ -157,6 +161,39 @@ export function generateEcfXml(input: unknown): GeneratedEcf {
   const rate = (indicator: 1 | 2 | 3) => totals.itbisRates.find((r) => r.indicator === indicator);
   const creditsOldDocument =
     reference && daysBetween(reference.issuedOn, invoice.issuedOn) > CREDIT_NOTE_DAYS;
+
+  // DGII's formula: the tip in DOP first, then at the rate. Its fields admit only more than zero.
+  const otherTip = currency && totals.legalTip && toOtherCurrency(totals.legalTip, currency.rate);
+  const statedOtherTip = otherTip?.gt(0) ? amount(otherTip) : undefined;
+  const otherCurrency =
+    currency &&
+    node(
+      'OtraMoneda',
+      leaf('TipoMoneda', currency.code),
+      leaf('TipoCambio', new Big(currency.rate).toFixed(4)),
+      leaf('MontoGravadoTotalOtraMoneda', other(totals.taxedTotal)),
+      leaf('MontoGravado1OtraMoneda', other(rate(1)?.base)),
+      leaf('MontoGravado2OtraMoneda', other(rate(2)?.base)),
+      leaf('MontoGravado3OtraMoneda', other(rate(3)?.base)),
+      leaf('MontoExentoOtraMoneda', other(totals.exemptTotal)),
+      leaf('TotalITBISOtraMoneda', other(totals.itbisTotal)),
+      leaf('TotalITBIS1OtraMoneda', other(rate(1)?.itbis)),
+      leaf('TotalITBIS2OtraMoneda', other(rate(2)?.itbis)),
+      leaf('TotalITBIS3OtraMoneda', other(rate(3)?.itbis)),
+      leaf('MontoImpuestoAdicionalOtraMoneda', statedOtherTip),
+      statedOtherTip
+        ? node(
+            'ImpuestosAdicionalesOtraMoneda',
+            node(
+              'ImpuestoAdicionalOtraMoneda',
+              leaf('TipoImpuestoOtraMoneda', LEGAL_TIP_CODE),
+              leaf('TasaImpuestoAdicionalOtraMoneda', LEGAL_TIP_RATE),
+              leaf('OtrosImpuestosAdicionalesOtraMoneda', statedOtherTip),
+            ),
+          )
+        : undefined,
+      leaf('MontoTotalOtraMoneda', other(totals.total)),
+    );
 
   const encabezado = required(
     node(
@@ -225,6 +262,7 @@ export function generateEcfXml(input: unknown): GeneratedEcf {
         leaf('TotalITBISRetenido', amount(totals.itbisWithheld)),
         leaf('TotalISRRetencion', amount(totals.isrWithheld)),
       ),
+      otherCurrency,
     ),
     'Encabezado',
   );
@@ -286,6 +324,17 @@ export function generateEcfXml(input: unknown): GeneratedEcf {
             node('ImpuestoAdicional', leaf('TipoImpuesto', LEGAL_TIP_CODE)),
           )
         : undefined,
+      currency &&
+        node(
+          'OtraMonedaDetalle',
+          leaf(
+            'PrecioOtraMoneda',
+            price(unitPriceInOtherCurrency(line.unitPrice, currency.rate).toFixed()),
+          ),
+          leaf('DescuentoOtraMoneda', other(totals.lines[index]!.discount)),
+          leaf('RecargoOtraMoneda', other(totals.lines[index]!.surcharge)),
+          leaf('MontoItemOtraMoneda', other(totals.lines[index]!.amount)),
+        ),
       leaf('MontoItem', amount(totals.lines[index]!.amount)),
     ),
   );
@@ -309,6 +358,7 @@ export function generateEcfXml(input: unknown): GeneratedEcf {
                 ? leaf('ValorDescuentooRecargo', new Big(adjustment.value).toFixed(2))
                 : undefined,
               leaf('MontoDescuentooRecargo', amount(adjustment.amount)),
+              leaf('MontoDescuentooRecargoOtraMoneda', other(adjustment.amount)),
               leaf('IndicadorFacturacionDescuentooRecargo', adjustment.indicator),
             ),
           ),

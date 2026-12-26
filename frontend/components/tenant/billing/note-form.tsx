@@ -20,9 +20,11 @@ import { FormProvider } from 'react-hook-form';
 import { FormError, FormField, SelectField } from '@/components/auth/form-parts';
 import { PageHeader } from '@/components/shell/page-header';
 import {
+  blankCurrency,
   DocumentFields,
   lineFrom,
   newLine,
+  type CurrencyValues,
   type DocumentFieldValues,
 } from '@/components/tenant/billing/document-fields';
 import { adjustmentFrom } from '@/components/tenant/billing/document-charges';
@@ -71,6 +73,19 @@ export function NoteForm({ documentId, type }: { documentId: string; type: NoteT
 }
 
 /**
+ * The other currency a note on `original` starts with: the document's, at its rate. A credit note's
+ * amounts are the document's, in that currency only when they can be said in it exactly.
+ */
+function noteCurrency(
+  { otherCurrency, pricedInOtherCurrency }: DocumentDetail,
+  creditNote: boolean,
+): CurrencyValues {
+  if (!otherCurrency) return blankCurrency();
+  const { code, rate } = otherCurrency;
+  return { code, rate, amountsIn: creditNote && !pricedInOtherCurrency ? 'DOP' : 'currency' };
+}
+
+/**
  * The note's form. A credit note starts from the document's lines, to keep or reduce; a debit
  * note, from an empty one. A credit note credits at most what is left of the document.
  */
@@ -82,6 +97,8 @@ function NoteOn({ original, type }: { original: DocumentDetail; type: NoteType }
   const mayVoid = usePermission('billing.invoices.void');
   const organization = useTenantSession().organization;
   const { creditNote } = ECF_TYPE_RULES[type];
+  // In the currency it was sold in, when that says its amounts exactly; in pesos otherwise.
+  const start = original.pricedInOtherCurrency ?? original;
   const { form, error, submitWith, pending } = useApiForm<NoteValues, IssueNote>(
     issueNoteRequestSchema,
     {
@@ -91,12 +108,13 @@ function NoteOn({ original, type }: { original: DocumentDetail; type: NoteType }
         reason: '',
         incomeType: original.incomeType ?? '01',
         payment: { type: 'cash', dueOn: '' },
+        currency: noteCurrency(original, creditNote),
         pricesIncludeTax: creditNote
           ? (original.pricesIncludeTax ?? false)
           : organization.pricesIncludeTax,
         // A credit note starts as the document was, discounts and surcharges included.
-        adjustments: creditNote ? original.adjustments.map(adjustmentFrom) : [],
-        lines: creditNote ? original.lines.map(lineFrom) : [newLine(type, organization)],
+        adjustments: creditNote ? start.adjustments.map(adjustmentFrom) : [],
+        lines: creditNote ? start.lines.map(lineFrom) : [newLine(type, organization)],
       },
       shouldUnregister: true,
     },
@@ -173,7 +191,7 @@ function NoteOn({ original, type }: { original: DocumentDetail; type: NoteType }
             />
           </section>
 
-          <DocumentFields />
+          <DocumentFields fixedCurrency={creditNote} />
           <DocumentPreviewCard
             schema={issueNoteRequestSchema}
             send={(request) => api.previewNote(original.id, request)}

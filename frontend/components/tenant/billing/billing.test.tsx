@@ -535,6 +535,22 @@ describe('DocumentDetail', () => {
     expect(screen.getByRole('status').textContent).toContain('La DGII lo está validando');
   });
 
+  it('shows the total in the other currency the document states, with its rate', async () => {
+    const otherCurrency = {
+      code: 'USD',
+      rate: '58.5000',
+      totals: { total: '50.43' },
+      lines: [],
+      adjustments: [],
+    };
+    stubApi({
+      [DOCUMENT_PATH]: { status: 200, body: { document: { ...DOCUMENT, otherCurrency } } },
+    });
+    renderAsTenantPage(<DocumentDetail id={DOCUMENT.id} />);
+
+    expect(await screen.findByText('USD 50.43 a la tasa de 58.5000')).toBeDefined();
+  });
+
   it('says how much of the total is the legal tip, when it has one', async () => {
     const dinner = {
       ...DOCUMENT,

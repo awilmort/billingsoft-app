@@ -25,6 +25,25 @@ async function pdfOf(lines: EcfInvoiceLine[], changes: Partial<EcfInvoice> = {})
 }
 
 describe('renderPdf', () => {
+  it('states the other currency the document states: per line, per total, and its rate', async () => {
+    const { pdf } = await pdfOf(
+      [{ name: 'Café', kind: 'good', quantity: '2', unitPrice: '146.25', tax: 'itbis18' }],
+      { currency: { code: 'USD', rate: '58.5000' } },
+    );
+
+    const [page] = await pdfPages(pdf);
+
+    for (const shown of [
+      'USD: precio 2.50 · valor 5.00',
+      'Otra moneda: USD. Tasa de cambio: 58.5000 DOP.',
+      'DOP USD',
+      'Subtotal gravado 292.50 5.00',
+      'Total 345.15 5.90',
+    ]) {
+      expect(page).toContain(shown);
+    }
+  });
+
   it('prints everything DGII asks of a one-page document', async () => {
     const { printed, pdf } = await pdfOf(MIXED_RATES);
 

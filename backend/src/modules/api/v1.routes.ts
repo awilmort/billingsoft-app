@@ -44,7 +44,7 @@ import {
   toDetail,
 } from '../documents/documents.routes';
 import { printOf } from '../documents/documentPdf';
-import { issuedAmounts, issuedTotals } from '../documents/issuedContent';
+import { issuedAmounts, issuedOtherCurrency, issuedTotals } from '../documents/issuedContent';
 import type { embedHandlers } from '../embed/embed.routes';
 import type { Invoicing } from '../documents/invoicing.service';
 import type { Onboarding } from '../onboarding/onboarding.service';
@@ -157,6 +157,7 @@ export function v1Router({
       total: document.total.toString(),
       totals: issuedTotals(document.xml),
       ...issuedAmounts(document.xml),
+      otherCurrency: issuedOtherCurrency(document.xml),
       securityCode: document.securityCode,
       qrUrl: printOf(document).timbreUrl,
     };

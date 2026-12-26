@@ -43,6 +43,81 @@ export const ADJUSTMENT_DESCRIPTION_MAX = 45;
  */
 export const maxPercent = (kind: AdjustmentKind): number => (kind === 'discount' ? 100 : 999.99);
 
+/**
+ * The currencies an e-CF can also state its amounts in (`TipoMoneda`): Tabla II, "Codificación
+ * Monedas", of DGII's "Formato e-CF", in its own codes (the yuan is `CHY`, not ISO's `CNY`). The
+ * peso is not one of them: every amount of an e-CF is in DOP, and these come beside it.
+ */
+export const OTHER_CURRENCIES = [
+  'BRL',
+  'CAD',
+  'CHF',
+  'CHY',
+  'COP',
+  'DKK',
+  'EUR',
+  'GBP',
+  'HTG',
+  'JPY',
+  'MXN',
+  'NOK',
+  'SCP',
+  'SEK',
+  'USD',
+  'VEF',
+  'XDR',
+] as const;
+export type OtherCurrencyCode = (typeof OTHER_CURRENCIES)[number];
+
+/** `TipoCambio`, the DOP one unit of the other currency is worth: 3 integers and 4 decimals. */
+export const EXCHANGE_RATE_PATTERN = /^\d{1,3}(\.\d{1,4})?$/;
+
+/** The other currency of a document, as its caller states it. */
+export const currencySchema = z.object({
+  code: z.enum(OTHER_CURRENCIES, {
+    error: `Elija una moneda de la tabla de la DGII (${OTHER_CURRENCIES.join(', ')}). El peso (DOP) no se indica: omita la moneda.`,
+  }),
+  rate: z
+    .string()
+    .trim()
+    .regex(EXCHANGE_RATE_PATTERN, 'Ingrese la tasa con hasta 3 enteros y 4 decimales.')
+    .refine((value) => /[1-9]/.test(value), 'La tasa debe ser mayor que cero.'),
+});
+export type Currency = z.infer<typeof currencySchema>;
+
+/** What a request with another currency writes its amounts in: pesos, or that currency. */
+export const AMOUNTS_IN = ['DOP', 'currency'] as const;
+export type AmountsIn = (typeof AMOUNTS_IN)[number];
+
+/**
+ * A document's amounts in its other currency (`OtraMoneda`), each its own DOP amount divided by the
+ * rate: what a receipt prints beside the pesos. A total is not the sum of the converted lines.
+ */
+export const otherCurrencySchema = z.object({
+  code: z.string(),
+  /** DOP for one unit of the currency. */
+  rate: z.string(),
+  totals: z.object({
+    taxed: z.string().optional(),
+    exempt: z.string().optional(),
+    itbis: z.string().optional(),
+    legalTip: z.string().optional(),
+    total: z.string(),
+  }),
+  /** In the order of the document's lines. */
+  lines: z.array(
+    z.object({
+      unitPrice: z.string(),
+      amount: z.string(),
+      discount: z.string().optional(),
+      surcharge: z.string().optional(),
+    }),
+  ),
+  /** In the order of the document's global discounts and surcharges. */
+  adjustments: z.array(z.object({ amount: z.string() })),
+});
+export type OtherCurrency = z.infer<typeof otherCurrencySchema>;
+
 /** What a line is (DGII's `IndicadorBienoServicio`). */
 export const LINE_KINDS = ['good', 'service'] as const;
 export type LineKind = (typeof LINE_KINDS)[number];

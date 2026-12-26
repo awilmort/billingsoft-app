@@ -114,7 +114,7 @@ function operationObject(operation: Operation): Json {
         'Not found (also for another Organization’s resource, or a customer that is not yours).',
       ),
       '409': errorResponse(
-        'Conflict: no e-NCF range, no certificate, a certification step whose requirement is missing, or an Idempotency-Key clash. `TOTAL_MISMATCH` (issuing and previewing documents): the `expectedTotal` sent is not the total BillingSoft states; nothing was issued, and `error.details` carries its `totals`.',
+        'Conflict: no e-NCF range, no certificate, a certification step whose requirement is missing, or an Idempotency-Key clash. `TOTAL_MISMATCH` (issuing and previewing documents): the `expectedTotal` sent is not the total BillingSoft states; nothing was issued, and `error.details` carries its `totals` (and `otherCurrency`).',
       ),
       '429': errorResponse('Too many requests for this key and Organization (300 per minute).'),
     },

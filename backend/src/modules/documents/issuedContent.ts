@@ -9,11 +9,13 @@ import {
   type IssuedAdjustment,
   type IssuedLine,
   type LineTax,
+  type OtherCurrency,
 } from '@billingsoft/shared';
 import { DOMParser, type Element } from '@xmldom/xmldom';
 import Big from 'big.js';
 import { z } from 'zod';
 import { LINE_ADJUSTMENT_TAGS } from '../ecf/ecfXml';
+import { otherCurrencyOf } from '../ecf/otherCurrency';
 import { EXEMPT_INDICATOR, ITBIS_RATES } from '../ecf/totals';
 
 /**
@@ -170,6 +172,12 @@ export function issuedBuyer(signedXml: string): ApiDocumentRequest['buyer'] {
     email: childText(comprador, 'CorreoComprador'),
     address: childText(comprador, 'DireccionComprador'),
   };
+}
+
+/** The amounts `signedXml` states in another currency, when it states one. */
+export function issuedOtherCurrency(signedXml: string): OtherCurrency | undefined {
+  const root = rootOf(signedXml);
+  return root ? otherCurrencyOf(root) : undefined;
 }
 
 /** What `signedXml` comes to (`Totales`); what a document does not have is left out. */

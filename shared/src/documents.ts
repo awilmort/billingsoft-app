@@ -4,12 +4,15 @@ import {
   ADJUSTMENT_DESCRIPTION_MAX,
   ADJUSTMENT_KINDS,
   ADJUSTMENT_MODES,
+  AMOUNTS_IN,
+  currencySchema,
   ecfTextSchema,
   INCOME_TYPES,
   LINE_KINDS,
   LINE_TAXES,
   MAX_ADJUSTMENTS,
   maxPercent,
+  otherCurrencySchema,
 } from './ecf';
 import { ECF_TYPE_RULES, type Modification, type Presence } from './ecfTypes';
 import { blankToAbsent } from './forms';
@@ -184,8 +187,33 @@ const paymentSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('free') }),
 ]);
 
+/**
+ * The currency the sale was priced in, when not pesos, its rate, and which of the two the request's
+ * amounts are in. A form with all of it blank states none; a part of it alone is refused.
+ */
+const otherCurrencyRequestSchema = z.preprocess(
+  (value) =>
+    typeof value === 'object' && value !== null && Object.values(value).every(isBlank)
+      ? undefined
+      : value,
+  currencySchema
+    .extend({
+      /**
+       * `currency`: every amount of the request (prices, discounts, surcharges, withholding and
+       * `expectedTotal`) is in this currency, and BillingSoft converts it. By default, `DOP`.
+       */
+      amountsIn: blankToAbsent(z.enum(AMOUNTS_IN)),
+    })
+    .optional(),
+);
+
 /** What every issued document states, whatever its type. */
 export const documentFields = {
+  /**
+   * Also states the document's amounts in this currency (`OtraMoneda`), computed from the DOP ones
+   * at `rate`. The request's amounts are in DOP, or in this currency if `amountsIn` says so.
+   */
+  currency: otherCurrencyRequestSchema,
   /** `TipoIngresos`: required or refused by the type's rules. */
   incomeType: z.enum(INCOME_TYPES).optional(),
   payment: paymentSchema,
@@ -518,6 +546,8 @@ export type DocumentAmounts = z.infer<typeof documentAmountsSchema>;
  */
 export const documentPreviewSchema = documentAmountsSchema.extend({
   totals: documentTotalsSchema,
+  /** When the document states another currency. */
+  otherCurrency: otherCurrencySchema.optional(),
 });
 export type DocumentPreview = z.infer<typeof documentPreviewSchema>;
 export const documentPreviewResponseSchema = z.object({ preview: documentPreviewSchema });
@@ -552,6 +582,16 @@ export const documentDetailSchema = documentSummarySchema.extend({
   /** Its global discounts and surcharges, as issued. */
   adjustments: z.array(issuedAdjustmentSchema),
   totals: documentTotalsSchema,
+  /** When it states another currency: its amounts in it. */
+  otherCurrency: otherCurrencySchema.optional(),
+  /**
+   * Its lines and adjustments as a request in that currency (`amountsIn: currency`) would write
+   * them, to credit it in the currency it was sold in. Absent when some amount, converted back,
+   * would not be the document's own: a note then starts from its DOP amounts.
+   */
+  pricedInOtherCurrency: z
+    .object({ lines: z.array(issuedLineSchema), adjustments: z.array(issuedAdjustmentSchema) })
+    .optional(),
   /** The document it modifies, when that is one of the Organization's own. */
   referencedDocumentId: z.string().optional(),
   /** The notes issued on it, oldest first. */

@@ -378,6 +378,15 @@ function DocumentView({ document }: { document: Detail }) {
         <div>
           <dt className="text-sm text-muted-foreground">{t('total')}</dt>
           <dd className="text-lg font-semibold tabular-nums">DOP {formatAmount(document.total)}</dd>
+          {document.otherCurrency && (
+            <dd className="text-sm text-muted-foreground tabular-nums">
+              {t('otherCurrency', {
+                code: document.otherCurrency.code,
+                total: formatAmount(document.otherCurrency.totals.total),
+                rate: document.otherCurrency.rate,
+              })}
+            </dd>
+          )}
           {document.totals.legalTip && (
             <dd className="text-sm text-muted-foreground tabular-nums">
               {t('includesLegalTip', { amount: formatAmount(document.totals.legalTip) })}

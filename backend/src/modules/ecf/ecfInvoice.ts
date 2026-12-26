@@ -2,6 +2,7 @@ import {
   ADJUSTMENT_DESCRIPTION_MAX,
   ADJUSTMENT_KINDS,
   ADJUSTMENT_MODES,
+  currencySchema,
   DGII_EMAIL_PATTERN,
   ECF_TYPE_RULES,
   ecfTypeSchema,
@@ -24,13 +25,12 @@ import { computeTotals, EXEMPT_INDICATOR, indicatorOf } from './totals';
  * §4.2): what a document of any of DGII's ten types says, in BillingSoft's terms; ecfXml.ts turns
  * it into DGII's tags. One model serves every type: what each type requires, admits or forbids is
  * checked against its rules (shared/src/ecfTypes.ts). Amounts are decimal strings, never numbers,
- * so no binary float ever touches money. Every invoice is in Dominican pesos (DOP); other
- * currencies (`OtraMoneda`) are not supported yet.
+ * so no binary float ever touches money. Every amount of an invoice is in Dominican pesos (DOP); one
+ * that states another currency (`OtraMoneda`) has its amounts in it computed from those.
  */
 
-// Its vocabulary (income types, line taxes and kinds, modifications) and the rules of each type are
-// shared with the API's contracts. Prices exclude ITBIS (`IndicadorMontoGravado` 0); ITBIS-inclusive
-// pricing is not supported yet.
+// Its vocabulary (income types, line taxes and kinds, modifications, currencies) and the rules of
+// each type are shared with the API's contracts.
 
 /** An `ALFANUM` field of DGII's: trimmed, non-empty, at most `max` characters. */
 const text = (max: number) =>
@@ -220,6 +220,8 @@ export const ecfInvoiceSchema = z
     /** When the document is signed (`FechaHoraFirma`): set by whoever signs it right after. */
     signedAt: z.date(),
     incomeType: z.enum(INCOME_TYPES).optional(),
+    /** The currency the amounts are also stated in (`OtraMoneda`), which every type admits. */
+    currency: currencySchema.optional(),
     payment: z.discriminatedUnion('type', [
       z.object({ type: z.literal('cash') }),
       z.object({ type: z.literal('credit'), dueOn: calendarDate }),

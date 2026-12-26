@@ -261,3 +261,79 @@ describe('the total of an invoice', () => {
     );
   });
 });
+
+describe('the other currency of an invoice', () => {
+  const USD_PREVIEW = {
+    status: 200,
+    body: {
+      preview: {
+        ...PREVIEW.body.preview,
+        otherCurrency: {
+          code: 'USD',
+          rate: '58.5000',
+          totals: { taxed: '15.38', total: '19.69' },
+          lines: [{ unitPrice: '17.09', amount: '17.09' }],
+          adjustments: [{ amount: '1.71' }],
+        },
+      },
+    },
+  };
+
+  it('is off until chosen, then previewed beside the pesos and sent with its rate', async () => {
+    const fetchMock = stubApi({
+      '/api/customers?page=1&status=active': CUSTOMERS,
+      'POST /api/invoices/preview': USD_PREVIEW,
+      'POST /api/invoices': { status: 500 },
+    });
+    renderAsTenantPage(<InvoiceForm />);
+    type('Tipo de comprobante', '32');
+    type('Descripción', 'Parrillada');
+    type(/^Precio unitario/, '1000');
+
+    type('Otra moneda', 'USD');
+    type(/^Tasa de cambio/, '58.5000');
+
+    expect(await screen.findByText('USD 19.69')).toBeDefined();
+    fireEvent.click(screen.getByRole('button', { name: 'Emitir y enviar a la DGII' }));
+    await vi.waitFor(() => expect(requestsMade(fetchMock)).toContain('POST /api/invoices'));
+    const index = requestsMade(fetchMock).indexOf('POST /api/invoices');
+    expect(sentBody(fetchMock, index)).toMatchObject({
+      currency: { code: 'USD', rate: '58.5000', amountsIn: 'currency' },
+      lines: [{ unitPrice: '1000' }],
+    });
+  });
+
+  it('asks for prices in the chosen currency, or in pesos if the user prefers', () => {
+    consumerInvoice();
+    expect(screen.getByLabelText('Precio unitario (sin ITBIS)')).toBeDefined();
+
+    type('Otra moneda', 'USD');
+    expect(screen.getByLabelText('Precio unitario (sin ITBIS), en USD')).toBeDefined();
+
+    type('Los montos se escriben en', 'DOP');
+    expect(screen.getByLabelText('Precio unitario (sin ITBIS), en DOP')).toBeDefined();
+  });
+
+  it('does not offer a saved fee of fixed pesos while amounts are typed in the currency', () => {
+    consumerInvoice({ fees: [{ ...COURTESY, mode: 'amount', value: '50' }, COURTESY] });
+    const offered = () => screen.getByLabelText('Agregar uno guardado').querySelectorAll('option');
+    expect(offered()).toHaveLength(3);
+
+    type('Otra moneda', 'USD');
+
+    expect(offered()).toHaveLength(2);
+  });
+
+  it('is not sent after going back to pesos', async () => {
+    const fetchMock = consumerInvoice();
+
+    type('Otra moneda', 'USD');
+    type(/^Tasa de cambio/, '58.5000');
+    type('Otra moneda', '');
+    fireEvent.click(screen.getByRole('button', { name: 'Emitir y enviar a la DGII' }));
+
+    await vi.waitFor(() => expect(requestsMade(fetchMock)).toContain('POST /api/invoices'));
+    const index = requestsMade(fetchMock).indexOf('POST /api/invoices');
+    expect(sentBody(fetchMock, index)).not.toHaveProperty('currency');
+  });
+});

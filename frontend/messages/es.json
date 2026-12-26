@@ -291,7 +291,8 @@
       "buyerReason": "Motivo: {reason}",
       "buyerDecidedAt": "Decidido el {date}",
       "modifies": "Modifica el comprobante <link>{encf}</link>",
-      "notes": "Notas sobre este comprobante"
+      "notes": "Notas sobre este comprobante",
+      "otherCurrency": "{code} {total} a la tasa de {rate}"
     },
     "received": {
       "title": "Documentos recibidos",
@@ -426,7 +427,14 @@
         "itbis": "Total ITBIS",
         "legalTip": "Propina legal ({rate}%)",
         "total": "Total"
-      }
+      },
+      "currency": "Otra moneda",
+      "pesosOnly": "Ninguna (solo pesos)",
+      "exchangeRate": "Tasa de cambio",
+      "exchangeRateHint": "Pesos (DOP) por una unidad de la moneda.",
+      "amountsIn": "Los montos se escriben en",
+      "inCurrency": "{label}, en {currency}",
+      "fixedCurrency": "Comprobante en {code} a la tasa de {rate}. Los montos de esta nota se escriben en {typedIn}."
     },
     "noteForm": {
       "backToDocument": "Volver al comprobante",
@@ -2447,6 +2455,25 @@
     "adjustmentModes": {
       "percent": "Porcentaje (%)",
       "amount": "Monto (DOP)"
+    },
+    "currencies": {
+      "BRL": "BRL · Real brasileño",
+      "CAD": "CAD · Dólar canadiense",
+      "CHF": "CHF · Franco suizo",
+      "CHY": "CHY · Yuan chino",
+      "COP": "COP · Peso colombiano",
+      "DKK": "DKK · Corona danesa",
+      "EUR": "EUR · Euro",
+      "GBP": "GBP · Libra esterlina",
+      "HTG": "HTG · Gourde haitiana",
+      "JPY": "JPY · Yen japonés",
+      "MXN": "MXN · Peso mexicano",
+      "NOK": "NOK · Corona noruega",
+      "SCP": "SCP · Libra escocesa",
+      "SEK": "SEK · Corona sueca",
+      "USD": "USD · Dólar estadounidense",
+      "VEF": "VEF · Bolívar fuerte venezolano",
+      "XDR": "XDR · Derecho especial de giro"
     }
   },
   "contingency": {

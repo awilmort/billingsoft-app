@@ -10,6 +10,7 @@ import {
 import { DOMParser, type Element } from '@xmldom/xmldom';
 import Big from 'big.js';
 import { LINE_ADJUSTMENT_TAGS } from '../ecf/ecfXml';
+import { otherCurrencyOf } from '../ecf/otherCurrency';
 import { securityCode } from '../ecf/rfce';
 import { EXEMPT_INDICATOR, ITBIS_RATES } from '../ecf/totals';
 import { timbreUrl } from './timbre';
@@ -148,6 +149,7 @@ export function printedDocument(
       itbisWithheld: optionalText(totales, 'TotalITBISRetenido'),
       isrWithheld: optionalText(totales, 'TotalISRRetencion'),
     },
+    otherCurrency: otherCurrencyOf(root),
     contingencyLegend: contingency ? CONTINGENCY_LEGEND : undefined,
     securityCode: code,
     signedAt,

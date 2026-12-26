@@ -291,7 +291,8 @@
       "buyerReason": "Reason: {reason}",
       "buyerDecidedAt": "Decided on {date}",
       "modifies": "Modifies document <link>{encf}</link>",
-      "notes": "Notes on this document"
+      "notes": "Notes on this document",
+      "otherCurrency": "{code} {total} at a rate of {rate}"
     },
     "received": {
       "title": "Received documents",
@@ -426,7 +427,14 @@
         "itbis": "Total ITBIS",
         "legalTip": "Legal tip ({rate}%)",
         "total": "Total"
-      }
+      },
+      "currency": "Other currency",
+      "pesosOnly": "None (pesos only)",
+      "exchangeRate": "Exchange rate",
+      "exchangeRateHint": "Pesos (DOP) per unit of the currency.",
+      "amountsIn": "Amounts are typed in",
+      "inCurrency": "{label}, in {currency}",
+      "fixedCurrency": "Document in {code} at a rate of {rate}. This note’s amounts are typed in {typedIn}."
     },
     "noteForm": {
       "backToDocument": "Back to the document",
@@ -2447,6 +2455,25 @@
     "adjustmentModes": {
       "percent": "Percentage (%)",
       "amount": "Amount (DOP)"
+    },
+    "currencies": {
+      "BRL": "BRL · Brazilian real",
+      "CAD": "CAD · Canadian dollar",
+      "CHF": "CHF · Swiss franc",
+      "CHY": "CHY · Chinese yuan",
+      "COP": "COP · Colombian peso",
+      "DKK": "DKK · Danish krone",
+      "EUR": "EUR · Euro",
+      "GBP": "GBP · Pound sterling",
+      "HTG": "HTG · Haitian gourde",
+      "JPY": "JPY · Japanese yen",
+      "MXN": "MXN · Mexican peso",
+      "NOK": "NOK · Norwegian krone",
+      "SCP": "SCP · Scottish pound",
+      "SEK": "SEK · Swedish krona",
+      "USD": "USD · US dollar",
+      "VEF": "VEF · Venezuelan bolívar fuerte",
+      "XDR": "XDR · Special drawing right"
     }
   },
   "contingency": {

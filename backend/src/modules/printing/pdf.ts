@@ -56,9 +56,27 @@ const descriptionOf = (line: PrintedLine) =>
     .filter((text) => text !== undefined)
     .join('\n');
 
-const cells = (line: PrintedLine) => [
+/**
+ * What the line comes to in the document's other currency, under its description: the RI states
+ * what the XML does ("Informe Técnico e-CF" §18; "Formato e-CF", note 73).
+ */
+function otherCurrencyOfLine(printed: PrintedDocument, index: number): string | undefined {
+  const other = printed.otherCurrency;
+  const line = other?.lines[index];
+  if (!other || !line) return undefined;
+  return [
+    `${other.code}: precio ${formatAmount(line.unitPrice)}`,
+    line.discount === undefined ? undefined : `descuento -${formatAmount(line.discount)}`,
+    line.surcharge === undefined ? undefined : `recargo +${formatAmount(line.surcharge)}`,
+    `valor ${formatAmount(line.amount)}`,
+  ]
+    .filter((text) => text !== undefined)
+    .join(' · ');
+}
+
+const cells = (line: PrintedLine, other: string | undefined) => [
   line.quantity,
-  descriptionOf(line),
+  [descriptionOf(line), other].filter((text) => text !== undefined).join('\n'),
   formatAmount(line.unitPrice),
   line.itbis === undefined ? '' : formatAmount(line.itbis),
   formatAmount(line.amount),
@@ -179,44 +197,79 @@ export function renderPdf(printed: PrintedDocument): Promise<Buffer> {
     COLUMNS.map((column) => column.title),
     true,
   );
-  for (const line of printed.lines) row(cells(line), false);
+  printed.lines.forEach((line, index) =>
+    row(cells(line, otherCurrencyOfLine(printed, index)), false),
+  );
 
-  // The totals, right-aligned under the lines.
-  const { totals } = printed;
-  const candidates: [label: string, amount: string | undefined][] = [
-    ...printed.adjustments.map(({ kind, description, amount }): [string, string] => [
+  // The totals, right-aligned under the lines: in pesos and, when the document states another
+  // currency, in it too.
+  const { totals, otherCurrency } = printed;
+  const other = otherCurrency?.totals;
+  type TotalRow = [label: string, amount: string | undefined, other?: string | undefined];
+  const candidates: TotalRow[] = [
+    ...printed.adjustments.map(({ kind, description, amount }, index): TotalRow => [
       `${kind === 'discount' ? 'Descuento' : 'Cargo'}: ${description}`,
       amount,
+      otherCurrency?.adjustments[index]?.amount,
     ]),
-    ['Subtotal gravado', totals.taxed],
-    ['Subtotal exento', totals.exempt],
-    ['Total ITBIS', totals.itbis],
-    [LEGAL_TIP_LABEL, totals.legalTip],
-    ['Total', totals.total],
+    ['Subtotal gravado', totals.taxed, other?.taxed],
+    ['Subtotal exento', totals.exempt, other?.exempt],
+    ['Total ITBIS', totals.itbis, other?.itbis],
+    [LEGAL_TIP_LABEL, totals.legalTip, other?.legalTip],
+    ['Total', totals.total, other?.total],
     ['ITBIS retenido', totals.itbisWithheld],
     ['ISR retenido', totals.isrWithheld],
   ];
-  const totalRows = candidates.filter((entry): entry is [string, string] => !!entry[1]);
-  const totalsHeight = totalRows.length * 14 + 8 + (printed.pricesIncludeTax ? 14 : 0);
+  const totalRows = candidates.filter((entry): entry is TotalRow & [string, string] => !!entry[1]);
+  const notes = [
+    printed.pricesIncludeTax ? 'Precios con ITBIS incluido.' : undefined,
+    otherCurrency
+      ? `Otra moneda: ${otherCurrency.code}. Tasa de cambio: ${otherCurrency.rate} DOP.`
+      : undefined,
+  ].filter((note) => note !== undefined);
+  const amountWidth = 90;
+  const labelWidth = 150;
+  const columns = otherCurrency ? 2 : 1;
+  const labelX = PAGE.width - MARGIN - labelWidth - columns * amountWidth;
+  const useTotalFont = (label: string) =>
+    pdf.font(label === 'Total' ? BOLD : FONT).fontSize(label === 'Total' ? 11 : 9);
+  /** A row is as tall as its label, which a long adjustment description wraps. */
+  const heightOfTotal = (label: string) => {
+    useTotalFont(label);
+    return Math.max(14, pdf.heightOfString(label, { width: labelWidth }) + 2);
+  };
+  const headingHeight = otherCurrency ? 14 : 0;
+  const totalsHeight =
+    headingHeight +
+    totalRows.reduce((height, [label]) => height + heightOfTotal(label), 0) +
+    8 +
+    notes.length * 14;
   if (y + totalsHeight > CONTENT_BOTTOM) {
     pdf.addPage();
     y = MARGIN;
   }
   y += 8;
-  if (printed.pricesIncludeTax) {
-    pdf
-      .font(FONT)
-      .fontSize(8)
-      .text('Precios con ITBIS incluido.', MARGIN, y, { width: CONTENT_WIDTH });
+  for (const note of notes) {
+    pdf.font(FONT).fontSize(8).text(note, MARGIN, y, { width: CONTENT_WIDTH });
     y += 14;
   }
-  const labelX = PAGE.width - MARGIN - 230;
-  for (const [label, amount] of totalRows) {
-    const bold = label === 'Total';
-    pdf.font(bold ? BOLD : FONT).fontSize(bold ? 11 : 9);
-    pdf.text(label, labelX, y, { width: 130 });
-    pdf.text(formatAmount(amount), labelX + 130, y, { width: 100, align: 'right' });
-    y += 14;
+  const amountAt = (column: number, text: string) =>
+    pdf.text(text, labelX + labelWidth + column * amountWidth, y, {
+      width: amountWidth,
+      align: 'right',
+    });
+  if (otherCurrency) {
+    pdf.font(BOLD).fontSize(9);
+    amountAt(0, 'DOP');
+    amountAt(1, otherCurrency.code);
+    y += headingHeight;
+  }
+  for (const [label, amount, otherAmount] of totalRows) {
+    const height = heightOfTotal(label);
+    pdf.text(label, labelX, y, { width: labelWidth });
+    amountAt(0, formatAmount(amount));
+    if (otherAmount !== undefined) amountAt(1, formatAmount(otherAmount));
+    y += height;
   }
 
   // Bottom left of every page: the QR code, its security code and the signing time.

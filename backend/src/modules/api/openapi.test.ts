@@ -16,15 +16,18 @@ useTestDatabase();
 
 /** `METHOD /path` of every route a router registers, with `:id` written `{id}`. */
 function routesOf(router: Router): string[] {
-  return (router.stack as { route?: { path: string; methods: Record<string, boolean> } }[])
-    .flatMap((layer) =>
-      layer.route
-        ? Object.keys(layer.route.methods).map(
-            (method) => `${method} ${layer.route!.path.replace(/:(\w+)/g, '{$1}')}`,
-          )
-        : [],
-    )
-    .filter((route) => !route.endsWith('/openapi.json') && !route.endsWith('/docs'));
+  return (
+    (router.stack as { route?: { path: string; methods: Record<string, boolean> } }[])
+      .flatMap((layer) =>
+        layer.route
+          ? Object.keys(layer.route.methods).map(
+              (method) => `${method} ${layer.route!.path.replace(/:(\w+)/g, '{$1}')}`,
+            )
+          : [],
+      )
+      // The documentation itself, and the public conformance cases, are not operations.
+      .filter((route) => !/\/(openapi\.json|docs|conformance\/totals\.json)$/.test(route))
+  );
 }
 
 describe('the published API documentation', () => {

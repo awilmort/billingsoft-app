@@ -7,6 +7,7 @@ import { useFormContext, useWatch, type FieldValues } from 'react-hook-form';
 import type { z } from 'zod';
 import { api, errorMessage } from '@/lib/api';
 import { useDebouncedValue } from '@/lib/use-debounced-value';
+import { cn } from '@/lib/utils';
 
 /** How long the form rests before the API is asked what it comes to. */
 const PREVIEW_DELAY_MS = 400;
@@ -39,17 +40,20 @@ export function DocumentPreviewCard<Output>({
   const shown = parsed.success && !preview.error ? preview.data?.preview : undefined;
   const totals = shown?.totals;
   const adjustments = shown?.adjustments;
+  const other = shown?.otherCurrency;
+  type Row = [label: string, amount: string | undefined, other?: string | undefined];
   /** The rows of the totals, as a document states them; what it does not have is left out. */
-  const rows: [label: string, amount: string | undefined][] = totals
+  const rows: Row[] = totals
     ? [
-        ...(adjustments ?? []).map(({ kind, description, amount }): [string, string] => [
+        ...(adjustments ?? []).map(({ kind, description, amount }, index): Row => [
           `${tEcf(`adjustmentKinds.${kind}`)}: ${description}`,
           amount,
+          other?.adjustments[index]?.amount,
         ]),
-        [t('taxed'), totals.taxed],
-        [t('exempt'), totals.exempt],
-        [t('itbis'), totals.itbis],
-        [t('legalTip', { rate: LEGAL_TIP_RATE }), totals.legalTip],
+        [t('taxed'), totals.taxed, other?.totals.taxed],
+        [t('exempt'), totals.exempt, other?.totals.exempt],
+        [t('itbis'), totals.itbis, other?.totals.itbis],
+        [t('legalTip', { rate: LEGAL_TIP_RATE }), totals.legalTip, other?.totals.legalTip],
       ]
     : [];
 
@@ -63,19 +67,34 @@ export function DocumentPreviewCard<Output>({
           {errorMessage(preview.error, t('failed'))}
         </p>
       ) : totals ? (
-        <dl className="grid max-w-sm grid-cols-[1fr_auto] gap-x-6 gap-y-1 text-sm">
+        <dl
+          className={cn(
+            'grid gap-x-6 gap-y-1 text-sm',
+            other ? 'max-w-md grid-cols-[1fr_auto_auto]' : 'max-w-sm grid-cols-[1fr_auto]',
+          )}
+        >
           {rows
-            .filter((row): row is [string, string] => row[1] !== undefined)
-            .map(([label, amount]) => (
+            .filter((row): row is Row & [string, string] => row[1] !== undefined)
+            .map(([label, amount, otherAmount]) => (
               <div key={label} className="contents">
                 <dt className="text-muted-foreground">{label}</dt>
                 <dd className="text-right tabular-nums">{formatAmount(amount)}</dd>
+                {other && (
+                  <dd className="text-right text-muted-foreground tabular-nums">
+                    {otherAmount !== undefined && formatAmount(otherAmount)}
+                  </dd>
+                )}
               </div>
             ))}
           <dt className="pt-1 font-semibold">{t('total')}</dt>
           <dd className="pt-1 text-right font-semibold tabular-nums">
             DOP {formatAmount(totals.total)}
           </dd>
+          {other && (
+            <dd className="pt-1 text-right font-semibold tabular-nums">
+              {other.code} {formatAmount(other.totals.total)}
+            </dd>
+          )}
         </dl>
       ) : (
         <p className="text-sm text-muted-foreground">{t('calculating')}</p>

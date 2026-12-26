@@ -15,7 +15,10 @@ import { Plus, Trash2 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { get, useFieldArray, useFormContext, type FieldError } from 'react-hook-form';
 import { FormField, SelectField } from '@/components/auth/form-parts';
-import type { DocumentFieldValues } from '@/components/tenant/billing/document-fields';
+import {
+  typedCurrency,
+  type DocumentFieldValues,
+} from '@/components/tenant/billing/document-fields';
 import { useTenantSession } from '@/components/tenant/tenant-session';
 import { Button } from '@/components/ui/button';
 
@@ -34,23 +37,27 @@ export const adjustmentFrom = ({
 /**
  * One discount or surcharge of the list `list` of the enclosing form (the document's, or the
  * Organization's saved fees): what it is, what it is called, which tax category it affects, and
- * its value as a percentage or an amount.
+ * its value as a percentage or an amount (of `currency`, when the document has more than pesos).
  */
 export function AdjustmentRow({
   list,
   index,
+  currency,
   onRemove,
 }: {
   list: string;
   index: number;
+  currency?: string;
   onRemove: () => void;
 }) {
   const t = useTranslations('tenant.documentForm');
   const tEcf = useTranslations('ecf');
   const {
     register,
+    watch,
     formState: { errors },
   } = useFormContext();
+  const isAmount = watch(`${list}.${index}.mode`) === 'amount';
   const message = (field: string) =>
     (get(errors, `${list}.${index}.${field}`) as FieldError | undefined)?.message;
   return (
@@ -90,7 +97,11 @@ export function AdjustmentRow({
         error={message('mode')}
       />
       <FormField
-        label={t('adjustmentValue')}
+        label={
+          isAmount && currency
+            ? t('inCurrency', { label: t('adjustmentValue'), currency })
+            : t('adjustmentValue')
+        }
         inputMode="decimal"
         {...register(`${list}.${index}.value`)}
         error={message('value')}
@@ -131,6 +142,11 @@ export function ChargesFields({ rules }: { rules: EcfTypeRules }) {
   const { register, control, watch, setValue } = useFormContext<DocumentFieldValues>();
   const { fields, append, remove } = useFieldArray({ control, name: 'adjustments' });
   const lines = watch('lines');
+  const currency = typedCurrency(watch('currency'));
+  // A saved fee's fixed amount is in pesos: it is not one of a document typed in another currency.
+  const usableFees = fees.filter(
+    (fee) => fee.mode === 'percent' || currency === undefined || currency === 'DOP',
+  );
   const allTipped = lines.length > 0 && lines.every((line) => line.legalTip);
 
   if (!rules.pricesIndicator && !rules.additionalTaxes && !rules.adjustments) return null;
@@ -170,6 +186,7 @@ export function ChargesFields({ rules }: { rules: EcfTypeRules }) {
               key={field.id}
               list="adjustments"
               index={index}
+              currency={currency}
               onRemove={() => remove(index)}
             />
           ))}
@@ -184,17 +201,17 @@ export function ChargesFields({ rules }: { rules: EcfTypeRules }) {
                 <Plus aria-hidden />
                 {t('addAdjustment')}
               </Button>
-              {fees.length > 0 && (
+              {usableFees.length > 0 && (
                 <SelectField
                   label={t('addSavedFee')}
                   value=""
                   onChange={(event) => {
-                    const fee = fees[Number(event.target.value)];
+                    const fee = usableFees[Number(event.target.value)];
                     if (fee) append(fee);
                   }}
                   options={[
                     { value: '', label: t('chooseSavedFee') },
-                    ...fees.map((fee, index) => ({
+                    ...usableFees.map((fee, index) => ({
                       value: String(index),
                       label: `${tEcf(`adjustmentKinds.${fee.kind}`)}: ${fee.description}`,
                     })),

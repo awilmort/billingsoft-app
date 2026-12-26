@@ -18,6 +18,7 @@ import { FormError, SelectField } from '@/components/auth/form-parts';
 import { PageHeader } from '@/components/shell/page-header';
 import { CustomerPicker } from '@/components/tenant/billing/customer-picker';
 import {
+  blankCurrency,
   DocumentFields,
   newLine,
   type DocumentFieldValues,
@@ -55,6 +56,7 @@ export function InvoiceForm() {
         customerId: '',
         incomeType: '01',
         payment: { type: 'cash', dueOn: '' },
+        currency: blankCurrency(),
         pricesIncludeTax: organization.pricesIncludeTax,
         adjustments: [],
         lines: [newLine('31', organization)],

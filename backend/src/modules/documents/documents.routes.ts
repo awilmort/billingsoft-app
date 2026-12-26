@@ -22,6 +22,7 @@ import { sendFiscalFile, setFiscalFileHeaders } from '../../lib/fiscalFiles';
 import { pageSchema, pageWindow } from '../../lib/pagination';
 import { containsPattern } from '../../lib/search';
 import { parseQuery, validateBody } from '../../middleware/validate';
+import { pricedInOtherCurrency } from '../ecf/otherCurrency';
 import { BuyerApproval } from '../receiving/buyerApproval.model';
 import { currentOrganizationId } from '../../tenancy/tenantContext';
 import { requirePermission } from '../roles/permissions';
@@ -31,7 +32,7 @@ import { renderDocumentPdf } from './documentPdf';
 import { EcfDocument, type EcfDocumentAttributes } from './ecfDocument.model';
 import { visibleDocuments } from './environmentScope';
 import type { Invoicing } from './invoicing.service';
-import { issuedContent, issuedTotals } from './issuedContent';
+import { issuedContent, issuedOtherCurrency, issuedTotals } from './issuedContent';
 import { creditableOn } from './references';
 
 export const DOCUMENTS_PAGE_SIZE = 25;
@@ -78,6 +79,7 @@ export async function toDetail(document: StoredDocument): Promise<DocumentDetail
     creditableOn(document),
   ]);
   const { incomeType, pricesIncludeTax, lines, adjustments } = issuedContent(document.xml);
+  const otherCurrency = issuedOtherCurrency(document.xml);
   return {
     ...toSummary(document),
     securityCode: document.securityCode,
@@ -106,6 +108,9 @@ export async function toDetail(document: StoredDocument): Promise<DocumentDetail
     pricesIncludeTax: pricesIncludeTax || undefined,
     adjustments,
     totals: issuedTotals(document.xml),
+    otherCurrency,
+    pricedInOtherCurrency:
+      otherCurrency && pricedInOtherCurrency({ lines, adjustments }, otherCurrency.rate),
     referencedDocumentId: referenced ? String(referenced._id) : undefined,
     notes: notes.map((note) => {
       const { id, type, encf, issuedOn, total, status } = toSummary(note);

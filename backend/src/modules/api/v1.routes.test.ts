@@ -484,6 +484,235 @@ const DISCOUNTED_AMOUNTS = {
   totals: { taxed: '240.00', exempt: '155.00', itbis: '43.20', total: '438.20' },
 };
 
+describe('a sale priced in another currency', () => {
+  const currency = { code: 'USD', rate: '58.5000' };
+  // US$2.50 and US$2.49 at 58.5000, in DOP: rounded to the centavo, and not.
+  const SALE = {
+    type: '32',
+    incomeType: '01',
+    payment: { type: 'cash' },
+    currency,
+    lines: [
+      { name: 'Café', kind: 'good', quantity: '2', unitPrice: '146.25', tax: 'itbis18' },
+      { name: 'Jugo', kind: 'good', quantity: '1', unitPrice: '145.67', tax: 'exempt' },
+    ],
+  };
+  const OTHER = {
+    code: 'USD',
+    rate: '58.5000',
+    totals: { taxed: '5.00', exempt: '2.49', itbis: '0.90', total: '8.39' },
+    lines: [
+      { unitPrice: '2.50', amount: '5.00' },
+      { unitPrice: '2.49', amount: '2.49' },
+    ],
+    adjustments: [],
+  };
+
+  it('states it in the preview, the answer, the document and the print, DOP unchanged', async () => {
+    const { preview } = documentPreviewResponseSchema.parse(
+      (await api().post('/documents/preview', SALE)).body,
+    );
+    const res = await api().post('/invoices', SALE, 'usd-1');
+
+    expect(res.status).toBe(201);
+    const created = apiDocumentResponseSchema.parse(res.body);
+    expect(preview.otherCurrency).toEqual(OTHER);
+    expect(created.otherCurrency).toEqual(OTHER);
+    expect(created.totals).toEqual(preview.totals);
+    expect(created.total).toBe('490.82');
+
+    const path = `/documents/${created.documentId}`;
+    const { document } = apiDocumentDetailResponseSchema.parse((await api().get(path)).body);
+    expect(document.otherCurrency).toEqual(OTHER);
+    const { print } = printedDocumentResponseSchema.parse((await api().get(`${path}/print`)).body);
+    expect(print.otherCurrency).toEqual(OTHER);
+    const xml = await api().get(`${path}/xml`);
+    expect(await dgiiXsdErrors('32', xml.text, { signed: true })).toEqual([]);
+  });
+
+  it('adds nothing to a document in pesos', async () => {
+    const res = await api().post('/invoices', EXAMPLES.invoices, 'dop-1');
+
+    expect(res.body).not.toHaveProperty('otherCurrency');
+    const { documentId } = apiDocumentResponseSchema.parse(res.body);
+    const print = await api().get(`/documents/${documentId}/print`);
+    expect((print.body as { print: object }).print).not.toHaveProperty('otherCurrency');
+  });
+
+  it.each([
+    ['credit-notes', EXAMPLES['credit-notes']],
+    ['debit-notes', EXAMPLES['debit-notes']],
+    ['other', EXAMPLES.other],
+  ])('takes it on %s too', async (route, body) => {
+    const res = await api().post(`/${route}`, { ...body, currency }, `fx-${route}`);
+
+    expect(res.status).toBe(201);
+    expect(apiDocumentResponseSchema.parse(res.body).otherCurrency).toMatchObject(currency);
+  });
+
+  it('compares expectedTotal in DOP', async () => {
+    const res = await api().post('/invoices', { ...SALE, expectedTotal: '8.39' }, 'usd-2');
+
+    expect(res.status).toBe(409);
+    expect(apiErrorBodySchema.parse(res.body).error.code).toBe('TOTAL_MISMATCH');
+  });
+
+  describe('with its amounts in that currency', () => {
+    const inDollars = { ...currency, amountsIn: 'currency' };
+    const sale = {
+      ...SALE,
+      currency: inDollars,
+      lines: [{ name: 'Café', kind: 'good', quantity: '1000', unitPrice: '2.49', tax: 'exempt' }],
+    };
+
+    it('states 1,000 units of 2.49 as exactly 2,490.00', async () => {
+      const res = await api().post('/invoices', { ...sale, expectedTotal: '2490' }, 'usd-10');
+
+      expect(res.status).toBe(201);
+      expect(apiDocumentResponseSchema.parse(res.body)).toMatchObject({
+        total: '145665.00',
+        otherCurrency: {
+          totals: { total: '2490.00' },
+          lines: [{ unitPrice: '2.49', amount: '2490.00' }],
+        },
+      });
+    });
+
+    it('is the document its DOP amounts would be', async () => {
+      const pesos = await api().post('/documents/preview', {
+        ...sale,
+        currency,
+        lines: [{ ...sale.lines[0], unitPrice: '145.665' }],
+      });
+      const dollars = await api().post('/documents/preview', sale);
+
+      expect(dollars.status).toBe(200);
+      expect(dollars.body).toEqual(pesos.body);
+    });
+
+    it('refuses another expectedTotal, compared in that currency, with both totals', async () => {
+      const res = await api().post('/documents/preview', { ...sale, expectedTotal: '145665' });
+
+      expect(res.status).toBe(409);
+      expect(apiErrorBodySchema.parse(res.body).error).toMatchObject({
+        code: 'TOTAL_MISMATCH',
+        message: expect.stringContaining('USD 2,490.00') as string,
+        details: {
+          totals: { total: '145665.00' },
+          otherCurrency: { totals: { total: '2490.00' } },
+        },
+      });
+    });
+
+    it('asks for the buyer from DOP 250,000, not from 250,000 of the currency', async () => {
+      const res = await api().post('/documents/preview', {
+        ...sale,
+        lines: [{ ...sale.lines[0], unitPrice: '5.00' }],
+      });
+
+      expect(res.status).toBe(400);
+      expect(apiErrorBodySchema.parse(res.body).error.fields).toHaveProperty(['buyer.rnc']);
+    });
+
+    it('is refused without a currency and a rate, never read as pesos', async () => {
+      const res = await api().post('/documents/preview', {
+        ...sale,
+        currency: { amountsIn: 'currency' },
+      });
+
+      expect(res.status).toBe(400);
+      expect(Object.keys(apiErrorBodySchema.parse(res.body).error.fields!)).toEqual(
+        expect.arrayContaining(['currency.code', 'currency.rate']),
+      );
+    });
+
+    it('is credited in full from the lines the document answers, in that currency', async () => {
+      const mixed = {
+        ...sale,
+        pricesIncludeTax: true,
+        lines: [
+          {
+            ...sale.lines[0],
+            tax: 'itbis18',
+            quantity: '7',
+            discount: { mode: 'amount', value: '0.33' },
+          },
+          { ...sale.lines[0], quantity: '3', unitPrice: '1.07' },
+        ],
+      };
+      const issued = apiDocumentResponseSchema.parse(
+        (await api().post('/invoices', mixed, 'usd-11')).body,
+      );
+      const { document } = apiDocumentDetailResponseSchema.parse(
+        (await api().get(`/documents/${issued.documentId}`)).body,
+      );
+      expect(document.pricedInOtherCurrency!.lines.map((l) => l.unitPrice)).toEqual([
+        '2.49',
+        '1.07',
+      ]);
+
+      const note = await api().post(
+        '/credit-notes',
+        {
+          incomeType: '01',
+          payment: { type: 'cash' },
+          pricesIncludeTax: true,
+          currency: inDollars,
+          lines: document.pricedInOtherCurrency!.lines,
+          reference: { ncf: issued.encf, issuedOn: document.issuedOn, modification: 'void' },
+        },
+        'usd-12',
+      );
+
+      expect(note.status).toBe(201);
+      const credited = apiDocumentResponseSchema.parse(note.body);
+      expect(credited.total).toBe(issued.total);
+      expect(credited.otherCurrency).toEqual(issued.otherCurrency);
+    });
+  });
+
+  it('refuses an Idempotency-Key reused with another rate', async () => {
+    expect((await api().post('/invoices', SALE, 'usd-3')).status).toBe(201);
+
+    const again = await api().post(
+      '/invoices',
+      { ...SALE, currency: { ...currency, rate: '59' } },
+      'usd-3',
+    );
+
+    expect(again.status).toBe(409);
+  });
+
+  it.each([
+    ['the peso', { code: 'DOP', rate: '1' }, 'currency.code'],
+    ['an unlisted code', { code: 'ARS', rate: '1' }, 'currency.code'],
+    ['no code', { code: '', rate: '58' }, 'currency.code'],
+    ['no rate', { code: 'USD' }, 'currency.rate'],
+    ['a rate of zero', { code: 'USD', rate: '0' }, 'currency.rate'],
+    ['a rate as a number', { code: 'USD', rate: 58.5 }, 'currency.rate'],
+    ['too many decimals', { code: 'USD', rate: '58.50001' }, 'currency.rate'],
+    ['too many integers', { code: 'USD', rate: '1000' }, 'currency.rate'],
+  ])('refuses %s with 400 naming the field', async (_case, refused, field) => {
+    for (const res of [
+      await api().post('/invoices', { ...SALE, currency: refused }, 'usd-bad'),
+      await api().post('/documents/preview', { ...SALE, currency: refused }),
+    ]) {
+      expect(res.status).toBe(400);
+      expect(Object.keys(apiErrorBodySchema.parse(res.body).error.fields!)).toContain(field);
+    }
+  });
+
+  it('previews what issuing refuses: an unidentified consumer invoice from DOP 250,000', async () => {
+    const res = await api().post('/documents/preview', {
+      ...SALE,
+      lines: [{ ...SALE.lines[0], quantity: '2000' }],
+    });
+
+    expect(res.status).toBe(400);
+    expect(apiErrorBodySchema.parse(res.body).error.fields).toHaveProperty(['buyer.rnc']);
+  });
+});
+
 describe('the conformance cases an integrator checks its arithmetic against', () => {
   interface ConformanceCase {
     name: string;

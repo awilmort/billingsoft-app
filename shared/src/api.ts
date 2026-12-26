@@ -8,7 +8,7 @@ import {
   documentFields,
   documentTotalsSchema,
 } from './documents';
-import { ecfEmailSchema, ecfTextSchema } from './ecf';
+import { ecfEmailSchema, ecfTextSchema, otherCurrencySchema } from './ecf';
 import { ECF_TYPE_RULES, MODIFICATIONS, type Modification } from './ecfTypes';
 import { blankToAbsent } from './forms';
 import { onboardingChecklistSchema } from './onboarding';
@@ -108,7 +108,8 @@ function documentRequestSchema({
       externalRef: blankToAbsent(documentExternalRefSchema),
       /**
        * The `totals.total` you charged or showed: when BillingSoft's differs, nothing is issued and
-       * the answer is 409 `TOTAL_MISMATCH` with its totals.
+       * the answer is 409 `TOTAL_MISMATCH` with its totals. In the other currency, and compared with
+       * `otherCurrency.totals.total`, when `currency.amountsIn` is `currency`.
        */
       expectedTotal: blankToAbsent(decimalSchema(2, 'Ingrese un monto con hasta 2 decimales.')),
       ...documentFields,
@@ -151,6 +152,8 @@ export const apiDocumentResponseSchema = z.object({
   totals: documentTotalsSchema,
   /** Each line's amount, with its discount and surcharge, and each global adjustment: DOP. */
   ...documentAmountsSchema.shape,
+  /** The amounts in the other currency, when the request stated one (`currency`). */
+  otherCurrency: otherCurrencySchema.optional(),
   /** Printed under the QR code. */
   securityCode: z.string(),
   /**
