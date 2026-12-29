@@ -68,6 +68,7 @@ import {
   setProgressSchema,
   signupResponseSchema,
   signedFileResponseSchema,
+  organizationProviderSchema,
   partnerOrganizationListResponseSchema,
   partnerStatementResponseSchema,
   plansResponseSchema,
@@ -438,6 +439,13 @@ export const api = {
     sendForJson('/webhook/rotate-secret', webhookSecretResponseSchema, 'POST'),
   dashboard: () => sendForJson('/dashboard', dashboardSchema),
   subscription: () => sendForJson('/subscription', subscriptionResponseSchema),
+  /** The partner that manages the Organization, and those that ask to. */
+  provider: () => sendForJson('/provider', organizationProviderSchema),
+  approveProvider: (requestId: string) =>
+    sendForNothing(`/provider/requests/${encodeURIComponent(requestId)}/approve`, 'POST'),
+  rejectProvider: (requestId: string) =>
+    sendForNothing(`/provider/requests/${encodeURIComponent(requestId)}/reject`, 'POST'),
+  unlinkProvider: () => sendForNothing('/provider', 'DELETE'),
   partnerStatement: () => sendForJson('/partner/statement', partnerStatementResponseSchema),
   partnerOrganizations: (page: number) =>
     sendForJson(`/partner/organizations?page=${page}`, partnerOrganizationListResponseSchema),

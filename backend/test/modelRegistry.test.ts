@@ -20,6 +20,8 @@ const GLOBAL_MODELS = new Set([
   // An invitation is opened by someone with no Organization in context; every query names it.
   'Invitation',
   'ApiClient',
+  // A partner's request to manage an Organization: it is between the two (§6.4).
+  'LinkRequest',
   // Opened by the one-time secret in a link, before any Organization is in context (§6.5).
   'EmbedSession',
   'Session',

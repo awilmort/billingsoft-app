@@ -16,6 +16,7 @@ import { CustomPlanRequest } from '@/components/tenant/subscription/custom-plan-
 import { OwnCharges } from '@/components/tenant/subscription/own-charges';
 import { PartnerTrialStatus } from '@/components/tenant/subscription/partner-trial-status';
 import { PlanPicker } from '@/components/tenant/subscription/plan-picker';
+import { ProviderLink } from '@/components/tenant/subscription/provider-link';
 import { SubscriptionStatus } from '@/components/tenant/subscription/subscription-status';
 import { TermsPrompt } from '@/components/tenant/subscription/terms-prompt';
 import { SUBSCRIPTION_QUERY_KEY } from '@/components/tenant/subscription-card';
@@ -71,6 +72,7 @@ export function SubscriptionView() {
       )}
       {subscription.partnerTrial && <PartnerTrialStatus subscription={subscription} />}
       {subscription.prepaid && !subscription.termsAccepted && <TermsPrompt />}
+      <ProviderLink />
 
       <Card>
         <CardHeader>

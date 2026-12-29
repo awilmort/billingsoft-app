@@ -45,6 +45,8 @@ import { apiKeysRouter } from './modules/apiClients/apiKeys.routes';
 import { createWebhooks } from './modules/webhooks/webhooks.service';
 import { webhooksRouter } from './modules/webhooks/webhooks.routes';
 import { v1Router } from './modules/api/v1.routes';
+import { providerRouter } from './modules/partners/linkRequests.routes';
+import { createLinkRequests } from './modules/partners/linkRequests.service';
 import { createPartners } from './modules/partners/partners.service';
 import { partnerRouter } from './modules/partners/statement.routes';
 import { createPartnerStatement } from './modules/partners/statement.service';
@@ -378,6 +380,16 @@ export function createApp(
     facts: certificationFacts,
     now,
   });
+  // Linking an Organization that already exists to a partner, approved by its owner.
+  const linkRequests = createLinkRequests({
+    logger,
+    now,
+    emailSender,
+    appOrigin: config.APP_ORIGIN,
+    issuer: billingIssuer,
+    billing: partnerCustomers,
+    collections,
+  });
   const certificates = certificateHandlers(certificateCustody, logger, now, webhooks);
   const embedSessions = createEmbedSessions({ appOrigin: config.APP_ORIGIN, now });
   // Commercial approval of received documents (implementation plan 7.2).
@@ -591,6 +603,7 @@ export function createApp(
         tenantFromSession,
         partnerRouter(partnerStatements, partners),
       );
+      router.use('/provider', requireAuth, tenantFromSession, providerRouter(linkRequests));
       router.use(
         '/contingencies',
         requireAuth,
@@ -629,6 +642,7 @@ export function createApp(
       approvals,
       webhooks,
       partners,
+      linkRequests,
       certificates,
       certification: { facts: certificationFacts, automated: automatedCertification },
       embed: embedHandlers(embedSessions, logger),

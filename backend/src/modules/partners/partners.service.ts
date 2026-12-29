@@ -53,6 +53,7 @@ export function toPartnerOrganization(
     process,
     isActive: organization.isActive,
     sandbox: organization.sandbox === true,
+    ...(organization.linkedAt && { linkedAt: organization.linkedAt.toISOString() }),
     createdAt: organization.createdAt.toISOString(),
   };
 }
@@ -211,6 +212,13 @@ export function createPartners({ logger, billing, facts, now }: PartnersDependen
       const partner = partnerId();
       const customer = await findCustomer(id);
       // Becoming real is a real customer being added: the partner's trial limit applies.
+      if (changes.isActive === false && customer.linkedAt) {
+        throw new AppError(
+          409,
+          'CONFLICT',
+          'Esta organización ya existía y conserva sus usuarios: desvincúlela en lugar de desactivarla.',
+        );
+      }
       const becomesReal = changes.sandbox === false;
       if (becomesReal && !customer.sandbox) {
         throw new AppError(409, 'CONFLICT', 'Este cliente ya no es de prueba.');

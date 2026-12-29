@@ -1,4 +1,5 @@
 import { pricedPlanOf, type PlanId } from '@billingsoft/shared';
+import type { Types } from 'mongoose';
 import { addDays, dominicanDate } from '../../lib/dominicanTime';
 import { isPrepaid } from '../subscriptions/entitlement';
 
@@ -20,13 +21,15 @@ export interface ClosedContract {
   endedAt: Date;
   /** The first day that is no longer its: `YYYY-MM-DD`, exclusive. */
   endsOn: string;
+  /** Who owes its extras. Absent on those kept before it was recorded. */
+  payerId?: Types.ObjectId | null;
 }
 
 /** What closing needs of an Organization as it was stored, and as it is about to be. */
 export interface ContractState {
-  _id: unknown;
+  _id: Types.ObjectId;
   plan: PlanId;
-  partnerId?: unknown;
+  partnerId?: Types.ObjectId | null;
   isActive: boolean;
   trialEndsAt?: Date | null;
   billing?: { manual?: boolean | null } | null;
@@ -64,5 +67,6 @@ export function closedContractOf(
     startedAt: contract.startedAt,
     endedAt: at,
     endsOn: deactivated ? addDays(today, 1) : today,
+    payerId: before.partnerId ?? before._id,
   };
 }

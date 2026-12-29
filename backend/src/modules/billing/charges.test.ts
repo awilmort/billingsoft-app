@@ -508,7 +508,7 @@ describe('a partner’s charge', () => {
       days,
       cycleDays: 30,
       amount,
-      since: new Date(),
+      since: clock.now(),
     });
     for (const [added, days, amount] of [
       ['2026-11-15T14:00:00Z', 28, 310.33],
@@ -580,7 +580,7 @@ describe('a partner’s charge', () => {
   it('carries what customers added in the cycle before owe for its days, once, and not before', async () => {
     const partner = await organization('partner', {}, '2026-10-13T12:00:00Z');
     const added = await customerOf(partner, 'pro', {}, '2026-10-20T12:00:00Z');
-    const waiting = { plan: 'pro', days: 7, cycleDays: 31, amount: 126.45, since: new Date() };
+    const waiting = { plan: 'pro', days: 7, cycleDays: 31, amount: 126.45, since: clock.now() };
     await Organization.collection.updateOne(
       { _id: added },
       { $set: { pendingProration: waiting } },

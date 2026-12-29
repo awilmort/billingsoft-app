@@ -183,7 +183,7 @@ describe('a partner’s statement', () => {
           days: 10,
           cycleDays: 31,
           amount: 180.65,
-          since: new Date(),
+          since: context.clock.now(),
         },
       },
     );

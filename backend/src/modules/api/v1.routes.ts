@@ -50,6 +50,8 @@ import type { Invoicing } from '../documents/invoicing.service';
 import type { Onboarding } from '../onboarding/onboarding.service';
 import { currentEnvironment } from '../organizations/environment';
 import { Organization } from '../organizations/organization.model';
+import { linkRequestHandlers } from '../partners/linkRequests.routes';
+import type { LinkRequests } from '../partners/linkRequests.service';
 import { partnerHandlers, requirePartner } from '../partners/partners.routes';
 import type { Partners } from '../partners/partners.service';
 import { currentPrices } from '../billing/planPrices';
@@ -82,6 +84,7 @@ export interface V1Dependencies {
   approvals: Approvals;
   webhooks: Webhooks;
   partners: Partners;
+  linkRequests: LinkRequests;
   certificates: CertificateHandlers;
   certification: {
     facts: Pick<CertificationFactsReader, 'currentProcess'>;
@@ -114,6 +117,7 @@ export function v1Router({
   approvals,
   webhooks,
   partners,
+  linkRequests,
   certificates,
   certification,
   embed,
@@ -309,6 +313,11 @@ export function v1Router({
   router.get('/partner/organizations/:id', requirePartner, customers.get);
   router.patch('/partner/organizations/:id', requirePartner, ...customers.update);
   router.delete('/partner/organizations/:id', requirePartner, customers.remove);
+  const links = linkRequestHandlers(linkRequests);
+  router.delete('/partner/organizations/:id/link', requirePartner, links.release);
+  router.post('/partner/link-requests', requirePartner, ...links.create);
+  router.get('/partner/link-requests/:id', requirePartner, links.get);
+  router.delete('/partner/link-requests/:id', requirePartner, links.cancel);
   router.get('/partner/statement', requirePartner, statementHandlers(statements).get);
 
   router.get('/config/test', async (_req, res) => {

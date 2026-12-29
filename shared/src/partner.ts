@@ -74,6 +74,11 @@ export const partnerOrganizationSchema = z.object({
    * starts then.
    */
   sandbox: z.boolean(),
+  /**
+   * Since when the partner manages it, for an Organization that already existed and whose owner
+   * approved the partner's link request. Absent on one the partner provisioned.
+   */
+  linkedAt: z.iso.datetime().optional(),
   createdAt: z.iso.datetime(),
 });
 export type PartnerOrganization = z.infer<typeof partnerOrganizationSchema>;
@@ -236,3 +241,64 @@ export type PartnerStatement = z.infer<typeof partnerStatementSchema>;
 /** `GET /v1/partner/statement` and `GET /api/partner/statement`. */
 export const partnerStatementResponseSchema = z.object({ statement: partnerStatementSchema });
 export type PartnerStatementResponse = z.infer<typeof partnerStatementResponseSchema>;
+
+/** The days the owner of an Organization has to answer a partner's link request. */
+export const LINK_REQUEST_DAYS = 7;
+
+export const LINK_REQUEST_STATUSES = [
+  'pending',
+  'approved',
+  'rejected',
+  'canceled',
+  'expired',
+] as const;
+export const linkRequestStatusSchema = z.enum(LINK_REQUEST_STATUSES);
+export type LinkRequestStatus = z.infer<typeof linkRequestStatusSchema>;
+
+/**
+ * `POST /v1/partner/link-requests`: a partner asks to manage an Organization that already exists in
+ * BillingSoft. Its owner approves it signed in to BillingSoft; nothing changes until then.
+ */
+export const createLinkRequestSchema = z
+  .object({ rnc: rncSchema, externalRef: externalRefSchema })
+  .strict();
+export type CreateLinkRequest = z.input<typeof createLinkRequestSchema>;
+
+/** A link request as the partner that made it sees it. */
+export const linkRequestSchema = z.object({
+  id: z.string(),
+  rnc: z.string(),
+  externalRef: z.string(),
+  status: linkRequestStatusSchema,
+  requestedAt: z.iso.datetime(),
+  expiresAt: z.iso.datetime(),
+  /** The Organization the partner now acts for: only once it is `approved`. */
+  organizationId: z.string().optional(),
+});
+export type LinkRequest = z.infer<typeof linkRequestSchema>;
+
+export const linkRequestResponseSchema = z.object({ linkRequest: linkRequestSchema });
+export type LinkRequestResponse = z.infer<typeof linkRequestResponseSchema>;
+
+/**
+ * `GET /api/provider`: the provider (partner) that manages the Organization and those that ask to,
+ * for the people who manage its subscription. Only its owner answers a request or ends the link.
+ */
+export const organizationProviderSchema = z.object({
+  /** The provider the owner linked; `null` when there is none. */
+  provider: z.object({ name: z.string(), since: z.iso.datetime() }).nullable(),
+  requests: z.array(
+    z.object({
+      id: z.string(),
+      provider: z.string(),
+      requestedAt: z.iso.datetime(),
+      expiresAt: z.iso.datetime(),
+    }),
+  ),
+  /** The day the term it already paid ends: the provider pays for the plan from then. */
+  paidThrough: z.iso.datetime().nullable(),
+  /** Whether it has API keys or a webhook of its own, which stop working while it is linked. */
+  usesApi: z.boolean(),
+  canDecide: z.boolean(),
+});
+export type OrganizationProvider = z.infer<typeof organizationProviderSchema>;

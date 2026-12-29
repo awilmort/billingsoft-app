@@ -2912,6 +2912,33 @@
       "reportTitle": "Informar su transferencia",
       "reportHelp": "Transfiera {amount} para el cobro {number}, envíe el comprobante y pulse «Listo». Confirmaremos el pago.",
       "reportDone": "Listo, ya transferí"
+    },
+    "provider": {
+      "title": "Proveedor",
+      "linked": "{provider} gestiona su facturación electrónica y paga su plan desde el {date}. Usted puede seguir entrando a BillingSoft.",
+      "unlink": "Desvincular",
+      "asks": "{provider} pide gestionar su facturación electrónica desde su sistema. La solicitud vence el {date}.",
+      "review": "Revisar y aprobar",
+      "reject": "Rechazar",
+      "ownerOnly": "Solo el dueño de la organización puede responder.",
+      "approveTitle": "¿Vincular su organización a {provider}?",
+      "approveHelp": "Esto es lo que cambia:",
+      "unlinkTitle": "¿Desvincularse de {provider}?",
+      "unlinkHelp": "Esto es lo que cambia:",
+      "points": {
+        "issues": "El proveedor podrá emitir comprobantes en nombre de su empresa y ver los que ya emitió.",
+        "keeps": "Usted conserva sus usuarios, su certificado, sus secuencias y sus comprobantes.",
+        "paidThrough": "Su plan está pagado hasta el {date}. Desde ese día lo paga el proveedor, y su tarjeta no se cobra más.",
+        "pays": "El proveedor paga su plan desde hoy.",
+        "api": "Sus propias claves de API dejan de funcionar mientras esté vinculado, y su webhook se elimina.",
+        "stops": "El proveedor ya no podrá emitir por su empresa.",
+        "keepsAll": "Sus comprobantes, su certificado y sus secuencias siguen en su cuenta.",
+        "payAgain": "Si no tiene un período pagado, tiene unos días para elegir cómo pagar su plan y seguir emitiendo."
+      },
+      "approve": "Aprobar",
+      "unlinkConfirm": "Sí, desvincular",
+      "back": "Volver",
+      "close": "Cerrar"
     }
   },
   "partnerStatement": {

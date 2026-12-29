@@ -2912,6 +2912,33 @@
       "reportTitle": "Report your transfer",
       "reportHelp": "Transfer {amount} for charge {number}, send the receipt and press “Done”. We will confirm the payment.",
       "reportDone": "Done, I transferred"
+    },
+    "provider": {
+      "title": "Provider",
+      "linked": "{provider} manages your electronic invoicing and has paid for your plan since {date}. You can still sign in to BillingSoft.",
+      "unlink": "Unlink",
+      "asks": "{provider} asks to manage your electronic invoicing from its system. The request expires on {date}.",
+      "review": "Review and approve",
+      "reject": "Reject",
+      "ownerOnly": "Only the owner of the organization can answer.",
+      "approveTitle": "Link your organization to {provider}?",
+      "approveHelp": "This is what changes:",
+      "unlinkTitle": "Unlink from {provider}?",
+      "unlinkHelp": "This is what changes:",
+      "points": {
+        "issues": "The provider will be able to issue documents on your company’s behalf and see those already issued.",
+        "keeps": "You keep your users, certificate, sequences and documents.",
+        "paidThrough": "Your plan is paid until {date}. From that day the provider pays for it, and your card is not charged again.",
+        "pays": "The provider pays for your plan from today.",
+        "api": "Your own API keys stop working while you are linked, and your webhook is removed.",
+        "stops": "The provider will no longer be able to issue for your company.",
+        "keepsAll": "Your documents, certificate and sequences stay in your account.",
+        "payAgain": "If you have no paid period, you have a few days to choose how to pay for your plan and keep issuing."
+      },
+      "approve": "Approve",
+      "unlinkConfirm": "Yes, unlink",
+      "back": "Back",
+      "close": "Close"
     }
   },
   "partnerStatement": {

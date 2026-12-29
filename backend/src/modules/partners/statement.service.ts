@@ -4,7 +4,7 @@ import type { Logger } from '../../lib/logger';
 import type { OrganizationDocument } from '../../tenancy/organizationResolution';
 import { currentOrganizationId } from '../../tenancy/tenantContext';
 import { Organization } from '../organizations/organization.model';
-import { notChargedReason } from '../billing/charges.service';
+import { notChargedReason, owingProration } from '../billing/charges.service';
 import { nextChargeDay } from '../billing/cycles';
 import { currentPrices } from '../billing/planPrices';
 import { billingOf } from '../subscriptions/billing';
@@ -53,10 +53,14 @@ export function createPartnerStatement({ logger, now }: PartnerStatementDependen
       const partnerId = currentOrganizationId('Reading the partner statement');
       const [partner, customers, owing, prices] = await Promise.all([
         Organization.findById(partnerId),
-        Organization.find({ partnerId, isActive: true, sandbox: { $ne: true } }).sort({ createdAt: 1, _id: 1 }),
-        Organization.find({ partnerId, pendingProration: { $exists: true } }).select(
-          'pendingProration',
-        ),
+        Organization.find({
+          partnerId,
+          isActive: true,
+          sandbox: { $ne: true },
+          // One that was linked with a term already paid costs the partner nothing until it ends.
+          $or: [{ billableSince: { $exists: false } }, { billableSince: { $lte: now() } }],
+        }).sort({ createdAt: 1, _id: 1 }),
+        Organization.find(owingProration(partnerId, now())).select('pendingProration'),
         currentPrices(),
       ]);
       if (!partner) throw new Error(`Organization ${String(partnerId)} not found`);

@@ -1,3 +1,4 @@
+import { Types } from 'mongoose';
 import { describe, expect, it } from 'vitest';
 import { closedContractOf, type ContractState } from './contractClosing';
 
@@ -5,9 +6,12 @@ const STARTED = new Date('2026-10-13T04:00:00Z');
 /** 20 November 2026, 11:00 in Santo Domingo. */
 const AT = new Date('2026-11-20T15:00:00Z');
 
+const ORGANIZATION = new Types.ObjectId();
+const PARTNER = new Types.ObjectId();
+
 /** An Organization an operator bills by transfer, on Esencial since 13 October. */
 const transfer = (fields: Partial<ContractState> = {}): ContractState => ({
-  _id: 'org',
+  _id: ORGANIZATION,
   plan: 'essential',
   isActive: true,
   billing: { manual: true },
@@ -23,6 +27,7 @@ describe('closedContractOf', () => {
       startedAt: STARTED,
       endedAt: AT,
       endsOn: '2026-11-21',
+      payerId: ORGANIZATION,
     });
   });
 
@@ -51,8 +56,10 @@ describe('closedContractOf', () => {
   });
 
   it('keeps a partner’s customer’s and a partner’s own', () => {
-    const customer = transfer({ partnerId: 'partner', billing: null });
-    expect(closedContractOf(customer, { ...customer, isActive: false }, AT)).not.toBeNull();
+    const customer = transfer({ partnerId: PARTNER, billing: null });
+    expect(closedContractOf(customer, { ...customer, isActive: false }, AT)).toMatchObject({
+      payerId: PARTNER,
+    });
     const partner = transfer({ plan: 'partner', billing: null });
     expect(closedContractOf(partner, { ...partner, isActive: false }, AT)).not.toBeNull();
   });

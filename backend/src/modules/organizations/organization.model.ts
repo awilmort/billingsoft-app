@@ -194,6 +194,8 @@ const organizationSchema = new Schema(
             transactions: { type: Number, min: 1 },
             startedAt: { type: Date, required: true },
             endedAt: { type: Date, required: true },
+            /** Who owes its extras: the Organization itself, or the partner it was a customer of. */
+            payerId: { type: Schema.Types.ObjectId, ref: 'Organization' },
             endsOn: { type: String, required: true, match: /^\d{4}-\d{2}-\d{2}$/ },
           },
           { _id: false },
@@ -217,7 +219,10 @@ const organizationSchema = new Schema(
           cycleDays: { type: Number, required: true, min: 1 },
           /** Pesos before ITBIS, after the partner's discount. */
           amount: { type: Number, required: true, min: 0 },
+          /** The day the partner pays for it from: no charge made before carries it. */
           since: { type: Date, required: true },
+          /** The partner that owes it, once the Organization is no longer its customer. */
+          payerId: { type: Schema.Types.ObjectId, ref: 'Organization' },
         },
         { _id: false },
       ),
@@ -291,11 +296,16 @@ const organizationSchema = new Schema(
     },
     isActive: { type: Boolean, required: true, default: true },
     /**
-     * The partner that provisioned this Organization, if one did. Immutable. Such a customer signs
-     * in to BillingSoft only to upload its certificate and complete its DGII certification, and its
-     * plan is charged to the partner (BILLINGSOFT_ARCHITECTURE.md §6.4).
+     * The partner this Organization is a customer of: the one that provisioned it, or the one its
+     * owner linked it to (`linkedAt`). Written there and by the link alone, so immutable to any other
+     * update. Its plan is charged to the partner (BILLINGSOFT_ARCHITECTURE.md §6.4).
      */
     partnerId: { type: Schema.Types.ObjectId, ref: 'Organization', immutable: true },
+    /**
+     * When its owner linked it to `partnerId`, for an Organization that existed before
+     * (`partners/linkRequests.service.ts`): it keeps its users, and either side can end the link.
+     */
+    linkedAt: { type: Date },
     /**
      * A partner's customer for testing the integration (shared `PARTNER_MAX_SANDBOXES`): free,
      * never leaves DGII's test environment, and its RNC is a placeholder BillingSoft chose, never
@@ -303,8 +313,9 @@ const organizationSchema = new Schema(
      */
     sandbox: { type: Boolean },
     /**
-     * When a customer that was for testing became a real one, and so began to be billed: its
-     * partner's charges count it from the cycle after, not from the day it was created.
+     * When it began to be billed to its partner, when that is not the day it was created: a customer
+     * that was for testing and became a real one, or one that was linked (from the end of the term
+     * it had already paid). Its partner's charges count it from the cycle after.
      */
     billableSince: { type: Date },
     /** The partner's own identifier for it (Pilloto's tenant id), unique within the partner. */

@@ -17,6 +17,8 @@ import {
   documentListResponseSchema,
   documentPreviewResponseSchema,
   embedSessionResponseSchema,
+  createLinkRequestSchema,
+  linkRequestResponseSchema,
   partnerOrganizationListResponseSchema,
   plansResponseSchema,
   portalPasswordRequestSchema,
@@ -158,6 +160,7 @@ export const EXAMPLES = {
     accentColor: '#0b6e4f',
     user: { name: 'María Pérez', email: 'maria@pilloto.example', role: 'partner_staff' },
   },
+  linkRequest: { rnc: '101000001', externalRef: '665f1c2ab7e4d2a9c0d1e2f3' },
   customerUpdate: { plan: 'pro', address: 'Av. Abraham Lincoln 50, Santo Domingo' },
 } as const satisfies Record<string, unknown>;
 
@@ -643,6 +646,47 @@ export const OPERATIONS: readonly Operation[] = [
       'For partners. Deletes for good a customer created with `sandbox: true`, with everything it holds (its documents in the test environment, sequences, certificate, webhook). A real customer cannot be deleted — deactivate it with `PATCH`: its fiscal records are kept (409).',
     partnerOnly: true,
     success: { status: 204, description: 'Deleted.' },
+  },
+  {
+    method: 'delete',
+    path: '/partner/organizations/{id}/link',
+    tag: 'Partner',
+    summary: 'Stop managing a linked Organization',
+    description:
+      'For partners. Ends the link with an Organization that existed before you managed it (`linkedAt`): it goes back to its owner with its users, certificate, sequences and documents, and you can no longer act for it. What it owes for its days and extra transactions with you goes on your next charge. 409 for an Organization you provisioned: deactivate it with `PATCH`.',
+    partnerOnly: true,
+    success: { status: 204, description: 'Unlinked.' },
+  },
+  {
+    method: 'post',
+    path: '/partner/link-requests',
+    tag: 'Partner',
+    summary: 'Ask to manage an Organization that already exists',
+    description:
+      'For partners. When provisioning a customer answers 409 because its RNC already has an Organization, ask its owner to link it to you. The owner gets an email, signs in to BillingSoft and approves or rejects it within 7 days; asking again renews the request. Once approved, the Organization is one of your customers: act for it with the `BillingSoft-Organization` header and register your webhook. It keeps its users, certificate, certification, sequences and documents; its own API keys stop working while it is linked. You pay for its plan from the end of the term it had already paid. 404 if no active Organization has the RNC; 409 if another partner manages it, it is locked, or it cannot be linked.',
+    partnerOnly: true,
+    body: createLinkRequestSchema,
+    success: { status: 201, schema: linkRequestResponseSchema, description: 'The request.' },
+    example: EXAMPLES.linkRequest,
+  },
+  {
+    method: 'get',
+    path: '/partner/link-requests/{id}',
+    tag: 'Partner',
+    summary: 'Follow a link request',
+    description:
+      'For partners. `status` is `pending`, `approved` (with the `organizationId` you now act for), `rejected`, `canceled` or `expired`.',
+    partnerOnly: true,
+    success: { status: 200, schema: linkRequestResponseSchema, description: 'The request.' },
+  },
+  {
+    method: 'delete',
+    path: '/partner/link-requests/{id}',
+    tag: 'Partner',
+    summary: 'Withdraw a link request',
+    description: 'For partners. 409 if it was already answered.',
+    partnerOnly: true,
+    success: { status: 204, description: 'Withdrawn.' },
   },
   {
     method: 'get',

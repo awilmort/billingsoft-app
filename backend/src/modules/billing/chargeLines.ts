@@ -162,6 +162,8 @@ export interface CustomerUsage {
   customer: Chargeable;
   /** Its transactions in that month (from the day its plan started, if that was in it). */
   used: number;
+  /** Its plan is paid for already: only its extra transactions are charged. */
+  planPaid?: boolean;
 }
 
 export interface CustomerLinesInput {
@@ -189,10 +191,10 @@ export function customerLines({
   const plans = new Map<string, { line: ChargeLine; unit: number; discountUnit: number }>();
   const extras = new Map<number, number>();
 
-  for (const { customer, used } of customers) {
+  for (const { customer, used, planPaid } of customers) {
     const billing = billingOf(asCustomer(customer), 0, prices);
     const charge = billing.charge;
-    if (charge && charge.total > 0) {
+    if (!planPaid && charge && charge.total > 0) {
       const transactions = customer.contract?.transactions;
       const key = `${customer.plan}|${transactions ?? ''}|${charge.total}`;
       const found = plans.get(key);

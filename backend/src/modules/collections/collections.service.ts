@@ -522,6 +522,15 @@ export function createCollections({
   }
 
   /**
+   * A partner pays for the Organization from now on: whatever charged it here is ended, and it keeps
+   * the term it paid. Nothing to end is fine.
+   */
+  async function handToPartner(organizationId: Types.ObjectId): Promise<void> {
+    await endMandates(organizationId);
+    await voidRenewalCharges(organizationId, 'Su proveedor paga su plan');
+  }
+
+  /**
    * The Organization takes back its cancellation while the term it paid still runs: it stays
    * subscribed and its renewal is asked for as before (by card if it has one, else by payment link).
    */
@@ -1655,6 +1664,7 @@ export function createCollections({
     portal,
     stopAutoCharge,
     cancel,
+    handToPartner,
     resume,
     packQuote,
     buyPack,

@@ -18,6 +18,7 @@ export const PURGED_GLOBAL_MODELS = [
   'ApiClient',
   'EmbedSession',
   'Invitation',
+  'LinkRequest',
   'OrganizationMembership',
 ] as const;
 

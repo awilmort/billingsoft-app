@@ -67,11 +67,23 @@ type Identity =
   | { kind: 'settlement'; subjectId: Types.ObjectId; startedAt: Date; period: string };
 
 /**
- * Whether a customer was added by the moment `when` names: when it was created, or, for one that
- * was for testing and became real, when it did (it is billed from then, not from its creation).
+ * Whether a customer was added by the moment `when` names: when it was created, or when it began to
+ * be billed (`billableSince`), if that was later.
  */
 const addedBefore = (when: { $lte: Date } | { $lt: Date }) => ({
   $or: [{ billableSince: { $exists: false }, createdAt: when }, { billableSince: when }],
+});
+
+/**
+ * The Organizations whose prorated days `partnerId` owes at `at`: its customers, and those that
+ * were when they were added and have left since.
+ */
+export const owingProration = (partnerId: Types.ObjectId, at: Date) => ({
+  'pendingProration.since': { $lte: at },
+  $or: [
+    { partnerId, 'pendingProration.payerId': { $exists: false } },
+    { 'pendingProration.payerId': partnerId },
+  ],
 });
 
 /** The day the plan started, which every cycle after starts on again. */
@@ -319,8 +331,16 @@ export function createCharges({ logger, now, emailSender, appOrigin }: ChargesDe
             ...addedBefore(index === 0 ? { $lte: anchor } : { $lt: cycleStart }),
           }).sort({ createdAt: 1, _id: 1 })
         : [];
-      const owing = partner
-        ? await Organization.find({ partnerId: unit._id, pendingProration: { $exists: true } })
+      const owing = partner ? await Organization.find(owingProration(unit._id, now())) : [];
+      // Linked customers whose own paid term still runs: the partner owes only what they issue
+      // beyond their plan.
+      const stillPaid = partner
+        ? await Organization.find({
+            partnerId: unit._id,
+            isActive: true,
+            linkedAt: { $lt: cycleStart },
+            billableSince: { $gte: cycleStart },
+          }).sort({ createdAt: 1, _id: 1 })
         : [];
       // The extras of the calendar month before the cycle starts, which is over: each member's
       // transactions are counted from the day its own plan started, if that was in it.
@@ -329,7 +349,10 @@ export function createCharges({ logger, now, emailSender, appOrigin }: ChargesDe
         usageWindow(cycleAnchorOf(member, false), extrasPeriod!);
       const used = extrasPeriod
         ? await transactionsInWindows(
-            [unit, ...customers].map((member) => ({ id: member._id, ...windowOf(member) })),
+            [unit, ...customers, ...stillPaid].map((member) => ({
+              id: member._id,
+              ...windowOf(member),
+            })),
             { reason: 'charge an Organization for a cycle', actor: options.actor, logger },
           )
         : new Map<string, number>();
@@ -345,9 +368,10 @@ export function createCharges({ logger, now, emailSender, appOrigin }: ChargesDe
           prices,
         }),
         ...customerLines({
-          customers: customers.map((customer) => ({
+          customers: [...customers, ...stillPaid].map((customer) => ({
             customer,
             used: used.get(String(customer._id)) ?? 0,
+            planPaid: stillPaid.includes(customer),
           })),
           anchor,
           index,
@@ -385,11 +409,10 @@ export function createCharges({ logger, now, emailSender, appOrigin }: ChargesDe
   async function firstUnbilledPeriod(
     unit: OrganizationDocument,
     closed: ClosedContract,
+    partner: OrganizationDocument | null,
   ): Promise<string> {
     const started = dominicanPeriod(closed.startedAt);
-    if (unit.partnerId) {
-      const partner = await Organization.findById(unit.partnerId);
-      if (!partner) return started;
+    if (partner) {
       const anchorAt = cycleAnchorOf(partner, false);
       const last = await BillingCharge.findOne({
         subjectId: partner._id,
@@ -401,7 +424,8 @@ export function createCharges({ logger, now, emailSender, appOrigin }: ChargesDe
       const carried =
         !!last?.cycleStart &&
         (last.cycleIndex ?? 0) >= 1 &&
-        unit.createdAt < dominicanMidnight(last.cycleStart);
+        (unit.linkedAt ?? unit.billableSince ?? unit.createdAt) <
+          dominicanMidnight(last.cycleStart);
       return carried ? nextPeriod(extrasPeriodOf(anchorAt, last.cycleIndex!)!) : started;
     }
     const last = await BillingCharge.findOne({
@@ -427,7 +451,9 @@ export function createCharges({ logger, now, emailSender, appOrigin }: ChargesDe
     closed: ClosedContract,
     options: GenerateOptions,
   ): Promise<ChargeDocument | null> {
-    const payer = unit.partnerId ? await Organization.findById(unit.partnerId) : unit;
+    const payerId = closed.payerId ?? unit.partnerId ?? unit._id;
+    const partner = payerId.equals(unit._id) ? null : await Organization.findById(payerId);
+    const payer = payerId.equals(unit._id) ? unit : partner;
     if (
       !payer ||
       payer.trialEndsAt ||
@@ -439,7 +465,10 @@ export function createCharges({ logger, now, emailSender, appOrigin }: ChargesDe
     const lastPeriod = addDays(closed.endsOn, -1).slice(0, 7);
     const until = dominicanMidnight(closed.endsOn);
     const months: MonthUsage[] = [];
-    for (const period of periodsFrom(await firstUnbilledPeriod(unit, closed), lastPeriod)) {
+    for (const period of periodsFrom(
+      await firstUnbilledPeriod(unit, closed, partner),
+      lastPeriod,
+    )) {
       const window = usageWindow(closed.startedAt, period, until);
       if (window.end <= window.start) continue;
       const counts = await transactionsInWindows([{ id: unit._id, ...window }], {
@@ -453,7 +482,7 @@ export function createCharges({ logger, now, emailSender, appOrigin }: ChargesDe
       {
         plan: closed.plan,
         billingInterval: 'monthly',
-        partnerId: unit.partnerId,
+        partnerId: partner?._id,
         contract: {
           monthlyPrice: closed.monthlyPrice,
           ...(closed.transactions && { transactions: closed.transactions }),

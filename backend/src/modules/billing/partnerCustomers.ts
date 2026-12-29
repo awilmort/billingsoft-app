@@ -1,4 +1,5 @@
 import type { Types } from 'mongoose';
+import { dominicanDate } from '../../lib/dominicanTime';
 import type { EmailSender } from '../../lib/email';
 import { brandedEmail } from '../../lib/emailLayout';
 import type { Logger } from '../../lib/logger';
@@ -84,14 +85,16 @@ export function createPartnerCustomers({
         }
 
         const anchor = cycleAnchorOf(partner, false);
-        const proration = prorationOf(customer, anchor, now(), await currentPrices());
+        // A linked customer that had paid its own term is the partner's from the day it ends.
+        const since = new Date(Math.max(now().getTime(), customer.billableSince?.getTime() ?? 0));
+        const proration = prorationOf(customer, anchor, since, await currentPrices());
         if (!proration) {
           await tell(partner, customer, ['Esta organización no genera ningún cobro.']);
           return;
         }
         await Organization.updateOne(
           { _id: customer._id },
-          { $set: { pendingProration: { ...proration, since: now() } } },
+          { $set: { pendingProration: { ...proration, since } } },
         );
 
         const { tax } = await getBillingSettings();
@@ -107,9 +110,14 @@ export function createPartnerCustomers({
           0,
           await currentPrices(),
         ).charge!.total;
-        const nextCharge = dayEs(cycleStartDate(anchor, cycleIndexAt(anchor, now()) + 1));
+        const nextCharge = dayEs(cycleStartDate(anchor, cycleIndexAt(anchor, since) + 1));
         await tell(partner, customer, [
-          `No se genera un cobro ahora: esta organización se agregará a su próximo cobro mensual, el ${nextCharge}.`,
+          ...(since > now()
+            ? [
+                `Ya había pagado su plan hasta el ${dayEs(dominicanDate(since))}: usted lo paga a partir de ese día.`,
+              ]
+            : []),
+          `No se genera un cobro ahora: esta organización se agregará a su cobro mensual del ${nextCharge}.`,
           `En ese cobro pagará ${pesos(totalOf(proration.amount))} por ${
             proration.days === proration.cycleDays
               ? `el ciclo actual completo (${proration.days} días)`
