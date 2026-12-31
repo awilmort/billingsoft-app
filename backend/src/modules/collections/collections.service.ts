@@ -38,7 +38,13 @@ import { getBillingSettings } from '../billing/settings';
 import { OrganizationMembership } from '../memberships/membership.model';
 import { Organization } from '../organizations/organization.model';
 import { FREE_PLAN_MESSAGE, isFreePlan } from '../subscriptions/billing';
-import { accessOf, graceEnd, termAfterPayment } from '../subscriptions/entitlement';
+import {
+  accessOf,
+  coversPeriod,
+  graceEnd,
+  lastPeriodStart,
+  termAfterPayment,
+} from '../subscriptions/entitlement';
 import type { OrganizationDocument } from '../../tenancy/organizationResolution';
 import { cardFeeOn, cardQuote } from './cardPricing';
 import { planCheckout } from './checkoutPlan';
@@ -55,7 +61,7 @@ import {
 import { keyMode } from './handypay.client';
 import { PackOrder } from './packOrder.model';
 import { ProviderEventModel, type ProviderEventAttributes } from './providerEvent.model';
-import { ProviderError, type CollectionProvider } from './provider';
+import { ProviderError, type CollectionProvider, type ProviderSubscription } from './provider';
 
 export type MandateDocument = HydratedDocument<CollectionMandateAttributes>;
 export type ProviderEventDocument = HydratedDocument<ProviderEventAttributes>;
@@ -68,6 +74,12 @@ const WAIT_PAUSE_MS = 2 * 60_000;
 /** An event whose application keeps raising is retried this many times, with a growing pause. */
 const MAX_ATTEMPTS = 8;
 const DAY_MS = 24 * 60 * 60_000;
+/**
+ * HandyPay calls a subscription `active` when its new period begins, an hour or two before it tries
+ * the card, and sends nothing when the card is charged: one still `active` this long into its
+ * period was charged.
+ */
+export const RENEWAL_CHARGED_AFTER_MS = 6 * 60 * 60_000;
 /** Why an event of another product on the shared HandyPay account was set aside. */
 export const FOREIGN_PROBLEM =
   'No es de BillingSoft: otro producto de la misma cuenta de HandyPay.';
@@ -305,6 +317,7 @@ export function createCollections({
       );
     }
 
+    await requireNotCharging(organizationId);
     const current = await liveMandate(organizationId);
     const running = !!organization.term && organization.term.paidThrough > now();
     if (
@@ -416,6 +429,7 @@ export function createCollections({
 
   /** Ends the card subscriptions at HandyPay (one already gone there is as good as ended). */
   async function endMandates(organizationId: Types.ObjectId): Promise<number> {
+    await requireNotCharging(organizationId);
     const mandates = await CollectionMandate.find({
       organizationId,
       status: { $in: ['pending', 'active', 'past_due'] },
@@ -861,7 +875,30 @@ export function createCollections({
 
   // ─── Card payments become charges, terms and packs ────────────────────────────
 
-  type PaymentFact = Extract<Fact, { kind: 'payment_received' }>;
+  interface CardPayment {
+    paymentRef: string;
+    invoiceRef?: string;
+    amountCents: number;
+    paidAt: Date;
+  }
+
+  /** Whether the term `mandate` pays already includes the period HandyPay began at `periodStart`. */
+  async function isRecorded(mandate: MandateDocument, periodStart: Date): Promise<boolean> {
+    if (mandate.paidPeriods === 0) return false;
+    const organization = await Organization.findById(mandate.organizationId).select('term');
+    return coversPeriod(organization?.term, periodStart);
+  }
+
+  /** Whether HandyPay is in a period it charges, or charged, that is not recorded yet. */
+  const isOwed = async (
+    mandate: MandateDocument,
+    { status, currentPeriodStart }: ProviderSubscription,
+  ): Promise<boolean> =>
+    status === 'active' && !!currentPeriodStart && !(await isRecorded(mandate, currentPeriodStart));
+
+  /** Names the period of `mandate` that began at `periodStart`, whoever reports its payment. */
+  const periodRef = (mandate: MandateDocument, periodStart: Date) =>
+    `${String(mandate._id)}:${Math.floor(periodStart.getTime() / 1000)}`;
 
   const dmy = (date: string) => date.split('-').reverse().join('/');
 
@@ -918,16 +955,28 @@ export function createCollections({
 
   /**
    * A term of the subscription was paid: the Organization's charge for it is made, paid (which
-   * issues its e-CF), and the term it pays for begins or is extended. Safe to run again for the
-   * same payment, whatever stage a previous run reached.
+   * issues its e-CF), and the term it pays for begins or is extended. The charge is named by the
+   * period HandyPay says the subscription is in, since the same payment can be reported by the
+   * checkout, by `invoice.paid` and by asking HandyPay, each with its own reference. Safe to run
+   * again for the same period, whatever stage a previous run reached.
    */
-  async function settleTerm(mandate: MandateDocument, fact: PaymentFact): Promise<Outcome> {
-    // Named by the invoice when there is one: the same payment can be reported twice, by the
-    // checkout and by `invoice.paid`, with different payment references.
-    const key = `hp:${fact.invoiceRef ?? fact.paymentRef}`;
+  async function settleTerm(
+    mandate: MandateDocument,
+    subscription: ProviderSubscription,
+    payment: CardPayment,
+  ): Promise<Outcome> {
+    const periodStart = subscription.currentPeriodStart;
+    if (!periodStart) {
+      return {
+        result: 'unmatched',
+        problem: `HandyPay no dijo qué período de la suscripción ${subscription.id} se pagó: revíselo.`,
+      };
+    }
+    if (await isRecorded(mandate, periodStart)) return { result: 'processed' };
+    const key = `hp:${periodRef(mandate, periodStart)}`;
     let charge = await BillingCharge.findOne({ externalKey: key });
     if (!charge) {
-      const paid = fromCents(fact.amountCents);
+      const paid = fromCents(payment.amountCents);
       if (toCents(paid) !== toCents(mandate.snapshot.total)) {
         return {
           result: 'unmatched',
@@ -939,10 +988,10 @@ export function createCollections({
       const next = termAfterPayment(
         organization.term,
         periodMonths,
-        fact.paidAt,
+        payment.paidAt,
         mandate.paidPeriods > 0 || mandate.continuesTerm,
       );
-      const startsOn = addMonths(dominicanDate(next.anchorAt), periodMonths * (next.periods - 1));
+      const startsOn = lastPeriodStart(next);
       const endsOn = addDays(dominicanDate(next.paidThrough), -1);
       charge = await createCardCharge({
         organizationId: mandate.organizationId,
@@ -957,7 +1006,7 @@ export function createCollections({
           amount: line.amount,
         })),
         tax: mandate.snapshot.tax,
-        paidAt: fact.paidAt,
+        paidAt: payment.paidAt,
         term: {
           plan: mandate.snapshot.plan as PlanId,
           billingInterval: mandate.snapshot.billingInterval,
@@ -967,9 +1016,18 @@ export function createCollections({
         },
       });
     }
-    const outcome = await recordPayment(charge, fact);
-    if (outcome.result === 'processed') await fulfilTerm(charge._id, mandate._id, fact.paidAt);
-    return outcome;
+    if (charge.status === 'open') {
+      const outcome = await recordPayment(charge, payment);
+      if (outcome.result !== 'processed') return outcome;
+    }
+    await fulfilTerm(charge._id, mandate._id, payment.paidAt);
+    if (subscription.currentPeriodEnd) {
+      await CollectionMandate.updateOne(
+        { _id: mandate._id },
+        { $set: { nextChargeAt: subscription.currentPeriodEnd } },
+      );
+    }
+    return { result: 'processed' };
   }
 
   /** Begins or extends the term a paid charge pays for, once. */
@@ -1151,6 +1209,24 @@ export function createCollections({
       _id: { $ne: mandate._id },
     });
     for (const old of previous) {
+      const charging =
+        !!old.hpSubscriptionId &&
+        (await requireProvider()
+          .getSubscription(old.hpSubscriptionId)
+          .then((subscription) => isOwed(old, subscription))
+          .catch((err: unknown) => {
+            logger.warn(
+              { err, mandate: String(old._id) },
+              'Could not ask about a replaced renewal',
+            );
+            return false;
+          }));
+      if (charging) {
+        await alertOperators('Se cobró una renovación y un plan nuevo a la vez', [
+          `Una organización confirmó una suscripción nueva mientras HandyPay cobraba ${pesos(old.amount)} de la anterior (${old.hpSubscriptionId}).`,
+          'Ese cobro no se registra solo: búsquelo en el portal de HandyPay y devuélvalo o regístrelo.',
+        ]);
+      }
       await CollectionMandate.updateOne(
         { _id: old._id },
         { $set: { status: 'canceled', canceledAt: now() } },
@@ -1185,6 +1261,131 @@ export function createCollections({
     canceled: 'canceled',
     incomplete_expired: 'canceled',
   };
+
+  async function markCanceled(mandate: MandateDocument): Promise<Outcome> {
+    await CollectionMandate.updateOne(
+      { _id: mandate._id, status: { $ne: 'canceled' } },
+      { $set: { status: 'canceled', canceledAt: now() } },
+    );
+    return { result: 'processed' };
+  }
+
+  /** The card could not be charged: the Organization is told at once, and issues through its grace. */
+  async function markPastDue(mandate: MandateDocument, periodStart?: Date): Promise<void> {
+    await CollectionMandate.updateOne(
+      { _id: mandate._id, status: { $ne: 'canceled' } },
+      { $set: { status: 'past_due', ...(!mandate.pastDueSince && { pastDueSince: now() }) } },
+    );
+    if (mandate.dunningStage < 1) await sendDunning(mandate._id, 1);
+    if (mandate.status === 'active' && periodStart && (await isRecorded(mandate, periodStart))) {
+      await alertOperators('HandyPay no cobró una renovación ya registrada', [
+        `La renovación de ${pesos(mandate.amount)} de la suscripción ${mandate.hpSubscriptionId} se registró como pagada y HandyPay ahora dice que la tarjeta falló.`,
+        'Confírmelo en el portal de HandyPay y, si no se cobró, revierta el pago en Facturación → Pagos.',
+      ]);
+    }
+  }
+
+  /** Brings a mandate in line with what HandyPay says of its subscription, recording a term it charged. */
+  async function syncSubscription(
+    mandate: MandateDocument,
+    subscription: ProviderSubscription,
+  ): Promise<Outcome> {
+    const mapped = SUBSCRIPTION_STATUS[subscription.status];
+    if (!mapped || mandate.status === 'canceled') return { result: 'processed' };
+    if (mapped === 'canceled') return markCanceled(mandate);
+    if (mandate.status === 'pending') {
+      await activate(mandate, subscription.id, subscription.customerId);
+    }
+    const { currentPeriodStart: start, currentPeriodEnd } = subscription;
+    if (mapped === 'past_due') {
+      await markPastDue(mandate, start);
+      return { result: 'processed' };
+    }
+    const owed = await isOwed(mandate, subscription);
+    if (owed && start && now().getTime() - start.getTime() >= RENEWAL_CHARGED_AFTER_MS) {
+      if (subscription.amountCents === undefined) {
+        return {
+          result: 'unmatched',
+          problem: `HandyPay renovó la suscripción ${subscription.id} sin decir el monto: revíselo.`,
+        };
+      }
+      const { invoice } = mandate;
+      const settled = await settleTerm(mandate, subscription, {
+        paymentRef: periodRef(mandate, start),
+        ...(invoice?.periodStart.getTime() === start.getTime() && { invoiceRef: invoice.ref }),
+        amountCents: subscription.amountCents,
+        // A card that had failed was charged when it recovered, not when the period began.
+        paidAt: mandate.status === 'past_due' ? now() : start,
+      });
+      if (settled.result !== 'processed') return settled;
+    }
+    await CollectionMandate.updateOne(
+      { _id: mandate._id, status: { $ne: 'canceled' } },
+      {
+        $set: {
+          status: 'active',
+          dunningStage: 0,
+          // Until its period is recorded it stays due, and HandyPay is asked again.
+          ...(!owed && currentPeriodEnd && { nextChargeAt: currentPeriodEnd }),
+        },
+        $unset: { pastDueSince: 1 },
+      },
+    );
+    return { result: 'processed' };
+  }
+
+  /**
+   * Asks HandyPay about a mandate and applies what it says; a charge that cannot be recorded is told
+   * to the operators, once per period. Returns HandyPay's answer.
+   */
+  async function confirmRenewal(mandate: MandateDocument): Promise<ProviderSubscription> {
+    const subscription = await requireProvider().getSubscription(mandate.hpSubscriptionId!);
+    const outcome = await syncSubscription(mandate, subscription);
+    if (outcome.result === 'unmatched') {
+      const { currentPeriodStart } = subscription;
+      const told = await CollectionMandate.findOneAndUpdate(
+        { _id: mandate._id, alertedPeriodStart: { $ne: currentPeriodStart } },
+        { $set: { alertedPeriodStart: currentPeriodStart } },
+      );
+      if (told) {
+        await alertOperators('Una renovación de HandyPay necesita su atención', [
+          outcome.problem,
+          `Suscripción ${mandate.hpSubscriptionId}. Compárela en Facturación → Diagnóstico.`,
+        ]);
+      }
+    }
+    return subscription;
+  }
+
+  /**
+   * Refuses to end or replace a card subscription while HandyPay charges its renewal: that charge
+   * would belong to no term, or be paid twice. One already charged is recorded first.
+   */
+  async function requireNotCharging(organizationId: Types.ObjectId): Promise<void> {
+    const mandate = await liveMandate(organizationId);
+    if (mandate?.status !== 'active' || !mandate.hpSubscriptionId) return;
+    if (mandate.nextChargeAt && mandate.nextChargeAt > now()) return;
+    let subscription;
+    try {
+      subscription = await confirmRenewal(mandate);
+    } catch (err) {
+      // One HandyPay no longer knows charges nothing.
+      if (err instanceof ProviderError && err.status === 404) return;
+      return providerFailure(err, 'ask about the renewal');
+    }
+    const start = subscription.currentPeriodStart;
+    if (
+      start &&
+      now().getTime() - start.getTime() < RENEWAL_CHARGED_AFTER_MS &&
+      (await isOwed(mandate, subscription))
+    ) {
+      throw new AppError(
+        409,
+        'CONFLICT',
+        'La renovación se está cobrando a la tarjeta registrada. Inténtelo de nuevo en unas horas.',
+      );
+    }
+  }
 
   /**
    * Whether an event is about something BillingSoft made. The HandyPay account is shared with other
@@ -1267,22 +1468,17 @@ export function createCollections({
             problem: 'Aún no se sabe a qué organización pertenece esta suscripción.',
           };
         }
-        if (mandate.status === 'pending' && fact.subscriptionId) {
-          await activate(mandate, fact.subscriptionId, fact.customerId);
+        const subscription = await requireProvider().getSubscription(fact.subscriptionId!);
+        if (mandate.status === 'pending') {
+          await activate(mandate, subscription.id, fact.customerId);
         }
-        return settleTerm(mandate, fact);
+        return settleTerm(mandate, subscription, fact);
       }
 
       case 'payment_failed': {
         const mandate = await mandateFor(fact);
         if (!mandate) return { result: 'wait', problem: 'Suscripción aún desconocida.' };
-        if (mandate.status !== 'canceled') {
-          await CollectionMandate.updateOne(
-            { _id: mandate._id },
-            { $set: { status: 'past_due', ...(!mandate.pastDueSince && { pastDueSince: now() }) } },
-          );
-          if (mandate.dunningStage < 1) await sendDunning(mandate._id, 1);
-        }
+        if (mandate.status !== 'canceled') await markPastDue(mandate);
         return { result: 'processed' };
       }
 
@@ -1321,15 +1517,10 @@ export function createCollections({
         }
         // Charged when the card was entered: this event is the only notice of that payment.
         if (fact.invoice) {
-          return settleTerm(mandate, {
-            kind: 'payment_received',
+          return settleTerm(mandate, subscription, {
             paymentRef: fact.invoice.ref,
             invoiceRef: fact.invoice.ref,
-            subscriptionId: fact.subscriptionId,
-            ...(fact.customerId && { customerId: fact.customerId }),
-            ...(fact.organizationId && { organizationId: fact.organizationId }),
             amountCents: fact.invoice.amountCents,
-            ...(fact.invoice.currency && { currency: fact.invoice.currency }),
             paidAt: fact.invoice.paidAt,
           });
         }
@@ -1338,41 +1529,22 @@ export function createCollections({
 
       case 'subscription_changed': {
         const mandate = await mandateFor(fact);
-        // `created` may arrive before the checkout's own event: that one activates it.
         if (!mandate) return { result: 'ignored', problem: 'Suscripción aún no registrada.' };
-        const mapped = SUBSCRIPTION_STATUS[fact.status];
-        if (fact.renewal && mapped === 'active') {
-          // Charged again by HandyPay: the term it pays for is made, or recognised when already made.
-          const renewed = await settleTerm(mandate, {
-            kind: 'payment_received',
-            paymentRef: fact.renewal.invoiceRef,
-            invoiceRef: fact.renewal.invoiceRef,
-            subscriptionId: fact.subscriptionId,
-            ...(fact.organizationId && { organizationId: fact.organizationId }),
-            amountCents: fact.renewal.amountCents,
-            ...(fact.renewal.currency && { currency: fact.renewal.currency }),
-            paidAt: fact.renewal.paidAt,
+        if (fact.status === 'canceled') return markCanceled(mandate);
+        if (fact.period) {
+          mandate.set('invoice', {
+            ref: fact.period.invoiceRef,
+            periodStart: fact.period.startsAt,
           });
-          if (renewed.result !== 'processed') return renewed;
+          await CollectionMandate.updateOne(
+            { _id: mandate._id },
+            { $set: { invoice: mandate.invoice } },
+          );
         }
-        if (!mapped || mapped === mandate.status) return { result: 'processed' };
-        await CollectionMandate.updateOne(
-          { _id: mandate._id },
-          mapped === 'canceled'
-            ? { $set: { status: 'canceled', canceledAt: now() } }
-            : mapped === 'past_due'
-              ? {
-                  $set: {
-                    status: 'past_due',
-                    ...(!mandate.pastDueSince && { pastDueSince: now() }),
-                  },
-                }
-              : {
-                  $set: { status: mapped, dunningStage: 0 },
-                  $unset: { pastDueSince: 1 },
-                },
+        return syncSubscription(
+          mandate,
+          await requireProvider().getSubscription(fact.subscriptionId),
         );
-        return { result: 'processed' };
       }
 
       case 'refunded': {
@@ -1666,6 +1838,7 @@ export function createCollections({
     cancel,
     handToPartner,
     resume,
+    requireNotCharging,
     packQuote,
     buyPack,
 
@@ -1783,6 +1956,32 @@ export function createCollections({
         }
       }
       return { sent };
+    },
+
+    /**
+     * Asks HandyPay about every subscription whose next charge is due, once its card has had time to
+     * be charged: a renewal is recorded, or its failure noticed, even when no event arrives. Returns
+     * how many terms were recorded.
+     */
+    async confirmRenewals(): Promise<{ recorded: number }> {
+      if (!provider) return { recorded: 0 };
+      const mandates = await CollectionMandate.find({
+        status: { $in: ['active', 'past_due'] },
+        hpSubscriptionId: { $type: 'string' },
+        // One never asked about has no date, and is due.
+        nextChargeAt: { $not: { $gt: new Date(now().getTime() - RENEWAL_CHARGED_AFTER_MS) } },
+      });
+      let recorded = 0;
+      for (const mandate of mandates) {
+        try {
+          await confirmRenewal(mandate);
+          const after = await CollectionMandate.findById(mandate._id).select('paidPeriods');
+          if (after && after.paidPeriods > mandate.paidPeriods) recorded++;
+        } catch (err) {
+          logger.warn({ err, mandate: String(mandate._id) }, 'Could not check a renewal');
+        }
+      }
+      return { recorded };
     },
 
     /** Reminders to cards that stay past due: after 3 days and after 7. Returns how many were sent. */

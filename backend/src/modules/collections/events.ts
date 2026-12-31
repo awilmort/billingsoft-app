@@ -68,11 +68,10 @@ export type Fact =
       status: string;
       organizationId?: string;
       /**
-       * A term the subscription has just been charged for. HandyPay reports a renewal only as the
-       * subscription's update (a new period and a new `latest_invoice` on an `active` subscription):
-       * no `invoice.paid` was ever observed, so this is the notice of that payment.
+       * The period an `active` subscription is in, and its invoice. HandyPay says so when a period
+       * begins, an hour or two before it tries the card: it is not the notice of a payment.
        */
-      renewal?: { invoiceRef: string; amountCents: number; currency?: string; paidAt: Date };
+      period?: { invoiceRef: string; amountCents: number; startsAt: Date };
     }
   | {
       kind: 'refunded';
@@ -123,10 +122,15 @@ export const SOURCE_METADATA = { source: EVENT_SOURCE } as const;
  * (`cardFeeNetCents` for the e-CF's line, `cardFeeGrossCents` with its ITBIS); none when the link
  * carried none.
  */
-function cardFeeOf(metadata: Record<string, string>): { netCents: number; grossCents: number } | undefined {
+function cardFeeOf(
+  metadata: Record<string, string>,
+): { netCents: number; grossCents: number } | undefined {
   const netCents = Number(metadata.cardFeeNetCents);
   const grossCents = Number(metadata.cardFeeGrossCents);
-  return Number.isInteger(netCents) && Number.isInteger(grossCents) && netCents > 0 && grossCents > 0
+  return Number.isInteger(netCents) &&
+    Number.isInteger(grossCents) &&
+    netCents > 0 &&
+    grossCents > 0
     ? { netCents, grossCents }
     : undefined;
 }
@@ -149,16 +153,12 @@ function organizationOf(object: Obj): string | undefined {
   return undefined;
 }
 
-/**
- * The payment a subscription's update tells of: it is `active` (a failed charge leaves it `past_due`,
- * a trial `trialing`), its latest invoice is named, and the period it is in is charged at the
- * price of its item. Told again by later updates of the same invoice, which are recognised by it.
- */
-function renewalOf(
+/** The period an `active` subscription's update names: its invoice, its start and what it costs. */
+function periodOf(
   object: Obj,
   updated: boolean,
   status: string,
-): { invoiceRef: string; amountCents: number; currency?: string; paidAt: Date } | undefined {
+): { invoiceRef: string; amountCents: number; startsAt: Date } | undefined {
   if (!updated || status !== 'active') return undefined;
   const invoiceRef = idOf(object.latest_invoice);
   const items = isObj(object.items) && Array.isArray(object.items.data) ? object.items.data : [];
@@ -168,12 +168,10 @@ function renewalOf(
   if (!invoiceRef || !item || !unit || unit <= 0) return undefined;
   const start = num(item.current_period_start);
   if (!start) return undefined;
-  const quantity = num(item.quantity) ?? 1;
   return {
     invoiceRef,
-    amountCents: unit * quantity,
-    ...(str(object.currency) && { currency: str(object.currency) }),
-    paidAt: new Date(start * 1000),
+    amountCents: unit * (num(item.quantity) ?? 1),
+    startsAt: new Date(start * 1000),
   };
 }
 
@@ -267,13 +265,13 @@ export function readEvent(event: EventEnvelope, received: Date): Fact {
       if (!subscriptionId) return { kind: 'unreadable', reason: `${event.type} without an id` };
       const status =
         event.type === 'customer.subscription.deleted' ? 'canceled' : (str(object.status) ?? '');
-      const renewal = renewalOf(object, event.type === 'customer.subscription.updated', status);
+      const period = periodOf(object, event.type === 'customer.subscription.updated', status);
       return {
         kind: 'subscription_changed',
         subscriptionId,
         status,
         ...(organizationOf(object) && { organizationId: organizationOf(object) }),
-        ...(renewal && { renewal }),
+        ...(period && { period }),
       };
     }
 

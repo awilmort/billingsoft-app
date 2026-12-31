@@ -7,7 +7,13 @@ import {
   type PlanId,
   type SubscriptionStatus,
 } from '@billingsoft/shared';
-import { addDays, addMonths, dominicanDate, dominicanMidnight } from '../../lib/dominicanTime';
+import {
+  addDays,
+  addMonths,
+  daysBetween,
+  dominicanDate,
+  dominicanMidnight,
+} from '../../lib/dominicanTime';
 
 /**
  * The pure rules of an Organization that BillingSoft charges directly, in advance, by card (shared
@@ -54,6 +60,25 @@ export interface Term {
   /** When the Organization stopped the renewal: nothing more is charged, and there is no grace. */
   canceledAt?: Date | null;
 }
+
+/** The day the last period of a term starts (`YYYY-MM-DD`). */
+export const lastPeriodStart = (
+  term: Pick<Term, 'anchorAt' | 'periodMonths' | 'periods'>,
+): string => addMonths(dominicanDate(term.anchorAt), term.periodMonths * (term.periods - 1));
+
+/** Two starts closer than this are one period: a month's end can move them days apart. */
+const SAME_PERIOD_DAYS = 14;
+
+/**
+ * Whether a term already includes the period a card subscription began at `periodStart`. Read from
+ * where its periods start and not from `paidThrough`, which a refund brings forward: a payment
+ * given back is still a payment that was recorded.
+ */
+export const coversPeriod = (
+  term: Pick<Term, 'anchorAt' | 'periodMonths' | 'periods'> | null | undefined,
+  periodStart: Date,
+): boolean =>
+  !!term && daysBetween(lastPeriodStart(term), dominicanDate(periodStart)) < SAME_PERIOD_DAYS;
 
 export interface Access {
   status: SubscriptionStatus;

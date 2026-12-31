@@ -2744,6 +2744,10 @@
         "body": "Your plan is paid through {date}.",
         "free": "Your plan costs nothing: BillingSoft gave you a discount that covers its whole price, so there is nothing to pay."
       },
+      "renewing": {
+        "title": "Your renewal is being processed",
+        "body": "Your card is being charged. You do not have to do anything: keep issuing, and we will let you know when the payment is recorded."
+      },
       "grace": {
         "title": "We could not charge your renewal",
         "body": "You can keep issuing until {date}. Update your card or subscribe again so BillingSoft does not stop issuing."

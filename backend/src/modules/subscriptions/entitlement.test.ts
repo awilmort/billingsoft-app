@@ -3,6 +3,7 @@ import {
   accessOf,
   graceEnd,
   isPrepaid,
+  coversPeriod,
   termAfterPayment,
   usageShare,
   warningLevelOf,
@@ -141,6 +142,30 @@ describe('what a payment does to the term', () => {
   it('counts a year as twelve months, to the same day', () => {
     const next = termAfterPayment(undefined, 12, at('2026-11-13T15:00:00Z'), false);
     expect(next.paidThrough.toISOString()).toBe('2027-11-13T04:00:00.000Z');
+  });
+});
+
+describe('whether a term includes a period HandyPay began', () => {
+  const starting = (anchor: string, periods: number, periodMonths = 1) => ({
+    anchorAt: at(`${anchor}T04:00:00Z`),
+    periodMonths,
+    periods,
+  });
+
+  it('includes the one it was paid for, and not the next', () => {
+    expect(coversPeriod(starting('2026-11-13', 1), at('2026-11-13T15:00:00Z'))).toBe(true);
+    expect(coversPeriod(starting('2026-11-13', 1), at('2026-12-13T15:00:00Z'))).toBe(false);
+    expect(coversPeriod(starting('2026-11-13', 2), at('2026-12-13T15:00:00Z'))).toBe(true);
+    expect(coversPeriod(starting('2026-11-13', 1, 12), at('2027-11-13T15:00:00Z'))).toBe(false);
+    expect(coversPeriod(undefined, at('2026-11-13T15:00:00Z'))).toBe(false);
+  });
+
+  // HandyPay counts months in UTC: a card entered at night began the next day there.
+  it('tells periods apart at the end of a month, where the two calendars disagree', () => {
+    expect(coversPeriod(starting('2027-02-28', 2), at('2027-04-01T02:00:00Z'))).toBe(true);
+    expect(coversPeriod(starting('2027-02-28', 1), at('2027-04-01T02:00:00Z'))).toBe(false);
+    expect(coversPeriod(starting('2027-01-30', 2), at('2027-02-28T02:00:00Z'))).toBe(true);
+    expect(coversPeriod(starting('2027-01-30', 1), at('2027-02-28T02:00:00Z'))).toBe(false);
   });
 });
 

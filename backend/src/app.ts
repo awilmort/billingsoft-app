@@ -373,6 +373,7 @@ export function createApp(
     certification,
     statements: partnerStatements,
     endCardSubscription: (organizationId, by) => collections.cancel(organizationId, by),
+    requireNotCharging: (organizationId) => collections.requireNotCharging(organizationId),
   });
   const partners = createPartners({
     logger,

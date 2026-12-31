@@ -439,6 +439,19 @@ describe('a locked Organization', () => {
     expect(await screen.findByText('No pudimos cobrar su renovación')).toBeDefined();
     expect(screen.getByText(/Puede seguir emitiendo hasta el/)).toBeDefined();
   });
+
+  it('is told its renewal is being processed, not that it failed, while the card is charged', async () => {
+    show({
+      ...PAID,
+      status: 'grace',
+      renewing: true,
+      graceEndsAt: '2026-12-16T04:00:00.000Z',
+    });
+
+    expect(await screen.findByText('Su renovación se está procesando')).toBeDefined();
+    expect(screen.getByText(/No tiene que hacer nada/)).toBeDefined();
+    expect(screen.queryByText(/No pudimos cobrar su renovación/)).toBeNull();
+  });
 });
 
 describe('an Organization whose plan costs nothing', () => {
@@ -626,5 +639,17 @@ describe('the notice on every page', () => {
     notice(PAID);
     await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
     expect(screen.queryByRole('status')).toBeNull();
+  });
+
+  it('does not say a renewal failed while its card is being charged, and still warns of the rest', async () => {
+    notice({
+      ...PAID,
+      status: 'grace',
+      renewing: true,
+      transactions: { ...PAID.transactions, used: 850 },
+    });
+
+    expect(await screen.findByText('Ha usado el 80 % de sus transacciones.')).toBeDefined();
+    expect(screen.queryByText(/No pudimos cobrar su renovación/)).toBeNull();
   });
 });

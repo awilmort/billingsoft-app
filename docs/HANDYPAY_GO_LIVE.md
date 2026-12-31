@@ -16,8 +16,9 @@ recorded are untouched.
 - New collections (`collectionmandates`, `providerevents`, `packorders`, `termsacceptances`,
   `pricechanges`) are created by themselves. The `billingcharges` unique index changed and **does
   not** update by itself: step 3.
-- Renewals arrive from HandyPay as `customer.subscription.updated` (no `invoice.paid`); the code
-  reads them from there.
+- HandyPay sends no notice that a renewal was charged: `customer.subscription.updated` says `active`
+  when the period begins, before the card is tried. BillingSoft asks HandyPay every hour, and records
+  the renewal (and issues its e-CF) once it is still `active` 6 hours into the period.
 - Console → Facturación → **Diagnóstico**: checks, event log, per-Organization comparison with
   HandyPay, and a copyable report with no secrets or personal data.
 
@@ -162,7 +163,7 @@ producto ignorados") and they do not count as BillingSoft's own traffic.
 4. In the HandyPay portal check the endpoint is **active** and subscribed to `checkout.session.completed`,
    `customer.subscription.created/updated/deleted`, `invoice.paid`, `invoice.payment_failed`,
    `charge.refunded` and the two `charge.dispute.*` events. The script subscribes all of them;
-   `customer.subscription.updated` is the one renewals depend on.
+   `customer.subscription.updated` is the one that tells of a failed card at once.
 5. Console → Facturación → **Diagnóstico** → _Ejecutar verificaciones_: everything under Configuración
    and Webhook should be **Correcto**. Fix what is not before going on.
 
@@ -182,8 +183,9 @@ e-CF issued for each payment is a **real fiscal document** sent to DGII.
    (cancellation keeps access to the end of the paid term). If you ever need one, ask HandyPay; then
    reverse the payment in the console.
 7. Cancel the subscription: access stays until the paid term ends, then it blocks with no grace.
-8. Renewal: the first real one happens a month later. The check **Ninguna renovación se ha perdido**
-   turns red if one is missed; Inspeccionar says why.
+8. Renewal: the first real one happens a month later, and is recorded 6 to 7 hours after the time of
+   day the card was entered. The check **Ninguna renovación se ha perdido** turns red if one is
+   missed; Inspeccionar says why.
 9. When something does not look right: Diagnóstico → **Copiar informe para soporte** and bring it here.
 
 ## Step 9: Turn on blocking (later, when step 8 is done and existing customers are settled)

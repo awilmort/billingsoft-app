@@ -580,6 +580,8 @@ export const subscriptionSchema = z.object({
   lockedReason: lockedReasonSchema.optional(),
   /** When the grace after an unpaid term ends, if it is in it. */
   graceEndsAt: z.iso.datetime().optional(),
+  /** In that grace, its card is being charged for the next term and has not been refused. */
+  renewing: z.literal(true).optional(),
   /** The term it has paid for (a month or a year), if any. */
   term: z
     .object({

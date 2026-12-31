@@ -44,6 +44,7 @@ const subscriptionSchema = z.object({
   id: z.string(),
   status: z.string(),
   customer: z.string().nullish(),
+  current_period_start: z.number().nullish(),
   current_period_end: z.number().nullish(),
   cancel_at_period_end: z.boolean().nullish(),
   amount: z.number().nullish(),
@@ -202,6 +203,9 @@ export function createHandyPayClient({
         id: data.id,
         status: data.status,
         ...(data.customer && { customerId: data.customer }),
+        ...(data.current_period_start && {
+          currentPeriodStart: new Date(data.current_period_start * 1000),
+        }),
         ...(data.current_period_end && {
           currentPeriodEnd: new Date(data.current_period_end * 1000),
         }),

@@ -20,6 +20,7 @@ import { currentPrices } from '../billing/planPrices';
 import { isFreePlan } from '../subscriptions/billing';
 import { accessOf } from '../subscriptions/entitlement';
 import { CollectionMandate } from './collectionMandate.model';
+import { RENEWAL_CHARGED_AFTER_MS } from './collections.service';
 import { eventEnvelopeSchema, readEvent, WEBHOOK_EVENTS, type Fact } from './events';
 import { PackOrder } from './packOrder.model';
 import { ProviderEventModel, type ProviderEventAttributes } from './providerEvent.model';
@@ -28,6 +29,10 @@ import { ProviderError, type CollectionProvider } from './provider';
 const MINUTE_MS = 60_000;
 const HOUR_MS = 60 * MINUTE_MS;
 const DAY_MS = 24 * HOUR_MS;
+/** The job that confirms renewals runs every hour. */
+const CONFIRMED_WITHIN_MS = 2 * HOUR_MS;
+/** A term ends at midnight, and HandyPay charges at the time of day the card was entered. */
+const MISSED_RENEWAL_AFTER_MS = DAY_MS + RENEWAL_CHARGED_AFTER_MS + CONFIRMED_WITHIN_MS;
 
 export interface DiagnosticsDependencies {
   logger: Logger;
@@ -137,10 +142,10 @@ export function summaryOf(fact: Fact, type: string): string {
       return `${fact.mode === 'subscription' ? 'Suscripción' : 'Pago único'} completado.${paid}`;
     }
     case 'subscription_changed': {
-      const renewal = fact.renewal
-        ? ` Renovación cobrada: ${pesos(fact.renewal.amountCents / 100)} (factura ${fact.renewal.invoiceRef}).`
+      const period = fact.period
+        ? ` Período de ${pesos(fact.period.amountCents / 100)} (factura ${fact.period.invoiceRef}).`
         : '';
-      return `La suscripción ${fact.subscriptionId} ahora está «${fact.status}».${renewal}`;
+      return `La suscripción ${fact.subscriptionId} ahora está «${fact.status}».${period}`;
     }
     case 'refunded':
       return `Reembolso${fact.amountRefundedCents ? ` de ${pesos(fact.amountRefundedCents / 100)}` : ''}.`;
@@ -593,7 +598,7 @@ export function createCollectionDiagnostics({
             'webhook',
             'info',
             'HandyPay no ha enviado eventos de factura',
-            `Nunca se ha recibido ${never.join(' ni ')}. Con HandyPay las renovaciones llegan como customer.subscription.updated y BillingSoft las lee de ahí.`,
+            `Nunca se ha recibido ${never.join(' ni ')}. HandyPay no avisa cuándo cobra una renovación: BillingSoft se lo pregunta unas horas después de que comienza cada período.`,
             {
               hint: 'Si un cobro fallido no se refleja, es la primera pista: pregunte a HandyPay si envía invoice.payment_failed.',
             },
@@ -709,7 +714,7 @@ export function createCollectionDiagnostics({
         return (
           !!org?.term &&
           !org.term.canceledAt &&
-          at.getTime() - org.term.paidThrough.getTime() > 6 * HOUR_MS
+          at.getTime() - org.term.paidThrough.getTime() > MISSED_RENEWAL_AFTER_MS
         );
       });
       checks.push(
@@ -726,9 +731,9 @@ export function createCollectionDiagnostics({
               'subscriptions',
               'fail',
               `${overdue.length} renovación(es) esperada(s) sin registrar`,
-              'El término pagado terminó y BillingSoft no recibió el cobro que lo renueva.',
+              'El término pagado terminó y BillingSoft no pudo confirmar el cobro que lo renueva.',
               {
-                hint: 'Inspecciónela: si HandyPay sí cobró, el aviso de renovación no llegó o no se entendió; si no cobró, HandyPay lo marcará vencido.',
+                hint: 'Inspecciónela: el monto puede no coincidir, o HandyPay no respondió cuando se le preguntó.',
                 organizations: overdue.map(label),
               },
             ),
@@ -904,11 +909,13 @@ export function createCollectionDiagnostics({
       });
 
       let hpSubscription: OrganizationDiagnostic['handypay']['subscription'] = null;
+      let periodStart: Date | undefined;
       const handypay: OrganizationDiagnostic['handypay'] = { asked: false, subscription: null };
       if (provider && mandate?.hpSubscriptionId) {
         handypay.asked = true;
         try {
           const sub = await provider.getSubscription(mandate.hpSubscriptionId);
+          periodStart = sub.currentPeriodStart;
           hpSubscription = {
             id: sub.id,
             status: sub.status,
@@ -996,12 +1003,18 @@ export function createCollectionDiagnostics({
               new Date(hpSubscription.currentPeriodEnd).getTime() - term.paidThrough.getTime(),
             ) / DAY_MS;
           if (days > 1.5) {
+            const charging =
+              mandate.status === 'active' &&
+              !!periodStart &&
+              at.getTime() - periodStart.getTime() < RENEWAL_CHARGED_AFTER_MS + CONFIRMED_WITHIN_MS;
             finding(
               'period',
-              'warn',
-              'La fecha de renovación no coincide',
+              charging ? 'info' : 'warn',
+              charging ? 'La renovación se está cobrando' : 'La fecha de renovación no coincide',
               `BillingSoft tiene pagado hasta ${term.paidThrough.toISOString().slice(0, 10)} y HandyPay renueva el ${hpSubscription.currentPeriodEnd.slice(0, 10)}.`,
-              'Si HandyPay ya renovó y BillingSoft no, falta el aviso de la renovación.',
+              charging
+                ? 'Se registra sola unas horas después de que comienza el período.'
+                : 'Si HandyPay ya renovó y BillingSoft no, el cobro no se pudo confirmar: revise el monto.',
             );
           }
         }

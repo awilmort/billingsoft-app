@@ -52,7 +52,7 @@ export function SubscriptionNotice() {
   if (status === 'locked') {
     message = t(subscription.lockedReason === 'trial_ended' ? 'trialEnded' : 'locked');
     urgent = true;
-  } else if (status === 'grace') {
+  } else if (status === 'grace' && !subscription.renewing) {
     message = t(subscription.term ? 'grace' : 'discountEnded', {
       date: moment(subscription.graceEndsAt!),
     });

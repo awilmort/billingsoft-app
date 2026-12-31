@@ -130,6 +130,7 @@ describe('the HandyPay client', () => {
           id: 'sub_1',
           status: 'trialing',
           customer: 'cus_1',
+          current_period_start: 1_787_400_000,
           current_period_end: 1_790_000_000,
           cancel_at_period_end: false,
           amount: 94_400,
@@ -144,6 +145,8 @@ describe('the HandyPay client', () => {
       id: 'sub_1',
       status: 'trialing',
       customerId: 'cus_1',
+      currentPeriodStart: new Date(1_787_400_000_000),
+      currentPeriodEnd: new Date(1_790_000_000_000),
       amountCents: 94_400,
       metadata: { organizationId: 'org_1' },
     });

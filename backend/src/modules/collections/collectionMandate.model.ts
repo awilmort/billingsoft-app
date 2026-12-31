@@ -64,6 +64,17 @@ const collectionMandateSchema = new Schema(
     continuesTerm: { type: Boolean, required: true, default: false },
     /** Terms HandyPay has charged under it: 0 until its first payment. */
     paidPeriods: { type: Number, required: true, default: 0, min: 0 },
+    /** When HandyPay charges it next, as it last said; absent until it is asked. */
+    nextChargeAt: { type: Date },
+    /** The invoice of the period it is in: what a refund at HandyPay names. */
+    invoice: {
+      type: new Schema(
+        { ref: { type: String, required: true }, periodStart: { type: Date, required: true } },
+        { _id: false },
+      ),
+    },
+    /** The period whose charge could not be recorded and the operators were told of. */
+    alertedPeriodStart: { type: Date },
     pastDueSince: { type: Date },
     /** Reminders sent for the card being past due: 1 when it failed, 2 after 3 days, 3 after 7. */
     dunningStage: { type: Number, required: true, default: 0, min: 0, max: 3 },
@@ -93,6 +104,7 @@ collectionMandateSchema.index(
 );
 collectionMandateSchema.index({ checkoutSessionId: 1 }, { unique: true });
 collectionMandateSchema.index({ status: 1, pastDueSince: 1 });
+collectionMandateSchema.index({ status: 1, nextChargeAt: 1 });
 
 export type CollectionMandateAttributes = InferSchemaType<typeof collectionMandateSchema>;
 

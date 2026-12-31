@@ -139,7 +139,7 @@ describe('readEvent', () => {
     });
   });
 
-  it('reads the renewal an active subscription’s update tells of, charged at its item’s price', () => {
+  it('reads the period an active subscription’s update names, with its invoice and its price', () => {
     const fact = readEvent(
       event('customer.subscription.updated', {
         id: 'sub_1',
@@ -157,7 +157,11 @@ describe('readEvent', () => {
     expect(fact).toMatchObject({
       kind: 'subscription_changed',
       status: 'active',
-      renewal: { invoiceRef: 'in_9', amountCents: 5_000, currency: 'dop' },
+      period: {
+        invoiceRef: 'in_9',
+        amountCents: 5_000,
+        startsAt: new Date(1_795_000_000_000),
+      },
     });
     expect(
       readEvent(
@@ -169,7 +173,7 @@ describe('readEvent', () => {
         }),
         RECEIVED,
       ),
-    ).not.toHaveProperty('renewal');
+    ).not.toHaveProperty('period');
   });
 
   it('reads a deleted subscription as canceled whatever its last status was', () => {

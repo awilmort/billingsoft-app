@@ -43,6 +43,7 @@ export interface ProviderSubscription {
   /** As HandyPay words it (`active`, `trialing`, `past_due`, `canceled`…). */
   status: string;
   customerId?: string;
+  currentPeriodStart?: Date;
   currentPeriodEnd?: Date;
   cancelAtPeriodEnd: boolean;
   amountCents?: number;

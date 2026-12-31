@@ -9,15 +9,12 @@ import {
 } from '@billingsoft/shared';
 import mongoose, { type Types } from 'mongoose';
 import { userActor } from '../../lib/actor';
-import {
-  addMonths,
-  dominicanDate,
-  dominicanMidnight as dominicanMidnightOf,
-} from '../../lib/dominicanTime';
+import { dominicanDate, dominicanMidnight as dominicanMidnightOf } from '../../lib/dominicanTime';
 import { AppError } from '../../lib/errors';
 import type { Logger } from '../../lib/logger';
 import { currentOrganizationId } from '../../tenancy/tenantContext';
 import { recordAudit } from '../audit/audit';
+import { CollectionMandate } from '../collections/collectionMandate.model';
 import { EcfDocument } from '../documents/ecfDocument.model';
 import { OrganizationMembership } from '../memberships/membership.model';
 import { isPartnerPlan } from '../organizations/apiAccess';
@@ -29,7 +26,7 @@ import { nextChargeDay } from '../billing/cycles';
 import { currentPrices } from '../billing/planPrices';
 import { quotaWindow } from '../billing/usageMonths';
 import { billingOf, isFreePlan, transactionsFilter, trialDocumentsFilter } from './billing';
-import { accessOf, cycleAnchorOf, isPrepaid, lockReasonOf } from './entitlement';
+import { accessOf, cycleAnchorOf, isPrepaid, lastPeriodStart, lockReasonOf } from './entitlement';
 import { createPartnerTrial, startCustomerContracts } from './partnerTrial';
 import { priceChangeNoticeOf } from './priceChangeNotice';
 import { TermsAcceptance, type TERMS_CONTEXTS } from './termsAcceptance.model';
@@ -134,12 +131,16 @@ export function createSubscriptions({ logger, now, issuer }: SubscriptionsDepend
       ...('lockedReason' in access && access.lockedReason && { lockedReason: access.lockedReason }),
       ...('graceEndsAt' in access &&
         access.graceEndsAt && { graceEndsAt: access.graceEndsAt.toISOString() }),
+      ...(access.status === 'grace' &&
+        term &&
+        (await CollectionMandate.exists({
+          organizationId: organization._id,
+          status: 'active',
+        })) && { renewing: true }),
       term:
         prepaid && term
           ? {
-              start: dominicanMidnightOf(
-                addMonths(dominicanDate(term.anchorAt), term.periodMonths * (term.periods - 1)),
-              ).toISOString(),
+              start: dominicanMidnightOf(lastPeriodStart(term)).toISOString(),
               end: term.paidThrough.toISOString(),
               periodMonths: term.periodMonths,
               ...(term.canceledAt && { canceledAt: term.canceledAt.toISOString() }),

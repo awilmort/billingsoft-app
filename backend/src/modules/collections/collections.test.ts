@@ -18,7 +18,7 @@ import { Types } from 'mongoose';
 import { z } from 'zod';
 import { pino } from 'pino';
 import request from 'supertest';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { TestClock, TestOutbox } from '../../../test/app';
 import { authorizeSequences, billingOrganization, billingTestApp } from '../../../test/billing';
 import { dashboardUser, type DashboardUser } from '../../../test/dashboard';
@@ -41,6 +41,7 @@ import { CollectionMandate } from './collectionMandate.model';
 import { PackOrder } from './packOrder.model';
 import { TermsAcceptance } from '../subscriptions/termsAcceptance.model';
 import { createCollections } from './collections.service';
+import type { ProviderSubscription } from './provider';
 import { ProviderEventModel } from './providerEvent.model';
 import { signBody } from './signature';
 
@@ -101,6 +102,44 @@ const PRO_CENTS = Math.round(PRO.total * 100);
 
 const DAY = 24 * 60 * 60_000;
 
+const HOUR = 60 * 60_000;
+
+const periodFrom = (currentPeriodStart: Date) => {
+  const currentPeriodEnd = new Date(currentPeriodStart);
+  currentPeriodEnd.setUTCMonth(currentPeriodEnd.getUTCMonth() + 1);
+  return { currentPeriodStart, currentPeriodEnd };
+};
+
+/** What HandyPay says of a subscription when it is asked. */
+const hpSays = (change: Partial<ProviderSubscription>, id = 'sub_1') =>
+  provider.subscriptions.set(id, { ...provider.subscriptions.get(id)!, ...change });
+
+/** The day its next period begins: HandyPay calls it `active` and has yet to try the card. */
+const nextPeriod = (id = 'sub_1') => {
+  const { currentPeriodEnd } = provider.subscriptions.get(id)!;
+  clock.advance(currentPeriodEnd!.getTime() - clock.now().getTime());
+  hpSays(periodFrom(clock.now()), id);
+};
+
+/** The event HandyPay sends when a period begins, naming its invoice. */
+const periodBegan = (invoice: string, status = 'active') =>
+  deliver('customer.subscription.updated', {
+    id: 'sub_1',
+    status,
+    currency: 'dop',
+    latest_invoice: invoice,
+    items: {
+      data: [
+        {
+          quantity: 1,
+          current_period_start:
+            provider.subscriptions.get('sub_1')!.currentPeriodStart!.getTime() / 1000,
+          price: { unit_amount: PRO_CENTS },
+        },
+      ],
+    },
+  });
+
 /** Sessions do not outlast a month of the test clock: a fresh one after it moves. */
 const relogin = async () => {
   customer = await dashboardUser(app, customerId, ['billing.subscription.manage']);
@@ -120,6 +159,8 @@ const subscribe = async (body: Record<string, unknown> = {}) => {
     status: 'active',
     cancelAtPeriodEnd: false,
     customerId: 'cus_1',
+    amountCents: input.amountCents,
+    ...periodFrom(clock.now()),
     metadata: input.metadata,
   });
   return { subscriptionId, input, mandateId: input.metadata.mandateId! };
@@ -394,6 +435,7 @@ describe('a HandyPay account shared with another product', () => {
       id: 'sub_1',
       status: 'active',
       cancelAtPeriodEnd: false,
+      ...periodFrom(clock.now()),
       metadata: { source: 'billingsoft', organizationId: String(customerId), mandateId },
     });
     clock.advance(60 * 60_000);
@@ -604,70 +646,280 @@ describe('subscribing', () => {
     expect(await BillingCharge.countDocuments({ organizationId: customerId })).toBe(1);
   });
 
-  // Observed on 2026-11-18/19 (the probe subscriptions' first renewals): no invoice.paid arrived;
-  // the only notice was customer.subscription.updated, `active`, with the new period and invoice.
-  it('renews from the subscription’s own update, the only notice HandyPay sends of a renewal', async () => {
-    await subscribe();
-    await deliver('invoice.paid', invoicePaid(PRO_CENTS));
-
-    clock.advance(30 * DAY);
-    const renewal = {
-      id: 'sub_1',
-      status: 'active',
-      currency: 'dop',
-      latest_invoice: 'in_renewal_1',
-      items: {
-        data: [
-          {
-            quantity: 1,
-            current_period_start: Math.floor(clock.now().getTime() / 1000),
-            price: { unit_amount: PRO_CENTS },
-          },
-        ],
-      },
+  // HandyPay calls the subscription `active` in its new period before it tries the card, and sends
+  // no event when the card is charged.
+  describe('a renewal, which HandyPay never says it charged', () => {
+    const paidTerm = async () => {
+      await subscribe();
+      await deliver('invoice.paid', invoicePaid(PRO_CENTS));
+      nextPeriod();
     };
-    expect((await deliver('customer.subscription.updated', renewal)).status).toBe(200);
-    // Told again by a later update of the same subscription (a card change, say): nothing twice.
-    await deliver('customer.subscription.updated', renewal);
+    const mandate = () => CollectionMandate.findOne({ organizationId: customerId });
 
-    const org = await organization();
-    expect(org.term).toMatchObject({ periods: 2 });
-    expect(org.term!.paidThrough.toISOString()).toBe('2027-01-13T04:00:00.000Z');
-    expect(await payments()).toHaveLength(2);
-    expect(await BillingCharge.countDocuments({ organizationId: customerId })).toBe(2);
-  });
+    it('is not recorded when the period begins, and is once it is still active six hours later', async () => {
+      await paidTerm();
+      expect((await periodBegan('in_renewal')).status).toBe(200);
+      clock.advance(5 * HOUR);
+      expect(await collectionsJob().confirmRenewals()).toEqual({ recorded: 0 });
+      expect(await payments()).toHaveLength(1);
 
-  it('does not take a subscription update for a payment when it is not active or charged nothing', async () => {
-    await subscribe();
-    await deliver('invoice.paid', invoicePaid(PRO_CENTS));
-    clock.advance(30 * DAY);
-    const item = {
-      quantity: 1,
-      current_period_start: Math.floor(clock.now().getTime() / 1000),
-      price: { unit_amount: PRO_CENTS },
-    };
-    await deliver('customer.subscription.updated', {
-      id: 'sub_1',
-      status: 'past_due',
-      latest_invoice: 'in_failed',
-      items: { data: [item] },
-    });
-    await deliver('customer.subscription.updated', {
-      id: 'sub_1',
-      status: 'trialing',
-      latest_invoice: 'in_trial',
-      items: { data: [item] },
+      clock.advance(HOUR);
+      expect(await collectionsJob().confirmRenewals()).toEqual({ recorded: 1 });
+
+      const org = await organization();
+      expect(org.term).toMatchObject({ periods: 2 });
+      expect(org.term!.paidThrough.toISOString()).toBe('2027-01-13T04:00:00.000Z');
+      const [, renewal] = await payments();
+      expect(renewal).toMatchObject({ amount: PRO.total, provider: { invoiceRef: 'in_renewal' } });
+      expect(renewal!.paidAt.toISOString()).toBe('2026-12-13T15:00:00.000Z');
     });
 
-    expect(await payments()).toHaveLength(1);
-    expect((await organization()).term).toMatchObject({ periods: 1 });
+    it('is recorded, with its e-CF, by an event that arrives when the card has been charged', async () => {
+      await paidTerm();
+      clock.advance(6 * HOUR);
+      await periodBegan('in_renewal');
+
+      const [, renewal] = await payments();
+      expect(renewal!.ecf?.encf).toMatch(/^E31/);
+      expect((await organization()).term).toMatchObject({ periods: 2 });
+    });
+
+    it('is recorded with no event at all, and once however often HandyPay is asked or tells it', async () => {
+      await paidTerm();
+      clock.advance(6 * HOUR);
+      expect(await collectionsJob().confirmRenewals()).toEqual({ recorded: 1 });
+      expect(await collectionsJob().confirmRenewals()).toEqual({ recorded: 0 });
+      await periodBegan('in_renewal');
+      await deliver('invoice.paid', invoicePaid(PRO_CENTS, { id: 'in_renewal' }));
+
+      expect(await payments()).toHaveLength(2);
+      expect((await organization()).term).toMatchObject({ periods: 2 });
+
+      nextPeriod();
+      clock.advance(6 * HOUR);
+      expect(await collectionsJob().confirmRenewals()).toEqual({ recorded: 1 });
+      expect((await organization()).term).toMatchObject({ periods: 3 });
+    });
+
+    it('asks HandyPay only about what is due', async () => {
+      await subscribe();
+      await deliver('invoice.paid', invoicePaid(PRO_CENTS));
+      const asked = vi.spyOn(provider, 'getSubscription');
+      clock.advance(10 * DAY);
+      await collectionsJob().confirmRenewals();
+      expect(asked).not.toHaveBeenCalled();
+    });
+
+    it('is not a payment when the card fails: the Organization is told at once, and it is recorded when the card recovers', async () => {
+      await paidTerm();
+      await periodBegan('in_renewal');
+      outbox.messages.length = 0;
+      clock.advance(2 * HOUR);
+      hpSays({ status: 'past_due' });
+      await periodBegan('in_renewal', 'past_due');
+
+      expect(await mandate()).toMatchObject({ status: 'past_due', dunningStage: 1 });
+      expect(outbox.messages.filter((m) => m.to === 'hotel@example.com')).toHaveLength(1);
+      expect(outbox.messages.filter((m) => m.to === NOTIFY)).toHaveLength(0);
+      clock.advance(10 * HOUR);
+      expect(await collectionsJob().confirmRenewals()).toEqual({ recorded: 0 });
+      expect(await payments()).toHaveLength(1);
+
+      clock.advance(DAY);
+      hpSays({ status: 'active' });
+      expect(await collectionsJob().confirmRenewals()).toEqual({ recorded: 1 });
+      expect(await mandate()).toMatchObject({ status: 'active', dunningStage: 0 });
+      expect((await mandate())!.pastDueSince).toBeUndefined();
+      const [, renewal] = await payments();
+      expect(renewal!.paidAt.toISOString()).toBe(clock.now().toISOString());
+      expect((await organization()).term!.paidThrough.toISOString()).toBe(
+        '2027-01-13T04:00:00.000Z',
+      );
+    });
+
+    it('notices a card that failed when the event never came', async () => {
+      await paidTerm();
+      hpSays({ status: 'past_due' });
+      clock.advance(6 * HOUR);
+      expect(await collectionsJob().confirmRenewals()).toEqual({ recorded: 0 });
+      expect(await mandate()).toMatchObject({ status: 'past_due', dunningStage: 1 });
+    });
+
+    it('tells the operators when HandyPay later says the card of a recorded term failed', async () => {
+      await paidTerm();
+      clock.advance(6 * HOUR);
+      await collectionsJob().confirmRenewals();
+      outbox.messages.length = 0;
+
+      hpSays({ status: 'past_due' });
+      await periodBegan('in_renewal', 'past_due');
+
+      const alerts = outbox.messages.filter((m) => m.to === NOTIFY);
+      expect(alerts).toHaveLength(1);
+      expect(alerts[0]!.subject).toContain('no cobró una renovación ya registrada');
+    });
+
+    it('is never recorded again after its payment is reversed', async () => {
+      await paidTerm();
+      clock.advance(6 * HOUR);
+      await collectionsJob().confirmRenewals();
+      const [, renewal] = await payments();
+      operator = await operatorClient(app, 'ops-later@billingsoft.net');
+      const res = await operator.post(`/billing/payments/${String(renewal!._id)}/reverse`, {
+        reason: 'La tarjeta no se cobró',
+      });
+      expect(res.status, JSON.stringify(res.body)).toBeLessThan(300);
+
+      // As it stands when it has not been asked since: the job asks again.
+      await CollectionMandate.updateOne({}, { $unset: { nextChargeAt: 1 } });
+      expect(await collectionsJob().confirmRenewals()).toEqual({ recorded: 0 });
+      expect(await payments()).toHaveLength(2);
+      expect(await BillingCharge.countDocuments({ organizationId: customerId })).toBe(2);
+    });
+
+    it('recognises a term recorded under another name, and only asks once when it is next charged', async () => {
+      await subscribe();
+      await deliver('invoice.paid', invoicePaid(PRO_CENTS));
+      await BillingCharge.updateOne(
+        { organizationId: customerId },
+        { $set: { externalKey: 'hp:in_1' } },
+      );
+      await CollectionMandate.updateOne({}, { $unset: { nextChargeAt: 1 } });
+      clock.advance(DAY);
+
+      expect(await collectionsJob().confirmRenewals()).toEqual({ recorded: 0 });
+      expect(await payments()).toHaveLength(1);
+      expect((await mandate())!.nextChargeAt!.toISOString()).toBe('2026-12-13T15:00:00.000Z');
+    });
+
+    it('keeps an amount that is not the agreed one out of the books, and says so once', async () => {
+      await paidTerm();
+      hpSays({ amountCents: PRO_CENTS + 100 });
+      outbox.messages.length = 0;
+      clock.advance(6 * HOUR);
+      await collectionsJob().confirmRenewals();
+      await collectionsJob().confirmRenewals();
+
+      expect(await payments()).toHaveLength(1);
+      expect(outbox.messages.filter((m) => m.to === NOTIFY)).toHaveLength(1);
+    });
+
+    it('leaves it for the next hour when HandyPay cannot be asked', async () => {
+      await paidTerm();
+      clock.advance(6 * HOUR);
+      provider.unreachable = true;
+      expect(await collectionsJob().confirmRenewals()).toEqual({ recorded: 0 });
+      provider.unreachable = false;
+      expect(await collectionsJob().confirmRenewals()).toEqual({ recorded: 1 });
+    });
+
+    it('refuses to cancel, stop the card or subscribe again while the card is charged', async () => {
+      await paidTerm();
+      clock.advance(HOUR);
+      await relogin();
+      const attempts = [
+        customer.post('/subscription/cancel', {}),
+        customer.delete('/subscription/payment-method'),
+        customer.post('/subscription/payment-method/checkout', { acceptTerms: true }),
+      ];
+      for (const attempt of attempts) {
+        const res = await attempt;
+        expect(res.status).toBe(409);
+        expect(JSON.stringify(res.body)).toContain('La renovación se está cobrando');
+      }
+      expect(provider.canceled).toEqual([]);
+      expect(await mandate()).toMatchObject({ status: 'active' });
+
+      clock.advance(5 * HOUR);
+      await collectionsJob().confirmRenewals();
+      expect((await customer.post('/subscription/cancel', {})).status).toBeLessThan(300);
+      expect((await organization()).term).toMatchObject({ periods: 2 });
+    });
+
+    it('records a charge already made before it is cancelled, though the job has not run', async () => {
+      await paidTerm();
+      clock.advance(6 * HOUR);
+      await relogin();
+
+      expect((await customer.post('/subscription/cancel')).status).toBe(204);
+
+      expect(await payments()).toHaveLength(2);
+      const { term } = await organization();
+      expect(term).toMatchObject({ periods: 2 });
+      expect(term!.canceledAt).toBeInstanceOf(Date);
+      expect(await mandate()).toMatchObject({ status: 'canceled' });
+    });
+
+    it('does not let an operator make the plan free while its card is charged, and changes nothing', async () => {
+      await paidTerm();
+      operator = await operatorClient(app, 'ops-later@billingsoft.net');
+      const free = { discount: { kind: 'percent', value: 100 } };
+      const change = () => operator.patch(`/organizations/${String(customerId)}`, free);
+
+      expect((await change()).status).toBe(409);
+      expect((await organization()).discount).toBeUndefined();
+
+      clock.advance(6 * HOUR);
+      await collectionsJob().confirmRenewals();
+      expect((await change()).status).toBe(200);
+      expect(provider.canceled).toContain('sub_1');
+    });
+
+    it('tells the operators when a new plan is confirmed while the old one’s renewal is charged', async () => {
+      await subscribe();
+      await deliver('invoice.paid', invoicePaid(PRO_CENTS));
+      clock.advance(29 * DAY);
+      await relogin();
+      const { subscriptionId, input } = await subscribe({ plan: 'max' });
+      nextPeriod();
+      hpSays(periodFrom(clock.now()), subscriptionId);
+      outbox.messages.length = 0;
+
+      await deliver('checkout.session.completed', {
+        id: 'cs_2',
+        mode: 'subscription',
+        subscription: subscriptionId,
+        payment_status: 'paid',
+        amount_total: input.amountCents,
+        currency: 'dop',
+        invoice: 'in_max',
+        payment_intent: null,
+      });
+
+      expect((await organization()).plan).toBe('max');
+      const alerts = outbox.messages.filter((m) => m.to === NOTIFY);
+      expect(alerts.map((m) => m.subject)).toEqual([
+        expect.stringContaining('Se cobró una renovación y un plan nuevo a la vez'),
+      ]);
+    });
+
+    it('does not bring back a subscription that was cancelled when HandyPay says it still runs', async () => {
+      await subscribe();
+      await deliver('invoice.paid', invoicePaid(PRO_CENTS));
+      await customer.post('/subscription/cancel', {});
+      hpSays({ cancelAtPeriodEnd: true });
+      await periodBegan('in_1');
+      expect(await mandate()).toMatchObject({ status: 'canceled' });
+    });
+
+    it('is shown as being processed, and as failed only when the card fails', async () => {
+      await paidTerm();
+      await relogin();
+      const shown = async () =>
+        subscriptionResponseSchema.parse((await customer.get('/subscription')).body).subscription;
+      expect(await shown()).toMatchObject({ status: 'grace', renewing: true });
+
+      hpSays({ status: 'past_due' });
+      await periodBegan('in_renewal', 'past_due');
+      expect((await shown()).renewing).toBeUndefined();
+    });
   });
 
   it('renews on the same day: each month HandyPay charges, the term is extended from its anniversary', async () => {
     await subscribe();
     await deliver('invoice.paid', invoicePaid(PRO_CENTS));
 
-    clock.advance(30 * DAY);
+    nextPeriod();
     await deliver('invoice.paid', invoicePaid(PRO_CENTS));
 
     const org = await organization();
@@ -1132,7 +1384,7 @@ describe('a renewal that cannot be charged', () => {
 
   it('is active again, and its term extended, once the renewal is paid', async () => {
     await subscribed();
-    clock.advance(30 * DAY);
+    nextPeriod();
     await deliver('invoice.payment_failed', { id: 'in_f', subscription: 'sub_1' });
 
     clock.advance(2 * DAY);
@@ -1149,6 +1401,7 @@ describe('a renewal that cannot be charged', () => {
   it('starts a new cycle from the day it pays when it paid so late the old one would still be behind', async () => {
     await subscribed();
     clock.advance(75 * DAY);
+    hpSays(periodFrom(clock.now()));
 
     await deliver('invoice.paid', invoicePaid(PRO_CENTS));
 
@@ -1595,7 +1848,9 @@ describe('paying one charge with a link', () => {
       EcfDocument.findById(recorded[0]!.ecf!.documentId).lean(),
     );
     expect(document!.xml).toContain('Cargo por procesamiento de pago con tarjeta');
-    expect(document!.xml).toContain(`<MontoTotal>${(checkout!.amountCents / 100).toFixed(2)}</MontoTotal>`);
+    expect(document!.xml).toContain(
+      `<MontoTotal>${(checkout!.amountCents / 100).toFixed(2)}</MontoTotal>`,
+    );
   });
 
   it('puts the fee back with the payment when it is refunded: the charge owes only its balance again', async () => {
@@ -1921,10 +2176,10 @@ describe('the console’s diagnostics', () => {
     await deliver('invoice.paid', invoicePaid(PRO_CENTS));
     expect((await checkOf('pending_mandates')).severity).toBe('ok');
     expect((await checkOf('missed_renewals')).severity).toBe('ok');
-    // Its term ended hours ago and nothing renewed it.
+    // Its term ended more than a day ago and nothing renewed it.
     await Organization.collection.updateOne(
       { _id: customerId },
-      { $set: { 'term.paidThrough': new Date(clock.now().getTime() - 7 * 60 * 60_000) } },
+      { $set: { 'term.paidThrough': new Date(clock.now().getTime() - 33 * HOUR) } },
     );
     const missed = await checkOf('missed_renewals');
     expect(missed.severity).toBe('fail');

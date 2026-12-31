@@ -2744,6 +2744,10 @@
         "body": "Su plan está pagado hasta el {date}.",
         "free": "Su plan no tiene costo: BillingSoft le dio un descuento que cubre todo su precio, así que no tiene nada que pagar."
       },
+      "renewing": {
+        "title": "Su renovación se está procesando",
+        "body": "Su tarjeta se está cobrando. No tiene que hacer nada: siga emitiendo, y le avisaremos cuando el pago quede registrado."
+      },
       "grace": {
         "title": "No pudimos cobrar su renovación",
         "body": "Puede seguir emitiendo hasta el {date}. Actualice su tarjeta o suscríbase de nuevo para evitar que BillingSoft deje de emitir."

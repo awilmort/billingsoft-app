@@ -175,6 +175,8 @@ export interface PlatformOrganizationsDependencies {
    * a card still charging it every month would charge it twice. Absent: there is no card billing.
    */
   endCardSubscription?: (organizationId: Types.ObjectId, by: string) => Promise<void>;
+  /** Refuses while the card is being charged for its renewal, when it cannot be ended. */
+  requireNotCharging?: (organizationId: Types.ObjectId) => Promise<void>;
 }
 
 /**
@@ -190,6 +192,7 @@ export function createPlatformOrganizationsService({
   certification,
   statements,
   endCardSubscription,
+  requireNotCharging,
 }: PlatformOrganizationsDependencies) {
   /** Runs `fn` as one transaction, in platform mode attributed to the operator. */
   const asOperator = <T>(
@@ -394,6 +397,7 @@ export function createPlatformOrganizationsService({
             return { organization: current, certified: false, becameFree: false };
           }
           const becameFree = !wasFree && isFree();
+          if (changes.customContract || becameFree) await requireNotCharging?.(current._id);
           if (wasFree && !isFree()) {
             // It owes something now: it is given a few days to pay before it is locked.
             const until = graceEnd(now);

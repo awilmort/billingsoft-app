@@ -13,13 +13,14 @@ import { cn } from '@/lib/utils';
 
 /**
  * Where an Organization BillingSoft charges by card stands, said first and plainly on the
- * subscription page: on its trial (and until when), paid (and through when), late (and until when it
- * can still issue), or locked (and what to do). A price change it has to confirm follows.
+ * subscription page: on its trial (and until when), paid (and through when), being renewed, late (and
+ * until when it can still issue), or locked (and what to do). A price change it has to confirm follows.
  */
 export function SubscriptionStatus({ subscription }: { subscription: Subscription }) {
   const t = useTranslations('subscription.status');
   const moment = useMoment();
-  const { status, term, trialEndsAt, graceEndsAt, lockedReason } = subscription;
+  const { term, trialEndsAt, graceEndsAt, lockedReason } = subscription;
+  const status = subscription.renewing ? 'renewing' : subscription.status;
 
   const tone =
     status === 'locked'
@@ -32,7 +33,7 @@ export function SubscriptionStatus({ subscription }: { subscription: Subscriptio
       ? Ban
       : status === 'grace'
         ? TriangleAlert
-        : status === 'trial'
+        : status === 'trial' || status === 'renewing'
           ? Hourglass
           : CircleCheck;
 
@@ -65,6 +66,7 @@ export function SubscriptionStatus({ subscription }: { subscription: Subscriptio
                 ? t('active.free')
                 : term &&
                   t('active.body', { date: moment(term.end), interval: term.periodMonths }))}
+            {status === 'renewing' && t('renewing.body')}
             {status === 'grace' &&
               t(term ? 'grace.body' : 'discountEnded.body', { date: moment(graceEndsAt!) })}
             {status === 'locked' && t(`locked.${lockedReason ?? 'payment_required'}.body`)}

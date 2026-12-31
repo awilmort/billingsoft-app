@@ -89,7 +89,7 @@ export function SubscriptionSummary({
           })}
         </p>
       )}
-      {status === 'grace' && (
+      {status === 'grace' && !subscription.renewing && (
         <p className="rounded-lg border border-warning/40 bg-warning/5 p-3">
           {t(subscription.term ? 'graceShort' : 'discountEndedShort')}
         </p>
