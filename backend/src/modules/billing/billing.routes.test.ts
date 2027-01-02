@@ -15,7 +15,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { adminHeaders, buildTestApp, type TestClock } from '../../../test/app';
 import { useTestDatabase } from '../../../test/database';
 import { FakeDgii } from '../../../test/fakeDgii';
-import { chargeItbis } from '../../../test/billing';
+import { chargeItbis, setTestPrices } from '../../../test/billing';
 import { createIssuer } from '../../../test/fixtures';
 import { operatorClient, type OperatorClient } from '../../../test/operator';
 import { Certificate } from '../certificates/certificate.model';
@@ -37,6 +37,7 @@ let dataKeys: ReturnType<typeof buildTestApp>['dataKeys'];
 let operator: OperatorClient;
 
 beforeEach(async () => {
+  await setTestPrices();
   ({ app, clock, dataKeys } = buildTestApp({}, { DGII_DIRECTORY_RNC: ISSUER_RNC }));
   clock.advance(TODAY.getTime() - clock.now().getTime());
   operator = await operatorClient(app);
@@ -50,8 +51,6 @@ describe('GET/PUT /api/platform/billing/settings', () => {
     notifyEmail: 'contabilidad@billingsoft.net',
     paymentInstructions: 'Banco Popular, cuenta 123',
     receiptPhone: '809-555-0100',
-    cardFeePercent: 4.9,
-    cardFeeFixed: 24,
   };
 
   it('starts exempt from ITBIS, ten days to pay, and nothing else', async () => {
@@ -65,9 +64,6 @@ describe('GET/PUT /api/platform/billing/settings', () => {
       notifyEmail: '',
       paymentInstructions: '',
       receiptPhone: '',
-      // What HandyPay charges (4.9% + US$0.40 at about RD$60), which the customer pays.
-      cardFeePercent: 4.9,
-      cardFeeFixed: 24,
     });
     expect(res.headers['cache-control']).toBe('no-store');
   });

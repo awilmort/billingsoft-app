@@ -76,10 +76,10 @@ describe('SubscriptionView', () => {
 
     expect(await screen.findByText('Plan Pro · pago mensual')).toBeDefined();
     expect(screen.getByText('100 de 1000')).toBeDefined();
-    expect(within(card('Esencial')).getByText('RD$475')).toBeDefined();
+    expect(within(card('Esencial')).getByText('RD$530')).toBeDefined();
     expect(within(card('Pro')).getByText('Plan actual')).toBeDefined();
-    expect(within(card('Max')).getByText('RD$1,500')).toBeDefined();
-    expect(within(card('Max')).getByText('Transacción adicional: RD$1.50')).toBeDefined();
+    expect(within(card('Max')).getByText('RD$1,610')).toBeDefined();
+    expect(within(card('Max')).getByText('Transacción adicional: RD$1.61')).toBeDefined();
     expect(await screen.findByText(/Todavía no tiene cobros/)).toBeDefined();
     // With card payments off, nothing about cards is shown.
     expect(screen.queryByText('Cobro automático con tarjeta')).toBeNull();
@@ -165,7 +165,7 @@ describe('SubscriptionView', () => {
 
   it('switches to annual payment: prices per month and per year, and the change for the current plan', async () => {
     const fetchMock = show(SUBSCRIPTION, {
-      ...transferQuote('pro', 'annual', 8640),
+      ...transferQuote('pro', 'annual', 9396),
       'POST /api/subscription/transfer': {
         status: 201,
         body: { transfer: { status: 'pending', requestedAt: '2026-11-13T15:00:00.000Z' } },
@@ -175,13 +175,13 @@ describe('SubscriptionView', () => {
 
     fireEvent.click(screen.getByRole('radio', { name: /Anual/ }));
 
-    expect(within(card('Esencial')).getByText('RD$427.50')).toBeDefined();
-    expect(within(card('Pro')).getByText(/RD\$8,640 al año/)).toBeDefined();
+    expect(within(card('Esencial')).getByText('RD$477')).toBeDefined();
+    expect(within(card('Pro')).getByText(/RD\$9,396 al año/)).toBeDefined();
     fireEvent.click(within(card('Pro')).getByRole('button', { name: 'Cambiar al pago anual' }));
     const dialog = await screen.findByRole('dialog');
     await within(dialog).findByText('Banco Popular, cuenta 123456');
     fireEvent.click(within(dialog).getByRole('checkbox'));
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Ya transferí RD$8,640' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Ya transferí RD$9,396' }));
 
     await within(dialog).findByText(/Confirmaremos su transferencia/);
     const index = requestsMade(fetchMock).indexOf('POST /api/subscription/transfer');

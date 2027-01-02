@@ -20,6 +20,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import {
   billingOrganization,
   billingTestApp,
+  setTestPrices,
   startPlanOn,
   type BillingTestApp,
 } from '../../../test/billing';
@@ -33,7 +34,7 @@ import { AuditEvent } from '../audit/auditEvent.model';
 import { EcfDocument } from '../documents/ecfDocument.model';
 import { OrganizationMembership } from '../memberships/membership.model';
 import { BillingCharge } from '../billing/billingCharge.model';
-import { setPlanPrice } from '../billing/planPrices';
+import { currentPrices, setPlanPrice } from '../billing/planPrices';
 import { Organization } from '../organizations/organization.model';
 import { WebhookEndpoint } from '../webhooks/webhook.model';
 import { PARTNER_PAGE_SIZE } from './partners.service';
@@ -89,6 +90,7 @@ const api = (token: string, customerId?: string | Types.ObjectId) => {
 };
 
 beforeEach(async () => {
+  await setTestPrices();
   context = billingTestApp();
   ({ app } = context);
   const partner = await billingOrganization(context, '131000001');
@@ -308,7 +310,7 @@ describe('the plan of a customer', () => {
   it('is shown with the current prices to read, to a partner or to any key', async () => {
     const res = await api(partnerKey).get('/plans');
 
-    expect(plansResponseSchema.parse(res.body)).toEqual(planCatalog());
+    expect(plansResponseSchema.parse(res.body)).toEqual(planCatalog(await currentPrices()));
   });
 
   it('follows the price list when an operator edits it', async () => {
@@ -853,7 +855,9 @@ describe('customers for testing', () => {
     await operator.post('/billing/charges/generate', { organizationId: String(partnerId) });
     context.clock.advance(31 * 24 * 60 * 60 * 1000);
     await (await operatorClient(app, 'later@billingsoft.net')).post('/billing/charges/run');
-    const charges = await BillingCharge.find({ subjectId: partnerId }).sort({ cycleIndex: 1 }).lean();
+    const charges = await BillingCharge.find({ subjectId: partnerId })
+      .sort({ cycleIndex: 1 })
+      .lean();
     expect(charges.length).toBeGreaterThan(1);
     for (const charge of charges) expect(charge.lines.map((line) => line.amount)).toEqual([1500]);
     const statement = await api(partnerKey).get('/partner/statement');
@@ -872,7 +876,10 @@ describe('customers for testing', () => {
   });
 
   it('does not count among the customers of a partner’s trial', async () => {
-    await Organization.updateOne({ _id: partnerId }, { trialEndsAt: new Date('2026-12-30T12:00:00Z') });
+    await Organization.updateOne(
+      { _id: partnerId },
+      { trialEndsAt: new Date('2026-12-30T12:00:00Z') },
+    );
     for (let i = 1; i <= 3; i++) {
       expect((await provision({ rnc: `13100005${i}`, externalRef: `real-${i}` })).status).toBe(201);
     }

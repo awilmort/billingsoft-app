@@ -245,7 +245,8 @@ agree and exports a report with no secrets or personal data.
 
 In production the API probes itself and DGII every minute and looks across the Organizations every 15
 minutes (e-NCF ranges, certificates, webhooks), and e-mails `OPERATIONS_ALERT_EMAIL` when something
-needs an operator. The admin console's _Monitoreo_ page shows the alerts, services, the month's
+needs an operator. A customer's own ranges or certificate running out is told to the customer, or to
+its partner by webhook, and only listed on the console. The admin console's _Monitoreo_ page shows the alerts, services, the month's
 availability against the 99.5% commitment and the API's traffic. What is watched, the thresholds and
 what this cannot see (the API or MongoDB being down needs an external uptime monitor):
 `backend/src/modules/monitoring/MONITORING.md`. When something goes wrong:

@@ -7,11 +7,11 @@ import type { LegalDocument } from '@/content/legal/types';
  *
  * `updated` is the version Organizations accept (`TERMS_VERSION` in `@billingsoft/shared`): changing
  * the text means changing both, and every Organization is asked to accept again. The sections on
- * plans, recurring charges, the card fee, extra transactions and price changes are what the
+ * plans, recurring charges, extra transactions and price changes are what the
  * checkout and the sign-up say they accept: keep them in step with what the product does.
  */
 export const TERMS_OF_SERVICE: LegalDocument = {
-  updated: '2026-11-29',
+  updated: '2027-01-01',
   es: [
     {
       heading: 'Aceptación',
@@ -65,9 +65,9 @@ export const TERMS_OF_SERVICE: LegalDocument = {
       ],
     },
     {
-      heading: 'Cargo por procesamiento del pago',
+      heading: 'Procesamiento del pago',
       paragraphs: [
-        'Los pagos con tarjeta los procesa un tercero, que cobra un cargo por cada pago (hoy, 4.9 % del monto más una cantidad fija). Ese cargo lo paga la organización: se muestra como una línea aparte antes de pagar, en cada cobro y en el comprobante fiscal. El monto exacto se informa antes de cada pago y puede variar si el procesador cambia sus tarifas.',
+        'Los pagos con tarjeta los procesa un tercero. El precio es el mismo con tarjeta o por transferencia: no se agrega ningún cargo por procesamiento del pago. Una suscripción con tarjeta contratada antes de esta versión de los términos conserva el monto que la organización aceptó, que lleva ese cargo en una línea aparte, hasta que se reemplace por una nueva.',
       ],
     },
     {
@@ -190,9 +190,9 @@ export const TERMS_OF_SERVICE: LegalDocument = {
       ],
     },
     {
-      heading: 'Payment processing fee',
+      heading: 'Payment processing',
       paragraphs: [
-        'Card payments are processed by a third party, which charges a fee on each payment (today, 4.9% of the amount plus a fixed amount). That fee is paid by the organization: it is shown as a separate line before paying, on each charge and on the tax document. The exact amount is shown before every payment and may change if the processor changes its rates.',
+        'Card payments are processed by a third party. The price is the same by card or by bank transfer: no payment processing fee is added. A card subscription agreed before this version of the terms keeps the amount the organization accepted, which carries that fee as a separate line, until a new one replaces it.',
       ],
     },
     {

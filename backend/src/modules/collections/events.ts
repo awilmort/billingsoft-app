@@ -119,8 +119,8 @@ export const SOURCE_METADATA = { source: EVENT_SOURCE } as const;
 
 /**
  * The fee a pay link added to the charge's balance for the card, which travels with the payment
- * (`cardFeeNetCents` for the e-CF's line, `cardFeeGrossCents` with its ITBIS); none when the link
- * carried none.
+ * (`cardFeeNetCents` for the e-CF's line, `cardFeeGrossCents` with its ITBIS). `payLink` adds none:
+ * only a link sent when the fee was charged apart names one.
  */
 function cardFeeOf(
   metadata: Record<string, string>,

@@ -1323,7 +1323,7 @@
     },
     "monitoring": {
       "title": "Monitoreo",
-      "description": "El estado de la plataforma: las alertas abiertas, los servicios que se chequean cada minuto, la disponibilidad comprometida del mes y el tráfico de la API. Las alertas también llegan por correo a operaciones.",
+      "description": "El estado de la plataforma: las alertas abiertas, los servicios que se chequean cada minuto, la disponibilidad comprometida del mes y el tráfico de la API. Las alertas de la plataforma también llegan por correo a operaciones.",
       "alertsTitle": "Alertas abiertas",
       "noAlerts": "No hay alertas abiertas.",
       "openedOn": "Desde {date}",
@@ -1331,6 +1331,8 @@
         "critical": "Crítica",
         "warning": "Aviso"
       },
+      "customersTitle": "Clientes con secuencias o certificados por atender ({count})",
+      "customersDescription": "No son fallas de BillingSoft. Ya se avisa a cada cliente por correo, o a su partner por webhook si es cliente de uno; aquí se muestran para dar soporte.",
       "resolvedTitle": "Resueltas en los últimos 7 días",
       "noResolved": "Ninguna.",
       "resolvedOn": "Resuelta el {date}",
@@ -1696,9 +1698,6 @@
             "failed": "Falló"
           }
         },
-        "cardFeePercent": "Cargo del procesador (%)",
-        "cardFeeFixed": "Cargo fijo del procesador (RD$)",
-        "cardFeeHelp": "Lo que cobra el procesador de pagos por cada cobro con tarjeta (HandyPay: 4.9 % + US$0.40, que son unos RD$24 al cambio de hoy: revíselo). Lo paga el cliente: se suma como una línea al cobro y al e-CF, para que BillingSoft reciba el precio del plan completo.",
         "receiptPhone": "Móvil para enviar el comprobante",
         "receiptPhoneHelp": "Se muestra a quien paga por transferencia: a este número envía el comprobante para que lo confirmen."
       },
@@ -2269,7 +2268,7 @@
         "note": "Usted fija el precio que sus clientes le pagan y se queda con la diferencia. Las transacciones adicionales cuestan el precio habitual del plan. Solo cuentan los comprobantes emitidos en producción: los de los ambientes de pruebas y de certificación no cuentan.",
         "cta": "Hacerme socio"
       },
-      "paymentNote": "Pasada la prueba gratuita, el plan se paga por adelantado con tarjeta y se renueva automáticamente el mismo día de cada mes (o de cada año). El procesador de pagos cobra un cargo por el pago con tarjeta, que se muestra antes de pagar. BillingSoft puede cambiar sus precios avisando con al menos 30 días de anticipación."
+      "paymentNote": "Pasada la prueba gratuita, el plan se paga por adelantado con tarjeta y se renueva automáticamente el mismo día de cada mes (o de cada año). BillingSoft puede cambiar sus precios avisando con al menos 30 días de anticipación."
     },
     "about": {
       "eyebrow": "Nosotros",
@@ -2380,7 +2379,7 @@
         "dgii": "Emisión en el ambiente de pruebas de la DGII, sin valor fiscal, hasta que complete la certificación.",
         "end": "Al terminar, elige un plan y paga con tarjeta en la misma aplicación. No le pedimos tarjeta ahora ni le cobramos durante la prueba; si no se suscribe, BillingSoft deja de emitir hasta que lo haga, y sus datos siguen disponibles."
       },
-      "acceptTerms": "Acepto los términos y condiciones. Entiendo que la prueba gratuita dura {days} días, sin tarjeta, y que después el plan se paga por adelantado con tarjeta y se renueva automáticamente, con un cargo por procesamiento del pago que veré antes de pagar; y que BillingSoft puede cambiar sus precios con aviso previo."
+      "acceptTerms": "Acepto los términos y condiciones. Entiendo que la prueba gratuita dura {days} días, sin tarjeta, y que después el plan se paga por adelantado con tarjeta y se renueva automáticamente; y que BillingSoft puede cambiar sus precios con aviso previo."
     }
   },
   "security": {
@@ -2682,7 +2681,7 @@
       "amount": "Cada cobro",
       "every": "{interval, select, annual {por año} other {por mes}}",
       "since": "Registrada el",
-      "how": "Cada cobro es el precio de su plan por adelantado, el mismo día del mes, con el cargo de procesamiento del pago. Nada se prorratea.",
+      "how": "Cada cobro es el precio de su plan por adelantado, el mismo día del mes. Nada se prorratea.",
       "pastDue": "No pudimos cobrar {amount} a su tarjeta. Actualícela para que el cobro se reintente.",
       "update": "Actualizar tarjeta",
       "cancel": "Quitar cobro automático",
@@ -2713,7 +2712,6 @@
         "paid": "Pagado",
         "refunded": "Reembolsado"
       },
-      "cardNote": "Con tarjeta se paga {total}: el saldo más {fee} de cargo por procesamiento del pago.",
       "pay": "Pagar con tarjeta",
       "kind": {
         "subscription": "Suscripción",
@@ -2781,7 +2779,7 @@
     },
     "priceChange": {
       "title": "Cambia el precio de su plan",
-      "body": "A partir del {date}, cada cobro de su suscripción pasa de {from} a {to}, con el cargo de la tarjeta incluido.",
+      "body": "A partir del {date}, cada cobro de su suscripción pasa de {from} a {to}.",
       "consequence": "Confirme el nuevo precio para continuar sin interrupciones. No se le cobra nada hoy: la tarjeta se cobra el mismo día de siempre, cuando termine lo que ya pagó. Si no lo confirma, su suscripción no se renovará después del {date}.",
       "confirm": "Revisar y confirmar",
       "authorized": "Confirmó el nuevo precio de {amount}, que rige desde el {date}. No tiene nada más que hacer."
@@ -2806,11 +2804,11 @@
         "label": "Forma de pago",
         "card": {
           "title": "Tarjeta",
-          "help": "Se cobra sola en cada ciclo. El procesador cobra una comisión, que se suma al total."
+          "help": "Se cobra sola en cada ciclo."
         },
         "transfer": {
           "title": "Transferencia bancaria",
-          "help": "Sin comisión. Usted transfiere en cada ciclo y nosotros confirmamos el pago."
+          "help": "Usted transfiere en cada ciclo y nosotros confirmamos el pago."
         }
       }
     },
@@ -2847,10 +2845,10 @@
       "title": "Términos y condiciones",
       "updated": "Última actualización: {date}",
       "close": "Cerrar",
-      "label": "Acepto los términos y condiciones de BillingSoft, incluidos el cobro recurrente automático con tarjeta, el cargo por procesamiento del pago (se muestra antes de pagar) y que BillingSoft puede cambiar sus precios con aviso previo.",
+      "label": "Acepto los términos y condiciones de BillingSoft, incluidos el cobro recurrente automático con tarjeta y que BillingSoft puede cambiar sus precios con aviso previo.",
       "read": "Leer los términos y condiciones",
       "promptTitle": "Acepte los términos y condiciones",
-      "promptBody": "Para seguir usando BillingSoft necesitamos que acepte la versión vigente de los términos y condiciones: el cobro recurrente, los precios y el cargo por procesamiento del pago.",
+      "promptBody": "Para seguir usando BillingSoft necesitamos que acepte la versión vigente de los términos y condiciones: el cobro recurrente y los precios.",
       "accept": "Aceptar"
     },
     "usageTrialWarn": "Ha usado {used} de los {limit} documentos que incluye la prueba gratuita en producción. Suscríbase para seguir emitiendo.",

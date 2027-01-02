@@ -1,4 +1,4 @@
-import { DELIVERY_STATUSES_WEBHOOK, WEBHOOK_EVENTS } from '@billingsoft/shared';
+import { DELIVERY_STATUSES_WEBHOOK, OWN_WEBHOOK_EVENTS, WEBHOOK_EVENTS } from '@billingsoft/shared';
 import { model, Schema, type InferSchemaType } from 'mongoose';
 import { tenantScopedPlugin, type TenantOwned } from '../../tenancy/tenantScopedPlugin';
 
@@ -29,7 +29,7 @@ const deliverySchema = new Schema(
   {
     /** The event's id: the same on every retry, for the consumer to deduplicate on. */
     eventId: { type: String, required: true },
-    type: { type: String, enum: WEBHOOK_EVENTS, required: true },
+    type: { type: String, enum: [...WEBHOOK_EVENTS, ...OWN_WEBHOOK_EVENTS], required: true },
     /** The JSON body, exactly as sent every time (the signature covers it). */
     body: { type: String, required: true },
     url: { type: String, required: true },

@@ -265,9 +265,16 @@ export const WEBHOOK_EVENTS = [
   'contingency.entered',
   'contingency.regularized',
   'sequence.low',
+  'sequence.expiring',
 ] as const;
+/**
+ * Sent only to the company behind BillingSoft, and so in no published documentation: a payment of
+ * one of BillingSoft's customers was recorded or reversed, or got its e-CF (`GET /v1/own/payments`).
+ */
+export const OWN_WEBHOOK_EVENTS = ['own.payment_changed'] as const;
 export const webhookEventTypeSchema = z.enum(WEBHOOK_EVENTS);
-export type WebhookEventType = z.infer<typeof webhookEventTypeSchema>;
+export type WebhookEventType =
+  (typeof WEBHOOK_EVENTS)[number] | (typeof OWN_WEBHOOK_EVENTS)[number];
 
 /** The body of every delivery. Retried deliveries repeat the same `id`: deduplicate on it. */
 export const webhookEventSchema = z.object({
@@ -295,7 +302,7 @@ export const DELIVERY_STATUSES_WEBHOOK = ['pending', 'delivered', 'failed'] as c
 export const webhookDeliverySchema = z.object({
   id: z.string(),
   eventId: z.string(),
-  type: webhookEventTypeSchema,
+  type: z.string(),
   status: z.enum(DELIVERY_STATUSES_WEBHOOK),
   attempts: z.number(),
   lastStatus: z.number().optional(),

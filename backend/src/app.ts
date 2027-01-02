@@ -98,6 +98,7 @@ import { createCollectionDiagnostics } from './modules/collections/diagnostics';
 import { keyMode } from './modules/collections/handypay.client';
 import type { CollectionProvider } from './modules/collections/provider';
 import { createIssuerResolver } from './modules/billing/issuer';
+import { incomeHandlers } from './modules/billing/income.routes';
 import { createPlatformOrganizationsService } from './modules/platform/platformOrganizations.service';
 import { PlatformUser } from './modules/platform/platformUser.model';
 import { requirePermission } from './modules/roles/permissions';
@@ -297,6 +298,7 @@ export function createApp(
     appOrigin: config.APP_ORIGIN,
     issuer: billingIssuer,
     invoicing,
+    events: webhooks,
   });
   // Paying by bank transfer: an operator confirms it by hand; one not confirmed in time is locked.
   const billingLocks = createLocks({
@@ -649,6 +651,7 @@ export function createApp(
       embed: embedHandlers(embedSessions, logger),
       statements: partnerStatements,
       subscriptions,
+      income: incomeHandlers(billingIssuer),
       now,
     }),
   );

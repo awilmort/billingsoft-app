@@ -129,6 +129,12 @@ const EVENT_DATA_EXAMPLES: Partial<Record<(typeof WEBHOOK_EVENTS)[number], Json>
     daysLeft: 30,
     expired: false,
   },
+  'sequence.expiring': {
+    documentType: '31',
+    expiresOn: '2027-12-31',
+    daysLeft: 30,
+    expired: false,
+  },
   'certification.progressed': {
     stage: 'data_tests',
     phase: 'running',
@@ -145,7 +151,7 @@ const EVENT_DATA_EXAMPLES: Partial<Record<(typeof WEBHOOK_EVENTS)[number], Json>
 
 export function buildOpenApi(): Json {
   const paths: Record<string, Record<string, Json>> = {};
-  for (const operation of OPERATIONS) {
+  for (const operation of OPERATIONS.filter((o) => !o.internal)) {
     (paths[operation.path] ??= {})[operation.method] = operationObject(operation);
   }
   return {

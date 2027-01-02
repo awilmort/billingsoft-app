@@ -3,6 +3,7 @@ import {
   isTransferCharge,
   type ApiDocumentRequest,
   type BillingIssuer,
+  type IncomePayment,
   type RecordPaymentRequest,
 } from '@billingsoft/shared';
 import { Types, type HydratedDocument } from 'mongoose';
@@ -16,6 +17,7 @@ import { EcfDocument } from '../documents/ecfDocument.model';
 import type { Invoicing } from '../documents/invoicing.service';
 import { issuedContent } from '../documents/issuedContent';
 import { Organization } from '../organizations/organization.model';
+import type { WebhookEmitter } from '../webhooks/webhooks.service';
 import { BillingCharge } from './billingCharge.model';
 import { takeBackCardCharge } from './cardGrants';
 import { BillingPayment, type BillingPaymentAttributes } from './billingPayment.model';
@@ -62,6 +64,50 @@ const ISSUER_PROBLEMS: Record<Exclude<BillingIssuer['state'], 'ready'>, string> 
     'La organización emisora de BillingSoft no tiene un certificado digital vigente: no se puede emitir el e-CF.',
 };
 
+/**
+ * What `payment` paid for, before ITBIS. A payment that settles the whole charge is itemized like
+ * the charge, so it totals the charge; any other is one line for what was received, whose ITBIS is
+ * included in it. A card payment adds the fee it carried, as a line of its own.
+ */
+export async function paymentLines(
+  payment: PaymentDocument,
+  charge: ChargeDocument,
+): Promise<IncomePayment['lines']> {
+  const otherLive = await BillingPayment.countDocuments({
+    chargeId: charge._id,
+    status: 'recorded',
+    _id: { $ne: payment._id },
+  });
+  const applied = appliedOf(payment);
+  const { tax } = charge;
+  const settlesWhole = otherLive === 0 && toCents(applied) === toCents(charge.total);
+  const lines = settlesWhole
+    ? charge.lines.map((line) => {
+        // A line of several is itemized as such when its amount divides into centavos evenly.
+        const quantity = toCents(line.amount) % line.quantity === 0 ? line.quantity : 1;
+        return {
+          name: clip(line.description, 80),
+          quantity,
+          unitPrice: round2(line.amount / quantity),
+          tax,
+        };
+      })
+    : [
+        {
+          name: clip(
+            `Pago a cuenta ${charge.number} — suscripción BillingSoft ${periodLabelEs(charge.period)}`,
+            80,
+          ),
+          quantity: 1,
+          unitPrice: netForGross(applied, tax).net,
+          tax,
+        },
+      ];
+  return payment.cardFee
+    ? [...lines, { name: CARD_FEE_DESCRIPTION, quantity: 1, unitPrice: payment.cardFee.net, tax }]
+    : lines;
+}
+
 /** Why the e-CF could not be issued, in words an operator can act on. */
 function problemOf(err: unknown): string {
   if (err instanceof AppError) {
@@ -79,6 +125,7 @@ export interface PaymentsDependencies {
   issuer: IssuerResolver;
   /** BillingSoft's own issuing, the one every Organization's documents go through. */
   invoicing: Pick<Invoicing, 'issueApiDocument' | 'issueNote'>;
+  events?: WebhookEmitter;
 }
 
 /**
@@ -99,7 +146,24 @@ export function createPayments({
   appOrigin,
   issuer,
   invoicing,
+  events,
 }: PaymentsDependencies) {
+  /**
+   * Tells the books of the company behind BillingSoft that a payment changed: they read it at
+   * `GET /v1/own/payments`. Never throws: the payment stands, and the books read again every day.
+   */
+  async function announce(payment: Pick<PaymentDocument, '_id'>): Promise<void> {
+    try {
+      const own = await issuer.organizationId();
+      if (!own) return;
+      await runWithTenant(new Types.ObjectId(own), async () => {
+        await events?.emit('own.payment_changed', { paymentId: String(payment._id) });
+      });
+    } catch (err) {
+      logger.error({ err, payment: String(payment._id) }, 'Could not announce a payment');
+    }
+  }
+
   /** Brings a charge's paid amount, balance and status in line with its recorded payments. */
   async function recompute(chargeId: Types.ObjectId): Promise<ChargeDocument> {
     const charge = await BillingCharge.findById(chargeId);
@@ -120,49 +184,14 @@ export function createPayments({
 
   const alertOperators = createOperatorAlert({ emailSender, appOrigin, logger });
 
-  /**
-   * The request for an E31 for `payment`. A payment that settles the whole charge is itemized like
-   * the charge, so the e-CF totals the charge; any other is one line for what was received, whose
-   * ITBIS is included in it. A card payment adds the fee it carried, as a line of its own, so the
-   * e-CF is for exactly what the card was charged.
-   */
+  /** The request for an E31 for `payment`, for exactly what was received (`paymentLines`). */
   async function ecfRequest(
     payment: PaymentDocument,
     charge: ChargeDocument,
   ): Promise<ApiDocumentRequest> {
     const organization = await Organization.findById(payment.organizationId);
     if (!organization) throw new AppError(404, 'NOT_FOUND', 'Organización no encontrada.');
-    const otherLive = await BillingPayment.countDocuments({
-      chargeId: charge._id,
-      status: 'recorded',
-      _id: { $ne: payment._id },
-    });
-    const applied = appliedOf(payment);
-    const settlesWhole = otherLive === 0 && toCents(applied) === toCents(charge.total);
-    const lines = settlesWhole
-      ? charge.lines.map((line) => {
-          // A line of several is itemized as such when its amount divides into centavos evenly.
-          const each = toCents(line.amount) % line.quantity === 0 ? line.quantity : 1;
-          return {
-            name: clip(line.description, 80),
-            kind: 'service' as const,
-            quantity: String(each),
-            unitPrice: (line.amount / each).toFixed(2),
-            tax: charge.tax,
-          };
-        })
-      : [
-          {
-            name: clip(
-              `Pago a cuenta ${charge.number} — suscripción BillingSoft ${periodLabelEs(charge.period)}`,
-              80,
-            ),
-            kind: 'service' as const,
-            quantity: '1',
-            unitPrice: netForGross(applied, charge.tax).net.toFixed(2),
-            tax: charge.tax,
-          },
-        ];
+    const lines = await paymentLines(payment, charge);
     return {
       type: '31',
       incomeType: '01',
@@ -172,18 +201,13 @@ export function createPayments({
         rnc: organization.rnc,
         ...(organization.address && { address: organization.address }),
       },
-      lines: payment.cardFee
-        ? [
-            ...lines,
-            {
-              name: CARD_FEE_DESCRIPTION,
-              kind: 'service' as const,
-              quantity: '1',
-              unitPrice: payment.cardFee.net.toFixed(2),
-              tax: charge.tax,
-            },
-          ]
-        : lines,
+      lines: lines.map((line) => ({
+        name: line.name,
+        kind: 'service' as const,
+        quantity: String(line.quantity),
+        unitPrice: line.unitPrice.toFixed(2),
+        tax: line.tax,
+      })),
     };
   }
 
@@ -387,6 +411,7 @@ export function createPayments({
         await releaseOverdueLock(charge.organizationId, now());
       }
       const payment = await issueEcf(created._id, by);
+      await announce(payment);
       return { payment, charge: (await BillingCharge.findById(charge._id))! };
     },
 
@@ -410,7 +435,9 @@ export function createPayments({
           { $unset: { ecf: 1, emailedAt: 1, ecfAlertedAt: 1 }, $inc: { ecfAttempt: 1 } },
         );
       }
-      return issueEcf(paymentId, by);
+      const issued = await issueEcf(paymentId, by);
+      await announce(issued);
+      return issued;
     },
 
     /**
@@ -468,6 +495,7 @@ export function createPayments({
       const charge = await recompute(reversed.chargeId);
       // A card charge has no use unpaid: what it granted goes back, and it is marked refunded.
       if (!isTransferCharge(charge.kind)) await takeBackCardCharge(charge._id, now);
+      await announce(reversed);
       return reversed;
     },
 

@@ -83,12 +83,6 @@ export const billingSettingsSchema = z.object({
   paymentInstructions: z.string().max(2000),
   /** The mobile number to send the receipt of a transfer to, so it can be confirmed. */
   receiptPhone: z.string().max(30),
-  /**
-   * What the card processor keeps of each card payment, which the customer pays: a share of it
-   * (percent) and a fixed amount in pesos. Added, as a line, to every card payment.
-   */
-  cardFeePercent: z.number().min(0).max(20),
-  cardFeeFixed: z.number().min(0).max(1000),
 });
 export type BillingSettings = z.infer<typeof billingSettingsSchema>;
 
@@ -99,12 +93,6 @@ export const updateBillingSettingsRequestSchema = z
     notifyEmail: z.union([z.literal(''), emailSchema]),
     paymentInstructions: z.string().trim().max(2000, 'Máximo 2000 caracteres.'),
     receiptPhone: z.string().trim().max(30, 'Máximo 30 caracteres.').optional(),
-    cardFeePercent: z.number().min(0, 'No puede ser negativo.').max(20, 'Máximo 20%.').optional(),
-    cardFeeFixed: z
-      .number()
-      .min(0, 'No puede ser negativo.')
-      .max(1000, 'Máximo 1,000 pesos.')
-      .optional(),
   })
   .strict();
 export type UpdateBillingSettingsRequest = z.infer<typeof updateBillingSettingsRequestSchema>;
@@ -144,7 +132,7 @@ export const CHARGE_STATUSES = ['open', 'partial', 'paid', 'void', 'refunded'] a
 export const chargeStatusSchema = z.enum(CHARGE_STATUSES);
 export type ChargeStatus = z.infer<typeof chargeStatusSchema>;
 
-/** A card fee is the customer's: the processor's cost of the payment, as a line of its own. */
+/** `fee`: the processor's cost of a card payment, in subscriptions agreed when it was charged apart. */
 export const CHARGE_LINE_KINDS = ['plan', 'overage', 'pack', 'fee'] as const;
 
 /**
@@ -279,6 +267,52 @@ export const paymentSchema = z.object({
   createdAt: z.iso.datetime(),
 });
 export type Payment = z.infer<typeof paymentSchema>;
+
+/**
+ * A payment as the books of the company behind BillingSoft need it (`GET /v1/own/payments`): who
+ * paid, what for, before ITBIS, and the documents it was invoiced with.
+ */
+export const incomePaymentSchema = z.object({
+  id: z.string(),
+  /** Changes with the payment (its e-CF, its reversal): where the next read starts. */
+  updatedAt: z.iso.datetime(),
+  customer: z.object({
+    id: z.string(),
+    name: z.string(),
+    rnc: z.string(),
+    email: z.string().optional(),
+  }),
+  chargeNumber: z.string(),
+  /** Pesos received, ITBIS and card fee included. */
+  amount: z.number(),
+  paidAt: z.iso.datetime(),
+  method: paymentMethodSchema,
+  reference: z.string().optional(),
+  /** What it paid for; `unitPrice` is before ITBIS. */
+  lines: z.array(
+    z.object({
+      name: z.string(),
+      quantity: z.number(),
+      unitPrice: z.number(),
+      tax: billingTaxSchema,
+    }),
+  ),
+  /** Absent while it has none: the payment is income all the same. */
+  ecf: z.object({ documentId: z.string(), encf: z.string() }).optional(),
+  reversal: z
+    .object({
+      at: z.iso.datetime(),
+      reason: z.string(),
+      creditNote: z.object({ documentId: z.string(), encf: z.string() }).optional(),
+    })
+    .optional(),
+});
+export type IncomePayment = z.infer<typeof incomePaymentSchema>;
+
+/** `GET /v1/own/payments?since=`: oldest change first, `INCOME_PAGE_SIZE` at most. */
+export const INCOME_PAGE_SIZE = 100;
+export const incomePaymentListResponseSchema = z.object({ payments: z.array(incomePaymentSchema) });
+export type IncomePaymentListResponse = z.infer<typeof incomePaymentListResponseSchema>;
 
 /**
  * `POST /api/platform/billing/charges/:id/payments`. The date is when the money arrived (not in the

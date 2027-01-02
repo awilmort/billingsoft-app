@@ -146,6 +146,28 @@ describe('alerts', () => {
     expect(outbox.messages).toHaveLength(1);
   });
 
+  it.each(['sequences', 'certificates'] as const)(
+    'stores a customer’s own affair (%s) for the console without e-mailing or logging it',
+    async (source) => {
+      const error = vi.spyOn(logger, 'error').mockClear();
+      const own: Alert = { ...outage, key: `${source}:x`, severity: 'critical' };
+      await alerts.reconcile(source, [own]);
+      now = new Date(now.getTime() + 2 * ALERT_REMINDER_MS);
+      await alerts.reconcile(source, [own]);
+      expect(await OperationalAlertRecord.findOne({ key: own.key })).toMatchObject({
+        status: 'open',
+        severity: 'critical',
+      });
+
+      await alerts.reconcile(source, []);
+      expect(await OperationalAlertRecord.findOne({ key: own.key })).toMatchObject({
+        status: 'resolved',
+      });
+      expect(outbox.messages).toEqual([]);
+      expect(error).not.toHaveBeenCalled();
+    },
+  );
+
   it('sends one e-mail when two runs open the same alert at once', async () => {
     await Promise.all([alerts.reconcile('dgii', [outage]), alerts.reconcile('dgii', [outage])]);
 

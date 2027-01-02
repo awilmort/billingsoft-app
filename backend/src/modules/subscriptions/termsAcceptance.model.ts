@@ -5,7 +5,7 @@ export const TERMS_CONTEXTS = ['signup', 'subscribe', 'pack', 'price_change', 'l
 /**
  * The record of someone accepting the terms and conditions for an Organization: which version,
  * when, who and from where, and what they were doing. Append-only: it is the evidence that the
- * Organization agreed to the prices, the recurring billing and the card fee it is charged.
+ * Organization agreed to the prices and the recurring billing it is charged.
  * Global, with an explicit `organizationId`.
  */
 const termsAcceptanceSchema = new Schema(

@@ -9,9 +9,6 @@ export const DEFAULT_BILLING_SETTINGS: BillingSettings = {
   notifyEmail: '',
   paymentInstructions: '',
   receiptPhone: '',
-  // What HandyPay charges (4.9% + US$0.40, the latter at about RD$60 to the dollar): the customer's.
-  cardFeePercent: 4.9,
-  cardFeeFixed: 24,
 };
 
 export async function getBillingSettings(): Promise<BillingSettings> {
@@ -22,8 +19,6 @@ export async function getBillingSettings(): Promise<BillingSettings> {
     notifyEmail: row?.notifyEmail ?? DEFAULT_BILLING_SETTINGS.notifyEmail,
     paymentInstructions: row?.paymentInstructions ?? DEFAULT_BILLING_SETTINGS.paymentInstructions,
     receiptPhone: row?.receiptPhone ?? DEFAULT_BILLING_SETTINGS.receiptPhone,
-    cardFeePercent: row?.cardFeePercent ?? DEFAULT_BILLING_SETTINGS.cardFeePercent,
-    cardFeeFixed: row?.cardFeeFixed ?? DEFAULT_BILLING_SETTINGS.cardFeeFixed,
   };
 }
 

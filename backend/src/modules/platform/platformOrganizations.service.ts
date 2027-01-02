@@ -23,7 +23,7 @@ import type { Certification } from '../certification/certification.service';
 import { CollectionMandate } from '../collections/collectionMandate.model';
 import { Organization } from '../organizations/organization.model';
 import { toAccountLock } from '../billing/locks';
-import { currentPrices } from '../billing/planPrices';
+import { currentPrice, currentPrices } from '../billing/planPrices';
 import { isPartnerPlan } from '../organizations/apiAccess';
 import { startCustomContract } from '../organizations/customContract';
 import { changeRnc } from '../organizations/rncChange';
@@ -108,11 +108,21 @@ function assertPartnerIsMonthly(organization: OrganizationDocument): void {
   }
 }
 
-/** Refuses an amount in pesos that is more than one charge of the Organization's plan. */
-function assertDiscountWithinPrice(discount: PlanDiscount, organization: OrganizationDocument) {
+/**
+ * Refuses an amount in pesos that is more than one charge of the Organization's plan: at the price
+ * it contracted, or the list's for a plan it changes to.
+ */
+async function assertDiscountWithinPrice(
+  discount: PlanDiscount,
+  organization: OrganizationDocument,
+): Promise<void> {
   const plan = pricedPlanOf(organization.plan);
   if (discount.kind !== 'amount' || !plan) return;
-  const { price } = planChargeOf(plan, organization.billingInterval);
+  const contracted = organization.isModified('plan')
+    ? undefined
+    : organization.contract?.monthlyPrice;
+  const monthlyPrice = contracted ?? (await currentPrice(plan));
+  const { price } = planChargeOf(plan, organization.billingInterval, undefined, monthlyPrice);
   if (discount.value > price) {
     const message = `El monto no puede pasar del precio del plan (${price}).`;
     throw new AppError(400, 'VALIDATION_ERROR', message, { discount: message });
@@ -391,7 +401,7 @@ export function createPlatformOrganizationsService({
           if (diff.plan || diff.billingInterval) assertPartnerIsMonthly(current);
           if (diff.discount || diff.plan || diff.billingInterval) assertDiscountApplies(current);
           if (diff.discount && changes.discount) {
-            assertDiscountWithinPrice(changes.discount, current);
+            await assertDiscountWithinPrice(changes.discount, current);
           }
           if (Object.keys(diff).length === 0) {
             return { organization: current, certified: false, becameFree: false };

@@ -55,6 +55,11 @@ const sequenceSchema = new Schema(
      * cancelled after allocation (documents signed but never sent) are marked on their documents.
      */
     annulled: { type: [annulledRangeSchema], default: [] },
+    /**
+     * The notices about its type already given while it was the type's newest range, so each is given
+     * once and a new range starts afresh (sequenceNotices.ts).
+     */
+    noticesGiven: { type: [String], default: [] },
   },
   { timestamps: true },
 );

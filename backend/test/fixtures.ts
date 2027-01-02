@@ -1,3 +1,4 @@
+import type { DgiiEnvironment } from '@billingsoft/shared';
 import type { Types } from 'mongoose';
 import { hashPassword } from '../src/lib/password';
 import type { TwoFactorModel } from '../src/modules/auth/twoFactor';
@@ -26,9 +27,19 @@ export async function createUser(email: string, name = 'Ana'): Promise<Types.Obj
 
 export const ORGANIZATION_ADDRESS = 'Av. Winston Churchill 1099, Santo Domingo';
 
-export async function createOrganization(rnc: string, razonSocial = `Empresa ${rnc}`) {
+export async function createOrganization(
+  rnc: string,
+  razonSocial = `Empresa ${rnc}`,
+  attributes: { ambiente?: DgiiEnvironment; partnerId?: Types.ObjectId } = {},
+) {
   return (
-    await Organization.create({ razonSocial, rnc, plan: 'custom', address: ORGANIZATION_ADDRESS })
+    await Organization.create({
+      razonSocial,
+      rnc,
+      plan: 'custom',
+      address: ORGANIZATION_ADDRESS,
+      ...attributes,
+    })
   )._id;
 }
 

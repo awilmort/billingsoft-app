@@ -37,6 +37,7 @@ describe('the published API documentation', () => {
     const router = v1Router({
       certificates: { active: handler, upload: [handler] },
       embed: { createSession: [handler] },
+      income: { list: [handler] },
     } as unknown as Parameters<typeof v1Router>[0]);
 
     expect(routesOf(router).sort()).toEqual(

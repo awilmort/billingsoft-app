@@ -12,14 +12,14 @@ describe('PricingPlans', () => {
     renderWithProviders(<PricingPlans locale="es" catalog={planCatalog()} />);
 
     const essential = within(card('Esencial'));
-    expect(essential.getByText('RD$475')).toBeDefined();
+    expect(essential.getByText('RD$530')).toBeDefined();
     expect(essential.getByText('1 usuario')).toBeDefined();
     expect(essential.getByText('300 transacciones al mes')).toBeDefined();
     expect(essential.getByText('Se paga por adelantado cada mes')).toBeDefined();
-    expect(within(card('Pro')).getByText('RD$800')).toBeDefined();
+    expect(within(card('Pro')).getByText('RD$870')).toBeDefined();
     expect(within(card('Pro')).getByText('3 usuarios')).toBeDefined();
     expect(within(card('Pro')).getByText('1000 transacciones al mes')).toBeDefined();
-    expect(within(card('Max')).getByText('RD$1,500')).toBeDefined();
+    expect(within(card('Max')).getByText('RD$1,610')).toBeDefined();
     expect(within(card('Max')).getByText('5 usuarios')).toBeDefined();
     expect(within(card('Max')).getByText('3000 transacciones al mes')).toBeDefined();
   });
@@ -50,16 +50,16 @@ describe('PricingPlans', () => {
     fireEvent.click(screen.getByRole('radio', { name: /Anual/ }));
 
     const essential = within(card('Esencial'));
-    expect(essential.getByText('RD$427.50')).toBeDefined();
-    expect(essential.getByText(/RD\$5,130 al año, por adelantado/)).toBeDefined();
-    expect(essential.getByText('Ahorra RD$570 al año')).toBeDefined();
-    expect(within(card('Pro')).getByText('RD$720')).toBeDefined();
-    expect(within(card('Pro')).getByText(/RD\$8,640 al año/)).toBeDefined();
-    expect(within(card('Max')).getByText('RD$1,350')).toBeDefined();
-    expect(within(card('Max')).getByText('Ahorra RD$1,800 al año')).toBeDefined();
+    expect(essential.getByText('RD$477')).toBeDefined();
+    expect(essential.getByText(/RD\$5,724 al año, por adelantado/)).toBeDefined();
+    expect(essential.getByText('Ahorra RD$636 al año')).toBeDefined();
+    expect(within(card('Pro')).getByText('RD$783')).toBeDefined();
+    expect(within(card('Pro')).getByText(/RD\$9,396 al año/)).toBeDefined();
+    expect(within(card('Max')).getByText('RD$1,449')).toBeDefined();
+    expect(within(card('Max')).getByText('Ahorra RD$1,932 al año')).toBeDefined();
 
     fireEvent.click(screen.getByRole('radio', { name: /Mensual/ }));
-    expect(within(card('Esencial')).getByText('RD$475')).toBeDefined();
+    expect(within(card('Esencial')).getByText('RD$530')).toBeDefined();
   });
 
   it('announces the annual saving on the toggle, and starts monthly', () => {
@@ -85,11 +85,11 @@ describe('PricingPlans', () => {
     renderWithProviders(<PricingPlans locale="en" catalog={planCatalog()} />, { locale: 'en' });
 
     for (const [name, price] of [
-      ['Essential', 'RD$475'],
-      ['Pro', 'RD$800'],
-      ['Max', 'RD$1,500'],
-      ['Business', 'RD$4,500'],
-      ['Scale', 'RD$10,000'],
+      ['Essential', 'RD$530'],
+      ['Pro', 'RD$870'],
+      ['Max', 'RD$1,610'],
+      ['Business', 'RD$4,760'],
+      ['Scale', 'RD$10,550'],
     ] as const) {
       expect(within(card(name)).getByText(price)).toBeDefined();
     }
@@ -100,7 +100,7 @@ describe('PricingPlans', () => {
 
     expect(screen.getByText(/more than 25,000 transactions a month/)).toBeDefined();
     expect(
-      screen.getByText(/From 30,000, in steps of 5,000, at RD\$2,000 a month per step/),
+      screen.getByText(/From 30,000, in steps of 5,000, at RD\$2,110 a month per step/),
     ).toBeDefined();
     expect(screen.getByRole('link', { name: 'Request a custom plan' }).getAttribute('href')).toBe(
       '/en/contacto',

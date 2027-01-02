@@ -22,6 +22,7 @@ import {
   type TestClock,
   type TestOutbox,
 } from '../../../test/app';
+import { setTestPrices } from '../../../test/billing';
 import { useTestDatabase } from '../../../test/database';
 import {
   addMembership,
@@ -60,6 +61,7 @@ let clock: TestClock;
 let operatorId: Types.ObjectId;
 
 beforeEach(async () => {
+  await setTestPrices();
   ({ app, outbox, clock } = buildTestApp());
   operatorId = await createOperator(OPERATOR_EMAIL);
 });

@@ -13,7 +13,7 @@ describe('the terms and conditions', () => {
         .map((section) => `${section.heading} ${section.paragraphs.join(' ')}`)
         .join(' ')
         .toLowerCase();
-      // Recurring charge, the card fee, extra transactions, price changes, and non-payment.
+      // Recurring charge, no card fee, extra transactions, price changes, and non-payment.
       const concepts =
         locale === 'es'
           ? [

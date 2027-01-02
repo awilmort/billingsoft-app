@@ -5,8 +5,8 @@ import { useTranslations } from 'next-intl';
 import { formatPesos } from '@/lib/money';
 
 /**
- * What a card payment comes to, line by line: the product, the processor's fee, ITBIS, and the total
- * charged to the card — the same amounts the e-CF will state.
+ * What a payment comes to: the product, ITBIS, and the total charged — the same amounts the e-CF
+ * will state.
  */
 export function QuoteLines({ quote }: { quote: Quote }) {
   const t = useTranslations('subscription.quote');
@@ -14,9 +14,7 @@ export function QuoteLines({ quote }: { quote: Quote }) {
     <dl className="flex flex-col gap-1.5 rounded-lg border p-4 text-sm">
       {quote.lines.map((line) => (
         <div key={`${line.kind}-${line.description}`} className="flex justify-between gap-4">
-          <dt className={line.kind === 'fee' ? 'text-muted-foreground' : undefined}>
-            {line.description}
-          </dt>
+          <dt>{line.description}</dt>
           <dd className="tabular-nums">{formatPesos(line.amount)}</dd>
         </div>
       ))}

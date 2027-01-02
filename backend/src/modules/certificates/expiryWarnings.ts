@@ -1,11 +1,10 @@
 import type { Types } from 'mongoose';
 import type { EmailMessage, EmailSender } from '../../lib/email';
+import { crossedThreshold } from '../../lib/expiryThreshold';
 import type { Logger } from '../../lib/logger';
 import { runAsPlatform, runWithTenant } from '../../tenancy/tenantContext';
-import { OrganizationMembership } from '../memberships/membership.model';
+import { noticeRecipients } from '../memberships/noticeRecipients';
 import { Organization } from '../organizations/organization.model';
-import { resolvePermissions } from '../roles/permissions';
-import { User } from '../users/user.model';
 import type { WebhookEmitter } from '../webhooks/webhooks.service';
 import { Certificate } from './certificate.model';
 
@@ -13,10 +12,10 @@ import { Certificate } from './certificate.model';
  * E-mail warnings before an Organization's signing certificate expires (implementation plan 10.1;
  * BILLINGSOFT_ARCHITECTURE.md §4.4), earlier than the dashboard's 30-day notice: at 60, 30, 14, 7
  * and 1 days before, and once more when it has expired. Each is sent once per certificate, to the
- * users who may manage it (`billing.certificates.manage`) and to the Organization's webhook
- * (`certificate.expiring`), which is how a partner whose customers have no users hears of it. A
- * certificate that expires unnoticed stops the Organization from issuing, so these are the first
- * thing the job does about it.
+ * users who may manage it (`billing.certificates.manage`), unless it is a partner's customer
+ * (`noticeRecipients`), and to the Organization's webhook (`certificate.expiring`), which is how a
+ * partner hears of it. A certificate that expires unnoticed stops the Organization from issuing, so
+ * these are the first thing the job does about it.
  */
 export const EXPIRY_WARNING_DAYS = [60, 30, 14, 7, 1, 0] as const;
 
@@ -24,10 +23,8 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const ACTOR = 'system:certificate-expiry';
 
 /** The smallest threshold `validTo` is within at `at`, or none when it is further off than all. */
-export function dueWarning(validTo: Date, at: Date): number | undefined {
-  const daysLeft = (validTo.getTime() - at.getTime()) / DAY_MS;
-  return daysLeft < 0 ? 0 : EXPIRY_WARNING_DAYS.findLast((days) => daysLeft <= days);
-}
+export const dueWarning = (validTo: Date, at: Date): number | undefined =>
+  crossedThreshold(EXPIRY_WARNING_DAYS, validTo, at);
 
 function warningEmail(
   to: string,
@@ -68,23 +65,6 @@ export function createExpiryWarnings({
   logger,
   now,
 }: ExpiryWarningsDependencies) {
-  /** The e-mail addresses of the current tenant's active users who may manage the certificate. */
-  async function recipients(organizationId: Types.ObjectId): Promise<string[]> {
-    const memberships = await OrganizationMembership.find({ organizationId, isActive: true });
-    const users = await User.find({
-      _id: { $in: memberships.map((membership) => membership.userId) },
-      isActive: true,
-    });
-    const emails = new Map(users.map((user) => [String(user._id), user.email]));
-    const managers = [];
-    for (const membership of memberships) {
-      const permissions = await resolvePermissions(membership);
-      const email = emails.get(String(membership.userId));
-      if (email && permissions.includes('billing.certificates.manage')) managers.push(email);
-    }
-    return managers;
-  }
-
   /** Warns about the organization's active certificate if a threshold has been crossed. */
   async function warnOrganization(organizationId: Types.ObjectId): Promise<number> {
     const certificate = await Certificate.findOne({ status: 'active' });
@@ -109,7 +89,7 @@ export function createExpiryWarnings({
         daysLeft: threshold,
         expired: threshold === 0,
       });
-      const to = await recipients(organizationId);
+      const to = await noticeRecipients(organization, 'billing.certificates.manage');
       for (const address of to) {
         await emailSender.send(
           warningEmail(address, organization.razonSocial, certificate.validTo, threshold),

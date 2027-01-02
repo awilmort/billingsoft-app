@@ -9,7 +9,7 @@
 //   npm run plans:migrate-partners              (dry run)
 //   npm run plans:migrate-partners -- --apply   (writes)
 //
-// The Partner plan carries the RD$1,500 platform fee: an operator may grant the Organization a
+// The Partner plan carries a monthly platform fee: an operator may grant the Organization a
 // discount in the platform console afterwards (up to 100%, to waive it).
 import { parseArgs } from 'node:util';
 import { PARTNER_PLAN_ID } from '@billingsoft/shared';

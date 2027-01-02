@@ -17,6 +17,7 @@ import {
   documentListResponseSchema,
   documentPreviewResponseSchema,
   embedSessionResponseSchema,
+  incomePaymentListResponseSchema,
   createLinkRequestSchema,
   linkRequestResponseSchema,
   partnerOrganizationListResponseSchema,
@@ -61,6 +62,8 @@ export interface Operation {
    * makes every other route act for a customer is not accepted.
    */
   partnerOnly?: boolean;
+  /** For the company behind BillingSoft alone: left out of the published documentation. */
+  internal?: boolean;
   /** Sends and requires an `Idempotency-Key`. */
   idempotent?: boolean;
   /** The success status and the JSON body answered (absent for a file, or for a 204). */
@@ -591,6 +594,15 @@ export const OPERATIONS: readonly Operation[] = [
       schema: partnerStatementResponseSchema,
       description: 'The statement.',
     },
+  },
+  {
+    method: 'get',
+    path: '/own/payments',
+    tag: 'Account',
+    summary: 'What BillingSoft’s customers paid it',
+    internal: true,
+    query: [{ name: 'since', description: 'Changed at or after this moment.', required: false }],
+    success: { status: 200, schema: incomePaymentListResponseSchema, description: 'One page.' },
   },
   {
     method: 'post',

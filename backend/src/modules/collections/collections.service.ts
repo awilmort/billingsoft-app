@@ -46,7 +46,7 @@ import {
   termAfterPayment,
 } from '../subscriptions/entitlement';
 import type { OrganizationDocument } from '../../tenancy/organizationResolution';
-import { cardFeeOn, cardQuote } from './cardPricing';
+import { cardQuote } from './cardPricing';
 import { planCheckout } from './checkoutPlan';
 import { CollectionMandate, type CollectionMandateAttributes } from './collectionMandate.model';
 import {
@@ -221,10 +221,7 @@ export function createCollections({
   const liveMandate = (organizationId: Types.ObjectId) =>
     CollectionMandate.findOne({ organizationId, status: { $in: ['active', 'past_due'] } });
 
-  async function settings() {
-    const { tax, cardFeePercent, cardFeeFixed } = await getBillingSettings();
-    return { tax, cardFee: { percent: cardFeePercent, fixed: cardFeeFixed } };
-  }
+  const billingTax = async () => (await getBillingSettings()).tax;
 
   // ─── The subscription ─────────────────────────────────────────────────────────
 
@@ -265,7 +262,7 @@ export function createCollections({
         ...(request.billingInterval && { billingInterval: request.billingInterval }),
         priceChange: change && { id: String(change._id), prices: pricesOf(change.prices) },
       },
-      await settings(),
+      await billingTax(),
       await currentPrices(),
       now(),
     );
@@ -572,7 +569,7 @@ export function createCollections({
 
   // ─── Buying transactions ──────────────────────────────────────────────────────
 
-  /** What `quantity` more transactions cost an Organization: its plan's price for one, ×3, and the card fee. */
+  /** What `quantity` more transactions cost an Organization: its plan's price for one, ×3. */
   async function packQuote(
     organizationId: Types.ObjectId,
     quantity: number,
@@ -594,7 +591,7 @@ export function createCollections({
     const mandate = await liveMandate(organizationId);
     const monthlyPrice = mandate?.snapshot.monthlyPrice ?? prices[priced];
     const unitPrice = overageUnitPriceOf(priced, monthlyPrice);
-    const { tax, cardFee } = await settings();
+    const tax = await billingTax();
     return {
       organization,
       tax,
@@ -607,7 +604,6 @@ export function createCollections({
           amount: overageAmountOf(priced, quantity, monthlyPrice),
         },
         tax,
-        cardFee,
       ),
     };
   }
@@ -674,11 +670,10 @@ export function createCollections({
   // ─── Paying one charge by card ────────────────────────────────────────────────
 
   /**
-   * A HandyPay link to pay what is owed on `chargeId`, by card. The amount is the balance now plus
-   * the card's fee, which the customer pays (a transfer pays none); the charge id and the fee
-   * travel with the payment, so the money lands on this charge and no other, and the e-CF is for
-   * exactly what the card was charged. `organizationId` limits it to an Organization's own charge
-   * (404 for another's, like any resource of another Organization).
+   * A HandyPay link to pay what is owed on `chargeId`, by card. The amount is the balance now; the
+   * charge id travels with the payment, so the money lands on this charge and no other.
+   * `organizationId` limits it to an Organization's own charge (404 for another's, like any
+   * resource of another Organization).
    */
   async function payLink(
     chargeId: Types.ObjectId,
@@ -687,8 +682,6 @@ export function createCollections({
     url: string;
     organization: OrganizationDocument;
     charge: HydratedDocument<{ number: string; period: string; balance: number }>;
-    /** What the card is charged, and the part of it that is the fee. */
-    card: { total: number; fee: number };
   }> {
     const processor = requireProvider();
     const charge = await BillingCharge.findById(chargeId);
@@ -704,11 +697,9 @@ export function createCollections({
     }
     const organization = await findOrganization(charge.organizationId);
     const to = await billingRecipient(organization);
-    const fee = cardFeeOn(charge, (await settings()).cardFee);
-    const total = fromCents(toCents(charge.balance) + toCents(fee.gross));
     try {
       const session = await processor.createPaymentCheckout({
-        amountCents: toCents(total),
+        amountCents: toCents(charge.balance),
         currency: CURRENCY,
         name: `Cobro ${charge.number} — ${periodLabelEs(charge.period)}`.slice(0, 120),
         ...(to && { customerEmail: to }),
@@ -717,10 +708,6 @@ export function createCollections({
           chargeId: String(charge._id),
           organizationId: String(charge.organizationId),
           kind: 'charge',
-          ...(fee.gross > 0 && {
-            cardFeeNetCents: String(toCents(fee.net)),
-            cardFeeGrossCents: String(toCents(fee.gross)),
-          }),
         },
         successUrl: subscriptionPage('?pago=ok'),
         cancelUrl: subscriptionPage('?pago=cancelado'),
@@ -729,7 +716,6 @@ export function createCollections({
         url: session.url,
         organization,
         charge,
-        card: { total, fee: fee.gross },
       };
     } catch (err) {
       return providerFailure(err, 'create a payment link');
@@ -746,11 +732,6 @@ export function createCollections({
         paragraphs: [
           `Su cobro ${link.charge.number} (${periodLabelEs(link.charge.period)}) tiene un saldo de ${pesos(link.charge.balance)}.`,
           'Puede pagarlo ahora con tarjeta, de forma segura, desde el enlace de abajo. Al recibir el pago le enviamos su comprobante fiscal.',
-          ...(link.card.fee > 0
-            ? [
-                `Con tarjeta se paga ${pesos(link.card.total)}: el saldo más ${pesos(link.card.fee)} de cargo por procesamiento del pago, que va en su comprobante. Por transferencia se paga solo el saldo.`,
-              ]
-            : []),
         ],
         action: { label: 'Pagar con tarjeta', url: link.url },
       },
@@ -798,7 +779,7 @@ export function createCollections({
       invoiceRef?: string;
       amountCents: number;
       paidAt: Date;
-      /** What the card was charged beyond the balance: the fee its pay link carried. */
+      /** The card fee charged on top of the balance, which only a link that named it carries. */
       cardFee?: { netCents: number; grossCents: number };
     },
   ): Promise<Outcome> {
@@ -1709,7 +1690,7 @@ export function createCollections({
     stage: 1 | 2 | 3,
   ): Promise<boolean> {
     const term = organization.term!;
-    const plan = planCheckout(organization, {}, await settings(), await currentPrices(), now());
+    const plan = planCheckout(organization, {}, await billingTax(), await currentPrices(), now());
     if (!plan) return false;
     const key = `renewal:${String(organization._id)}:${dominicanDate(term.paidThrough)}`;
     const dueOn = dominicanDate(term.paidThrough);
@@ -1859,24 +1840,17 @@ export function createCollections({
       const charges = await BillingCharge.find({ organizationId, status: { $ne: 'void' } })
         .sort({ createdAt: -1 })
         .limit(12);
-      const { cardFee } = await settings();
-      return charges.map((charge) => {
-        const owes = charge.balance > 0 && charge.status !== 'refunded';
-        const fee = owes ? cardFeeOn(charge, cardFee).gross : 0;
-        return {
-          id: String(charge._id),
-          number: charge.number,
-          kind: charge.kind ?? 'monthly',
-          period: charge.period,
-          total: charge.total,
-          balance: charge.balance,
-          status: charge.status as 'open' | 'partial' | 'paid' | 'refunded',
-          dueDate: charge.dueDate,
-          overdue: charge.balance > 0 && charge.dueDate < today,
-          // What paying it by card costs, with the processor's fee which is the payer's.
-          ...(owes && { card: { total: fromCents(toCents(charge.balance) + toCents(fee)), fee } }),
-        };
-      });
+      return charges.map((charge) => ({
+        id: String(charge._id),
+        number: charge.number,
+        kind: charge.kind ?? 'monthly',
+        period: charge.period,
+        total: charge.total,
+        balance: charge.balance,
+        status: charge.status as 'open' | 'partial' | 'paid' | 'refunded',
+        dueDate: charge.dueDate,
+        overdue: charge.balance > 0 && charge.dueDate < today,
+      }));
     },
 
     /**

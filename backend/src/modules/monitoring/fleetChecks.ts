@@ -3,6 +3,7 @@ import type { Logger } from '../../lib/logger';
 import { runAsPlatform, runWithTenant } from '../../tenancy/tenantContext';
 import { Certificate } from '../certificates/certificate.model';
 import { certificateState, EXPIRY_WARNING_DAYS } from '../certificates/certificateState';
+import { IN_PRODUCTION } from '../organizations/environment';
 import { Organization } from '../organizations/organization.model';
 import { createSequences, healthByType } from '../sequences/sequences.service';
 import { WebhookDeliveryRecord } from '../webhooks/webhook.model';
@@ -33,24 +34,28 @@ const label = (organization: { razonSocial: string; rnc: string }) =>
 /**
  * The checks that look across every Organization (implementation plan 12.1): e-NCF ranges running
  * out, signing certificates about to expire, and webhooks that cannot be delivered. Each returns
- * the alerts that hold now.
+ * the alerts that hold now. The first two are the customers' own affairs, listed for support and
+ * only of those in production; they are told by `sequenceNotices.ts` and `expiryWarnings.ts`.
  */
 export function createFleetChecks({ logger, now }: FleetChecksDependencies) {
   const sequences = createSequences({ logger, now });
   const platform = <T>(reason: string, fn: () => Promise<T>) =>
     runAsPlatform({ reason, actor: ACTOR, logger }, fn);
 
-  async function activeOrganizations() {
-    return platform('list the active Organizations to monitor', () =>
-      Organization.find({ isActive: true }).sort({ razonSocial: 1 }),
+  const activeOrganizations = () =>
+    platform('list the active Organizations to monitor', () =>
+      Organization.find({ isActive: true }),
     );
-  }
+  const productionOrganizations = () =>
+    platform('list the Organizations in production to monitor', () =>
+      Organization.find(IN_PRODUCTION).sort({ razonSocial: 1 }),
+    );
 
   return {
     /** Each type whose ranges are `low` (10% left) or `none` (nothing can number a document). */
     async sequenceAlerts(): Promise<Alert[]> {
       const alerts: Alert[] = [];
-      for (const organization of await activeOrganizations()) {
+      for (const organization of await productionOrganizations()) {
         const states = await runWithTenant(organization._id, sequences.list);
         for (const { documentType, remaining, expiresOn, health } of healthByType(states)) {
           if (health === 'ok') continue;
@@ -78,7 +83,7 @@ export function createFleetChecks({ logger, now }: FleetChecksDependencies) {
         Certificate.find({ status: 'active', validTo: { $lte: within } }),
       );
       const organizations = new Map(
-        (await activeOrganizations()).map((organization) => [
+        (await productionOrganizations()).map((organization) => [
           String(organization._id),
           organization,
         ]),
@@ -97,7 +102,7 @@ export function createFleetChecks({ logger, now }: FleetChecksDependencies) {
             : `El certificado de ${organization.razonSocial} vence en ${daysLeft} días`,
           detail: expired
             ? `${label(organization)} no puede firmar ni emitir comprobantes desde el ${certificate.validTo.toISOString().slice(0, 10)}. Debe subir un certificado vigente.`
-            : `El certificado de ${label(organization)} vence el ${certificate.validTo.toISOString().slice(0, 10)}. Sus usuarios ya reciben avisos por correo; confirme que lo renueva a tiempo.`,
+            : `El certificado de ${label(organization)} vence el ${certificate.validTo.toISOString().slice(0, 10)}. Debe renovarlo antes de esa fecha.`,
         });
       }
       return alerts;

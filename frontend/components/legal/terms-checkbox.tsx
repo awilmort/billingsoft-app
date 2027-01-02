@@ -45,7 +45,7 @@ export function TermsDialog({ open, onClose }: { open: boolean; onClose: () => v
 
 /**
  * The box a person ticks to accept the terms and conditions, with what they include said in the
- * label itself — the recurring charge, the card fee, the price changes — and the full text a click
+ * label itself — the recurring charge, the price changes — and the full text a click
  * away. Never ticked for them.
  */
 export function TermsCheckbox({

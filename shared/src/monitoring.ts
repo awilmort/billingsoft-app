@@ -25,6 +25,15 @@ export const ALERT_SOURCES = [
 export const alertSourceSchema = z.enum(ALERT_SOURCES);
 export type AlertSource = z.infer<typeof alertSourceSchema>;
 
+/**
+ * The sources about one customer's own affairs (its e-NCF ranges, its certificate), which only it can
+ * put right: it, or its partner, is told. The console lists them apart, for support, and the
+ * operators are not e-mailed: nothing is wrong with BillingSoft.
+ */
+export const CUSTOMER_ALERT_SOURCES = ['sequences', 'certificates'] as const;
+export const isCustomerAlertSource = (source: AlertSource): boolean =>
+  (CUSTOMER_ALERT_SOURCES as readonly AlertSource[]).includes(source);
+
 export const ALERT_STATUSES = ['open', 'resolved'] as const;
 
 export const operationalAlertSchema = z.object({

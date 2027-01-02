@@ -10,12 +10,12 @@ describe('PartnerPlan', () => {
     renderWithProviders(<PartnerPlan locale="es" catalog={planCatalog()} />);
 
     expect(screen.getByRole('heading', { name: /Plan Socio/ })).toBeDefined();
-    // Besides the fee, RD$1,500 is also Max's retail price, further down the page.
+    // Besides the fee, RD$1,610 is also Max's retail price, further down the page.
     const fee = within(
       screen.getByRole('heading', { name: 'Tarifa de plataforma' }).parentElement!,
     );
-    expect(fee.getByText('RD$1,500')).toBeDefined();
-    expect(screen.getByText(/O RD\$16,200 al año, pagando por adelantado/)).toBeDefined();
+    expect(fee.getByText('RD$1,610')).toBeDefined();
+    expect(screen.getByText(/O RD\$17,388 al año, pagando por adelantado/)).toBeDefined();
     expect(screen.getByText('API REST, webhooks y ambiente de pruebas')).toBeDefined();
     expect(
       screen.getByText('Su propia organización: 5 usuarios y 3000 transacciones al mes'),
@@ -39,12 +39,12 @@ describe('PartnerPlan', () => {
       screen.getByRole('heading', { name: /30% menos que el precio al público/ }),
     ).toBeDefined();
     const row = (plan: string) => within(screen.getByRole('row', { name: new RegExp(`^${plan}`) }));
-    expect(row('Esencial').getByText('RD$475')).toBeDefined();
-    expect(row('Esencial').getByText('RD$332.50')).toBeDefined();
-    expect(row('Pro').getByText('RD$800')).toBeDefined();
-    expect(row('Pro').getByText('RD$560')).toBeDefined();
-    expect(row('Max').getByText('RD$1,500')).toBeDefined();
-    expect(row('Max').getByText('RD$1,050')).toBeDefined();
+    expect(row('Esencial').getByText('RD$530')).toBeDefined();
+    expect(row('Esencial').getByText('RD$371')).toBeDefined();
+    expect(row('Pro').getByText('RD$870')).toBeDefined();
+    expect(row('Pro').getByText('RD$609')).toBeDefined();
+    expect(row('Max').getByText('RD$1,610')).toBeDefined();
+    expect(row('Max').getByText('RD$1,127')).toBeDefined();
   });
 
   it('says the partner sets its own price, and that only production documents count', () => {

@@ -10,15 +10,14 @@ import { daysBetween, dominicanDate } from '../../lib/dominicanTime';
 import type { OrganizationDocument } from '../../tenancy/organizationResolution';
 import { PLAN_NAME_ES } from '../billing/chargeLines';
 import { billingOf, contractFor } from '../subscriptions/billing';
-import { cardQuote, type CardFee } from './cardPricing';
+import { cardQuote } from './cardPricing';
 
 /**
  * What an Organization's card subscription charges, worked out when it is sent to HandyPay.
  *
  * BillingSoft charges in advance: HandyPay charges the card when it is entered, and again on the
  * same day of every month (or year) after. The amount is fixed — the plan's price after the
- * Organization's discount, ITBIS, and the card fee, which the customer pays — so nothing about a
- * month's bill varies: no proration, no extras (those are bought, in packs, and paid first).
+ * Organization's discount, and ITBIS — so nothing about a month's bill varies: no proration, no extras (those are bought, in packs, and paid first).
  * A change of plan, interval, price or tax is a new subscription, confirmed again.
  */
 export interface CheckoutPlan {
@@ -41,7 +40,7 @@ export interface CheckoutPlan {
     billingInterval: BillingInterval;
     monthlyPrice: number;
     tax: BillingTax;
-    lines: { kind: 'plan' | 'fee'; description: string; amount: number }[];
+    lines: { kind: 'plan'; description: string; amount: number }[];
     subtotal: number;
     itbis: number;
     total: number;
@@ -68,7 +67,7 @@ export function planCheckout(
     'plan' | 'billingInterval' | 'discount' | 'partnerId' | 'term' | 'contract'
   >,
   request: CheckoutRequest,
-  settings: { tax: BillingTax; cardFee: CardFee },
+  tax: BillingTax,
   listPrices: MonthlyPrices,
   now: Date,
 ): CheckoutPlan | null {
@@ -99,8 +98,7 @@ export function planCheckout(
       description: `Suscripción BillingSoft — plan ${PLAN_NAME_ES[plan]} (${billingInterval === 'annual' ? 'anual' : 'mensual'})`,
       amount: charge.total,
     },
-    settings.tax,
-    settings.cardFee,
+    tax,
   );
 
   const today = dominicanDate(now);
@@ -125,7 +123,7 @@ export function planCheckout(
       plan,
       billingInterval,
       monthlyPrice,
-      tax: settings.tax,
+      tax,
       lines: quote.lines
         .filter((line): line is typeof line & { kind: 'plan' | 'fee' } => line.kind !== 'pack')
         .map(({ kind, description, amount }) => ({ kind, description, amount })),

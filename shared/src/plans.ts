@@ -6,7 +6,8 @@ import { z } from 'zod';
  * receives and approves documents and keeps them; the plans differ in users and transactions, and Esencial has no API.
  *
  * Billed in Dominican pesos. The prices here are what the pricing page shows and what the API
- * tells partners; nothing else in the code writes a price down.
+ * tells partners; nothing else in the code writes a price down. A price covers what collecting it by
+ * card costs (HandyPay: 4.9% and US$0.40), and is the same however it is paid.
  */
 
 /** The plans a customer picks, and a partner sends for its own customers. */
@@ -88,31 +89,31 @@ export const PLAN_TERMS = {
   essential: {
     users: 1,
     transactions: 300,
-    monthlyPrice: 475,
+    monthlyPrice: 530,
     overageMultiplier: STANDARD_OVERAGE_MULTIPLIER,
   },
   pro: {
     users: 3,
     transactions: 1000,
-    monthlyPrice: 800,
+    monthlyPrice: 870,
     overageMultiplier: STANDARD_OVERAGE_MULTIPLIER,
   },
   max: {
     users: 5,
     transactions: 3000,
-    monthlyPrice: 1500,
+    monthlyPrice: 1610,
     overageMultiplier: STANDARD_OVERAGE_MULTIPLIER,
   },
   business: {
     users: 10,
     transactions: 10_000,
-    monthlyPrice: 4500,
+    monthlyPrice: 4760,
     overageMultiplier: VOLUME_OVERAGE_MULTIPLIER,
   },
   scale: {
     users: 20,
     transactions: 25_000,
-    monthlyPrice: 10_000,
+    monthlyPrice: 10_550,
     overageMultiplier: VOLUME_OVERAGE_MULTIPLIER,
   },
   /**
@@ -122,7 +123,7 @@ export const PLAN_TERMS = {
   partner: {
     users: 5,
     transactions: 3000,
-    monthlyPrice: 1500,
+    monthlyPrice: 1610,
     overageMultiplier: STANDARD_OVERAGE_MULTIPLIER,
   },
 } as const satisfies Record<PricedPlanId, PlanTerms>;
@@ -550,7 +551,7 @@ export const priceChangeNoticeSchema = z.object({
   id: z.string(),
   /** `YYYY-MM-DD`. */
   effectiveOn: z.string(),
-  /** What each charge costs it now, and what each will cost, ITBIS and card fee included. */
+  /** What each charge costs it now, and what each will cost, ITBIS included. */
   currentTotal: z.number(),
   newTotal: z.number(),
   /** It already authorized the new price: nothing is left for it to do. */

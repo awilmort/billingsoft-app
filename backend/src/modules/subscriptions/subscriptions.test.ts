@@ -13,12 +13,14 @@ import { browserHeaders } from '../../../test/app';
 import {
   billingOrganization,
   billingTestApp,
+  setTestPrices,
   startPlanOn,
   type BillingTestApp,
 } from '../../../test/billing';
 import { dashboardUser, type DashboardUser } from '../../../test/dashboard';
 import { useTestDatabase } from '../../../test/database';
 import { addMembership, createRole, createUser } from '../../../test/fixtures';
+import { currentPrices } from '../billing/planPrices';
 import { EcfDocument } from '../documents/ecfDocument.model';
 import { OrganizationMembership } from '../memberships/membership.model';
 import { Organization } from '../organizations/organization.model';
@@ -34,6 +36,7 @@ let admin: DashboardUser;
 let customerId: string;
 
 beforeEach(async () => {
+  await setTestPrices();
   context = billingTestApp();
   ({ app } = context);
   ({ organizationId, admin, customerId } = await billingOrganization(context, '131000001'));
@@ -545,7 +548,7 @@ describe('GET /v1/plans and GET /v1/subscription', () => {
     const res = await v1('/plans');
 
     expect(res.status).toBe(200);
-    expect(plansResponseSchema.parse(res.body)).toEqual(planCatalog());
+    expect(plansResponseSchema.parse(res.body)).toEqual(planCatalog(await currentPrices()));
   });
 
   it('needs an API key', async () => {

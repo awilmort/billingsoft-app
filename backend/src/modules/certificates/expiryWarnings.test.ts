@@ -7,6 +7,7 @@ import { useTestDatabase } from '../../../test/database';
 import { LocalDataKeys } from '../../../test/dataKeys';
 import { addMembership, createOrganization, createRole, createUser } from '../../../test/fixtures';
 import { runWithTenant } from '../../tenancy/tenantContext';
+import { Organization } from '../organizations/organization.model';
 import { User } from '../users/user.model';
 import { createCertificateCustody } from './certificateCustody';
 import { dueWarning, createExpiryWarnings } from './expiryWarnings';
@@ -142,6 +143,17 @@ describe('certificate expiry warnings, for software that follows the certificate
       ['certificate.expiring', { validTo: validTo.toISOString(), daysLeft: 60, expired: false }],
       ['certificate.expiring', { validTo: validTo.toISOString(), daysLeft: 30, expired: false }],
     ]);
+  });
+
+  it('tell only the webhook about a partner’s customer: BillingSoft does not e-mail it', async () => {
+    const partnerId = await createOrganization('131000009', 'Pilloto');
+    // `partnerId` is immutable to Mongoose: as the link does, written to the collection.
+    await Organization.collection.updateOne({ _id: organizationId }, { $set: { partnerId } });
+
+    expect(await sendAt(59)).toBe(0);
+
+    expect(outbox.messages).toEqual([]);
+    expect(emit).toHaveBeenCalledTimes(1);
   });
 
   it('tell it when the certificate has expired', async () => {

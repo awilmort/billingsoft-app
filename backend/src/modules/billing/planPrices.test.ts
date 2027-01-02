@@ -16,21 +16,21 @@ const NOW = new Date('2026-11-13T15:00:00Z');
 describe('the price list', () => {
   it('starts from the prices PLAN_TERMS publishes, with no history', async () => {
     expect(await currentPrices()).toEqual({
-      essential: 475,
-      pro: 800,
-      max: 1500,
-      business: 4500,
-      scale: 10_000,
-      partner: 1500,
+      essential: 530,
+      pro: 870,
+      max: 1610,
+      business: 4760,
+      scale: 10_550,
+      partner: 1610,
     });
     expect((await listPlans()).map((plan) => [plan.plan, plan.monthlyPrice, plan.history])).toEqual(
       [
-        ['essential', 475, []],
-        ['pro', 800, []],
-        ['max', 1500, []],
-        ['business', 4500, []],
-        ['scale', 10_000, []],
-        ['partner', 1500, []],
+        ['essential', 530, []],
+        ['pro', 870, []],
+        ['max', 1610, []],
+        ['business', 4760, []],
+        ['scale', 10_550, []],
+        ['partner', 1610, []],
       ],
     );
   });
@@ -38,13 +38,13 @@ describe('the price list', () => {
   it('changes a price, recording what it was and who changed it', async () => {
     const result = await setPlanPrice('pro', 950, 'ops@billingsoft.net', NOW);
 
-    expect(result).toEqual({ changed: true, previous: 800 });
+    expect(result).toEqual({ changed: true, previous: 870 });
     expect(await currentPrice('pro')).toBe(950);
     const pro = (await listPlans()).find((plan) => plan.plan === 'pro')!;
     // The price it started from is part of its history, so the history is whole.
     expect(pro.history).toEqual([
-      { previous: null, price: 800, changedAt: NOW.toISOString(), changedBy: 'system' },
-      { previous: 800, price: 950, changedAt: NOW.toISOString(), changedBy: 'ops@billingsoft.net' },
+      { previous: null, price: 870, changedAt: NOW.toISOString(), changedBy: 'system' },
+      { previous: 870, price: 950, changedAt: NOW.toISOString(), changedBy: 'ops@billingsoft.net' },
     ]);
   });
 
@@ -54,16 +54,16 @@ describe('the price list', () => {
 
     const pro = (await listPlans()).find((plan) => plan.plan === 'pro')!;
     expect(pro.history.map((change) => [change.previous, change.price, change.changedBy])).toEqual([
-      [null, 800, 'system'],
-      [800, 950, 'a@billingsoft.net'],
+      [null, 870, 'system'],
+      [870, 950, 'a@billingsoft.net'],
       [950, 900, 'b@billingsoft.net'],
     ]);
   });
 
   it('records nothing when the price is what it already is', async () => {
-    expect(await setPlanPrice('max', 1500, 'ops@billingsoft.net', NOW)).toEqual({
+    expect(await setPlanPrice('max', 1610, 'ops@billingsoft.net', NOW)).toEqual({
       changed: false,
-      previous: 1500,
+      previous: 1610,
     });
     expect((await listPlans()).every((plan) => plan.history.length === 0)).toBe(true);
   });
@@ -73,11 +73,11 @@ describe('the price list', () => {
 
     expect(await currentPrices()).toEqual({
       essential: 500,
-      pro: 800,
-      max: 1500,
-      business: 4500,
-      scale: 10_000,
-      partner: 1500,
+      pro: 870,
+      max: 1610,
+      business: 4760,
+      scale: 10_550,
+      partner: 1610,
     });
   });
 });
@@ -94,7 +94,7 @@ describe('what an Organization contracts', () => {
     });
     await setPlanPrice('pro', 950, 'ops@billingsoft.net', NOW);
 
-    expect((await contractOf(org._id))!.monthlyPrice).toBe(800);
+    expect((await contractOf(org._id))!.monthlyPrice).toBe(870);
     // A new subscriber contracts the new price.
     const later = await Organization.create({
       razonSocial: 'Otro',
@@ -191,7 +191,7 @@ describe('what an Organization contracts', () => {
       await annual.save();
 
       expect(await contractOf(org._id)).toMatchObject({
-        monthlyPrice: 475,
+        monthlyPrice: 530,
         startedAt: new Date('2026-12-02T14:00:00Z'),
       });
     });
@@ -224,7 +224,7 @@ describe('what an Organization contracts', () => {
 
       // The price it chose on 5 November, and billing from the day the trial ended.
       expect(await contractOf(org._id)).toMatchObject({
-        monthlyPrice: 800,
+        monthlyPrice: 870,
         startedAt: new Date('2026-11-14T14:00:00Z'),
       });
     });
@@ -244,7 +244,7 @@ describe('what an Organization contracts', () => {
       await reactivated.save();
 
       expect(await contractOf(org._id)).toMatchObject({
-        monthlyPrice: 475,
+        monthlyPrice: 530,
         startedAt: new Date('2026-12-10T14:00:00Z'),
       });
     });
@@ -306,12 +306,12 @@ describe('/api/platform/billing/plans', () => {
     expect(
       plans.map((plan) => [plan.plan, plan.monthlyPrice, plan.users, plan.transactions]),
     ).toEqual([
-      ['essential', 475, 1, 300],
-      ['pro', 800, 3, 1000],
-      ['max', 1500, 5, 3000],
-      ['business', 4500, 10, 10_000],
-      ['scale', 10_000, 20, 25_000],
-      ['partner', 1500, 5, 3000],
+      ['essential', 530, 1, 300],
+      ['pro', 870, 3, 1000],
+      ['max', 1610, 5, 3000],
+      ['business', 4760, 10, 10_000],
+      ['scale', 10_550, 20, 25_000],
+      ['partner', 1610, 5, 3000],
     ]);
     expect(res.headers['cache-control']).toBe('no-store');
   });
@@ -323,19 +323,19 @@ describe('/api/platform/billing/plans', () => {
     const pro = billingPlansResponseSchema.parse(res.body).plans.find((p) => p.plan === 'pro')!;
     expect(pro.monthlyPrice).toBe(950);
     expect(pro.history.at(-1)).toMatchObject({
-      previous: 800,
+      previous: 870,
       price: 950,
       changedBy: operator.email,
     });
     const [event] = await PlatformAuditEvent.find({ action: 'billing.plan_price_changed' });
     expect(event).toMatchObject({
       actorId: operator.operatorId,
-      details: { plan: 'pro', from: 800, to: 950 },
+      details: { plan: 'pro', from: 870, to: 950 },
     });
   });
 
   it('audits nothing when the price does not change', async () => {
-    await operator.put('/billing/plans/pro', { monthlyPrice: 800 });
+    await operator.put('/billing/plans/pro', { monthlyPrice: 870 });
 
     expect(await PlatformAuditEvent.countDocuments({ action: 'billing.plan_price_changed' })).toBe(
       0,
@@ -351,7 +351,7 @@ describe('/api/platform/billing/plans', () => {
     ['another field', { monthlyPrice: 900, users: 10 }],
   ])('refuses %s', async (_case, body) => {
     expect((await operator.put('/billing/plans/pro', body)).status).toBe(400);
-    expect((await listPlans()).find((plan) => plan.plan === 'pro')!.monthlyPrice).toBe(800);
+    expect((await listPlans()).find((plan) => plan.plan === 'pro')!.monthlyPrice).toBe(870);
   });
 
   it('answers 404 for a plan that does not exist, and custom is not one: it has no price', async () => {
@@ -370,7 +370,7 @@ describe('/api/platform/billing/plans', () => {
         })
       ).status,
     ).toBe(401);
-    expect((await listPlans()).find((plan) => plan.plan === 'pro')!.monthlyPrice).toBe(800);
+    expect((await listPlans()).find((plan) => plan.plan === 'pro')!.monthlyPrice).toBe(870);
   });
 });
 

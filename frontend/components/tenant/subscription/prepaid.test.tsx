@@ -64,11 +64,10 @@ const QUOTE = {
   quote: {
     lines: [
       { kind: 'plan', description: 'Suscripción BillingSoft — plan Pro (mensual)', amount: 800 },
-      { kind: 'fee', description: 'Cargo por procesamiento de pago con tarjeta', amount: 90.84 },
     ],
-    subtotal: 890.84,
-    itbis: 160.35,
-    total: 1051.19,
+    subtotal: 800,
+    itbis: 144,
+    total: 944,
   },
   firstChargeOn: '2026-11-13',
   chargedNow: true,
@@ -146,15 +145,12 @@ describe('choosing how to pay', () => {
     const transfer = within(dialog).getByRole('radio', { name: /Transferencia bancaria/ });
     expect(card.getAttribute('aria-checked')).toBe('true');
     expect(transfer.getAttribute('aria-checked')).toBe('false');
-    expect(within(dialog).getByText(/El procesador cobra una comisión/)).toBeDefined();
-    expect(within(dialog).getByText(/Sin comisión/)).toBeDefined();
-    // The card’s quote, with the processor’s fee the customer would pay.
-    expect(
-      await within(dialog).findByText('Cargo por procesamiento de pago con tarjeta'),
-    ).toBeDefined();
+    expect(within(dialog).getByText('Se cobra sola en cada ciclo.')).toBeDefined();
+    expect(within(dialog).getByText(/Usted transfiere en cada ciclo/)).toBeDefined();
+    expect(await within(dialog).findByText('RD$944')).toBeDefined();
   });
 
-  it('shows the transfer without the card’s fee, where to send it and the receipt, and subscribes by it', async () => {
+  it('shows the transfer at the same price, where to send it and the receipt, and subscribes by it', async () => {
     const fetchMock = show(TRIAL, TRANSFER_ON);
     fireEvent.click(await screen.findByRole('button', { name: 'Suscribirme a Pro' }));
     const dialog = await screen.findByRole('dialog');
@@ -164,7 +160,6 @@ describe('choosing how to pay', () => {
     expect(await within(dialog).findByText('Banco Popular, cuenta 123456')).toBeDefined();
     expect(within(dialog).getByText(/al 809-555-0100/)).toBeDefined();
     expect(within(dialog).getByText('RD$944')).toBeDefined();
-    expect(within(dialog).queryByText('Cargo por procesamiento de pago con tarjeta')).toBeNull();
     expect(within(dialog).getByText(/su cuenta se bloquea hasta que se confirme/)).toBeDefined();
     const sent = within(dialog).getByRole('button', { name: 'Ya transferí RD$944' });
     expect((sent as HTMLButtonElement).disabled).toBe(true);
@@ -257,13 +252,13 @@ describe('subscribing', () => {
 
     const dialog = await screen.findByRole('dialog');
     expect(
-      await within(dialog).findByText('Cargo por procesamiento de pago con tarjeta'),
+      await within(dialog).findByText('Suscripción BillingSoft — plan Pro (mensual)'),
     ).toBeDefined();
-    expect(within(dialog).getByText('RD$1,051.19')).toBeDefined();
-    expect(within(dialog).getByText(/Se cobran RD\$1,051.19 hoy/)).toBeDefined();
+    expect(within(dialog).getByText('RD$944')).toBeDefined();
+    expect(within(dialog).getByText(/Se cobran RD\$944 hoy/)).toBeDefined();
     expect(within(dialog).getByText(/el día 13 de cada mes/)).toBeDefined();
 
-    const pay = within(dialog).getByRole('button', { name: 'Pagar RD$1,051.19 con tarjeta' });
+    const pay = within(dialog).getByRole('button', { name: 'Pagar RD$944 con tarjeta' });
     expect((pay as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(within(dialog).getByRole('checkbox'));
     expect((pay as HTMLButtonElement).disabled).toBe(false);
@@ -516,11 +511,10 @@ describe('buying transactions', () => {
           description: '100 transacciones adicionales BillingSoft × RD$2.40',
           amount: 240,
         },
-        { kind: 'fee', description: 'Cargo por procesamiento de pago con tarjeta', amount: 38.4 },
       ],
-      subtotal: 278.4,
-      itbis: 50.11,
-      total: 328.51,
+      subtotal: 240,
+      itbis: 43.2,
+      total: 283.2,
     },
   };
 
@@ -538,9 +532,9 @@ describe('buying transactions', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Comprar transacciones' }));
 
     const dialog = await screen.findByRole('dialog');
-    expect(await within(dialog).findByText('RD$328.51')).toBeDefined();
+    expect(await within(dialog).findByText('RD$283.20')).toBeDefined();
     fireEvent.click(within(dialog).getByRole('checkbox'));
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Pagar RD$328.51' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Pagar RD$283.20' }));
 
     await waitFor(() => expect(goTo).toHaveBeenCalledWith('https://pay.example/cs_9'));
     const call = requestsMade(fetchMock).indexOf('POST /api/subscription/packs');

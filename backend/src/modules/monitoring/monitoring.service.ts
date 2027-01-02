@@ -1,4 +1,9 @@
-import type { AlertSource, MonitoringResponse, OperationalAlert } from '@billingsoft/shared';
+import {
+  CUSTOMER_ALERT_SOURCES,
+  type AlertSource,
+  type MonitoringResponse,
+  type OperationalAlert,
+} from '@billingsoft/shared';
 import type { EmailSender } from '../../lib/email';
 import type { Logger } from '../../lib/logger';
 import { createAlerts, type Alert } from './alerts';
@@ -85,7 +90,12 @@ export function createMonitoring({
       const since = new Date(now().getTime() - RECENTLY_RESOLVED_MS);
       const [open, resolved, services, sla] = await Promise.all([
         OperationalAlertRecord.find({ status: 'open' }),
-        OperationalAlertRecord.find({ status: 'resolved', resolvedAt: { $gte: since } })
+        // The platform's own: every customer that renews a range would push them off the list.
+        OperationalAlertRecord.find({
+          status: 'resolved',
+          resolvedAt: { $gte: since },
+          source: { $nin: CUSTOMER_ALERT_SOURCES },
+        })
           .sort({ resolvedAt: -1 })
           .limit(50),
         probes.services(),

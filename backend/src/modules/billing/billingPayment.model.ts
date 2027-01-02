@@ -88,6 +88,7 @@ const billingPaymentSchema = new Schema(
 billingPaymentSchema.index({ chargeId: 1, createdAt: 1 });
 billingPaymentSchema.index({ organizationId: 1, paidAt: -1 });
 billingPaymentSchema.index({ paidAt: -1 });
+billingPaymentSchema.index({ updatedAt: 1 });
 billingPaymentSchema.index(
   { 'provider.paymentRef': 1 },
   { unique: true, partialFilterExpression: { 'provider.paymentRef': { $type: 'string' } } },

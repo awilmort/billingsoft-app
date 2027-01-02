@@ -112,39 +112,25 @@ has charges.
 2. **Branding**: logo, colors, support contact, and the **statement descriptor** (e.g. `BILLINGSOFT`,
    max 22 characters) so the customer recognizes the charge and does not dispute it.
 3. **API keys**: create the **live** key (`hp_live_…`). Never paste it in chat.
-4. **The account is shared with Pilloto** (see "Sharing the account with Pilloto" below): give Pilloto its
-   **own** live key and its **own** webhook endpoint, never BillingSoft's.
+4. **The account is BillingSoft's alone.** Pilloto has its own HandyPay account, with its own balance, payouts,
+   API key and webhook endpoint. Never put one product's key in the other.
 5. Send HandyPay support the questions at the end of this file. Do it today: the answers do not block the
    pilot but you want them before real customers.
 
-## Sharing the account with Pilloto
+## Events that are not BillingSoft's
 
-HandyPay webhook endpoints belong to the merchant account, not to an API key, and offer no filter other
-than the list of event types (checked against HandyPay's OpenAPI contract, 2026-11-19). So **BillingSoft's
-endpoint receives Pilloto's events too**, and Pilloto's receives BillingSoft's. A separate key does not
-change that, but it is still worth having (rotate or revoke one without touching the other).
+Webhook endpoints belong to the merchant account and receive every event of it, also of payments made
+outside BillingSoft (a payment link from the portal). Every checkout BillingSoft creates carries
+`metadata.source = "billingsoft"`, and an event is acted on only when it is **provably ours**: that tag
+(on the event, or on the subscription HandyPay says it belongs to), or something BillingSoft's own
+database already holds (a checkout session, a subscription, a pack order, a charge). Everything else is
+stored as **ignorado, "No es de BillingSoft"**: no payment, no wait, no alert.
 
-What BillingSoft does about it: every checkout it creates carries `metadata.source = "billingsoft"`, and
-an event is acted on only when it is **provably ours**: that tag (on the event, or on the subscription
-HandyPay says it belongs to), or something BillingSoft's own database already holds (a checkout session,
-a subscription, a pack order, a charge). Everything else is stored as **ignorado, "No es de BillingSoft"**:
-no payment, no wait, no alert. Diagnóstico shows how many in an informational line ("evento(s) de otro
-producto ignorados") and they do not count as BillingSoft's own traffic.
-
-- **Pilloto does not need to tag anything for this to work.** It only has to keep its own endpoint and
-  secret. It should apply the same rule on its side (tag its objects, ignore what is not tagged).
 - **A HandyPay outage never makes BillingSoft discard a payment.** When the subscription behind an invoice
   cannot be looked up (timeout, 5xx), the event is retried; it is set aside only when HandyPay answers and
-  the subscription is not ours. A subscription HandyPay answers 404 for waits, as before.
-- **Disputes and refunds** for a payment BillingSoft never recorded are ignored too (they used to alert).
-  A dispute of one of our own payments still alerts. HandyPay also reports disputes in its portal and by
-  email to the merchant, so a dispute is never visible only here.
-- **Do not register Pilloto's endpoint on BillingSoft's URL**: two endpoints on one URL deliver every event
-  twice (`handypay:register-webhook` already refuses a duplicate URL).
-- **Money**: both products settle into one HandyPay balance and one payout. Reconcile by `source`; fees and
-  payout dates are the account's, not per product.
-- **Statement descriptor**: it is set on the account (step 6.2), so Pilloto's customers will see
-  `BILLINGSOFT` on their card statement unless HandyPay can set one per product: ask (below).
+  the subscription is not ours. A subscription HandyPay answers 404 for waits.
+- **Disputes and refunds** for a payment BillingSoft never recorded are ignored too. A dispute of one of our
+  own payments alerts. HandyPay also reports disputes in its portal and by email to the merchant.
 
 ## Step 7: Switch HandyPay on in Render
 
@@ -206,10 +192,8 @@ e-CF issued for each payment is a **real fiscal document** sent to DGII.
    `customer.subscription.updated`.
 5. Retry schedule for a declined renewal, the statuses it passes through and when it is canceled.
 6. Can events be listed or redelivered?
-7. The account is shared by two products with their own API keys. Is a webhook endpoint delivered the
-   events of **every** key of the merchant, or only of the key that registered it? Can an endpoint be
-   limited to a key or to metadata?
-8. Can the statement descriptor and branding be set per product, key or checkout, instead of per account?
+7. Can the payouts of an account, with the payments and fees each one covers, be read through the API or
+   announced by a webhook? The portal shows them; the API has no endpoint for them.
 
 ## What I could not verify before this runbook
 

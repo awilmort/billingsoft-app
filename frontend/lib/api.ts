@@ -479,7 +479,7 @@ export const api = {
   /** Where to send the money and the receipt when paying by transfer; whether it is offered. */
   transferInstructions: () =>
     sendForJson('/subscription/transfer', transferInstructionsResponseSchema),
-  /** What subscribing to a plan by transfer costs: the price and ITBIS, no card fee. */
+  /** What subscribing to a plan by transfer costs: the price and ITBIS. */
   transferQuote: (query: { plan?: string; billingInterval?: string }) =>
     sendForJson(`/subscription/transfer/quote${queryOf(query)}`, transferQuoteResponseSchema),
   /** Subscribes to the plan to pay by transfer, and says the first payment was made. */

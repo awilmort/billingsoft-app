@@ -28,9 +28,8 @@ type Method = 'card' | 'transfer';
 
 /**
  * What subscribing to a plan comes to, said before anything is charged, and how it is paid: by card
- * (the price, the card processor's fee, ITBIS, when the card is charged and the day it renews, the
- * card entered on the processor's own page) or by bank transfer (the price and ITBIS, where to send
- * the money and the receipt). Either is offered when it is on: the card when the payment processor
+ * (when the card is charged and the day it renews, the card entered on the processor's own page) or
+ * by bank transfer (where to send the money and the receipt), for the same price and ITBIS. Either is offered when it is on: the card when the payment processor
  * is, the transfer when the billing settings say where to pay. Subscribing again to the plan it
  * already paid for by card (to confirm a new price, or to resume a renewal that was stopped) charges
  * nothing until the term it paid ends; changing plan charges the full price of the new one now and

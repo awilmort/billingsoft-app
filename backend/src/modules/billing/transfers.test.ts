@@ -13,7 +13,12 @@ import type { Express } from 'express';
 import { Types } from 'mongoose';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { TestClock, TestOutbox } from '../../../test/app';
-import { authorizeSequences, billingOrganization, billingTestApp } from '../../../test/billing';
+import {
+  authorizeSequences,
+  billingOrganization,
+  billingTestApp,
+  setTestPrices,
+} from '../../../test/billing';
 import { dashboardUser, type DashboardUser } from '../../../test/dashboard';
 import { useTestDatabase } from '../../../test/database';
 import { FakeHandyPay } from '../../../test/fakeHandyPay';
@@ -44,6 +49,7 @@ let customerId: Types.ObjectId;
 let customer: DashboardUser;
 
 beforeEach(async () => {
+  await setTestPrices();
   provider = new FakeHandyPay();
   const context = billingTestApp(
     { DGII_DIRECTORY_RNC: ISSUER_RNC, HANDYPAY_WEBHOOK_SECRET: 'whsec_transfers' },

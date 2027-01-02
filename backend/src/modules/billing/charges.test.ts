@@ -9,7 +9,12 @@ import type { Express } from 'express';
 import { Types } from 'mongoose';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { buildTestApp, type TestClock, type TestOutbox } from '../../../test/app';
-import { billingOrganization, billingTestApp, chargeItbis } from '../../../test/billing';
+import {
+  billingOrganization,
+  billingTestApp,
+  chargeItbis,
+  setTestPrices,
+} from '../../../test/billing';
 import { useTestDatabase } from '../../../test/database';
 import { addMembership, createRole, createUser } from '../../../test/fixtures';
 import { operatorClient, type OperatorClient } from '../../../test/operator';
@@ -36,6 +41,7 @@ const TODAY = new Date('2026-11-13T15:00:00Z');
 const STARTED_TODAY = '2026-11-13T12:00:00Z';
 
 beforeEach(async () => {
+  await setTestPrices();
   rncs = 0;
   ({ app, outbox, clock } = buildTestApp({}, { DGII_DIRECTORY_RNC: ISSUER_RNC }));
   clock.advance(TODAY.getTime() - clock.now().getTime());

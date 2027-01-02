@@ -27,8 +27,8 @@ let beta: Types.ObjectId;
 beforeEach(async () => {
   now = new Date('2026-10-22T12:00:00Z');
   checks = createFleetChecks({ logger, now: () => now });
-  alfa = await createOrganization('131000001', 'Alfa SRL');
-  beta = await createOrganization('131000002', 'Beta SRL');
+  alfa = await createOrganization('131000001', 'Alfa SRL', { ambiente: 'ecf' });
+  beta = await createOrganization('131000002', 'Beta SRL', { ambiente: 'ecf' });
 });
 
 describe('sequence alerts', () => {
@@ -80,6 +80,14 @@ describe('sequence alerts', () => {
     await runWithTenant(alfa, () =>
       sequences().record({ documentType: '32', rangeStart: 11, rangeEnd: 1_010 }),
     );
+    expect(await checks.sequenceAlerts()).toEqual([]);
+  });
+
+  it('leaves out Organizations not in production', async () => {
+    const testing = await createOrganization('131000003', 'Gamma SRL');
+    await record(testing, 10);
+    await use(testing, 10);
+
     expect(await checks.sequenceAlerts()).toEqual([]);
   });
 
@@ -137,6 +145,13 @@ describe('certificate alerts', () => {
     expect(await checks.certificateAlerts()).toMatchObject([
       { severity: 'critical', title: 'El certificado de Alfa SRL está vencido' },
     ]);
+  });
+
+  it('leaves out Organizations not in production', async () => {
+    const validTo = await upload(await createOrganization('131000003', 'Gamma SRL'));
+    now = new Date(validTo.getTime() + DAY);
+
+    expect(await checks.certificateAlerts()).toEqual([]);
   });
 
   it('reports each Organization on its own certificate', async () => {

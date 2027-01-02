@@ -202,8 +202,8 @@ export function createSequences({ logger, now, events }: SequencesDependencies) 
 
   /**
    * Warns, once, when an allocation leaves its range low (`LOW_SEQUENCE_SHARE`) and when it takes
-   * the last number. Called once the document is stored. The warning is a log event until Phase 11
-   * delivers `sequence.low` to the Organization.
+   * the last number: in the log and to the Organization's webhook (`sequence.low`). Called once the
+   * document is stored. Its users' e-mail is `sequenceNotices.ts`'s.
    */
   function reportLevel({ sequence, number, encf }: Allocation): void {
     const remaining = remainingAfter(sequence, number);

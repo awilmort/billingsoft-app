@@ -64,7 +64,7 @@ export const PRICE_CHANGE_MIN_NOTICE_DAYS = 30;
  * The version of the terms and conditions an Organization accepts, named by the day it took effect.
  * Changing the text changes this, and every Organization is asked to accept again.
  */
-export const TERMS_VERSION = '2026-11-29';
+export const TERMS_VERSION = '2027-01-01';
 
 /** What a person agrees to by ticking the box: it must be `true`. */
 export const acceptTermsSchema = z.literal(true, {
@@ -73,13 +73,13 @@ export const acceptTermsSchema = z.literal(true, {
 
 /** One line of what a card payment comes to. */
 export const quoteLineSchema = z.object({
-  kind: z.enum(['plan', 'pack', 'fee']),
+  kind: z.enum(['plan', 'pack']),
   description: z.string(),
   /** Net, before ITBIS. */
   amount: z.number(),
 });
 
-/** What a card payment comes to: the product, the fee the card processor charges, ITBIS and the total. */
+/** What a card payment comes to: the product, ITBIS and the total. */
 export const quoteSchema = z.object({
   lines: z.array(quoteLineSchema),
   subtotal: z.number(),

@@ -12,6 +12,7 @@ import {
   BILLING_SETTINGS_KEY,
   BillingSettingsModel,
 } from '../src/modules/billing/billingSettings.model';
+import { PlanPrice } from '../src/modules/billing/planPrice.model';
 
 /** The customer every billing Organization starts with. */
 export const HOTEL = {
@@ -77,6 +78,21 @@ export async function billingOrganization(
     admin,
     customerId: customerResponseSchema.parse(customer.body).customer.id,
   };
+}
+
+/**
+ * A price list of its own, so a test about what is charged states its amounts and does not follow
+ * the prices BillingSoft publishes.
+ */
+export async function setTestPrices() {
+  await PlanPrice.insertMany([
+    { plan: 'essential', monthlyPrice: 475 },
+    { plan: 'pro', monthlyPrice: 800 },
+    { plan: 'max', monthlyPrice: 1500 },
+    { plan: 'business', monthlyPrice: 4500 },
+    { plan: 'scale', monthlyPrice: 10_000 },
+    { plan: 'partner', monthlyPrice: 1500 },
+  ]);
 }
 
 /**

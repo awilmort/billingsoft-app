@@ -13,6 +13,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import {
   billingOrganization,
   billingTestApp,
+  setTestPrices,
   startPlanOn,
   type BillingTestApp,
 } from '../../../test/billing';
@@ -34,6 +35,7 @@ let templateId: string;
 let customers = 0;
 
 beforeEach(async () => {
+  await setTestPrices();
   customers = 0;
   context = billingTestApp();
   ({ app } = context);

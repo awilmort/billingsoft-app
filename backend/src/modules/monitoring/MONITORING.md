@@ -17,16 +17,27 @@ cannot tell them.
 | `certificates` | An active certificate expires within 30 days (critical within 7 days) or has expired             | warning / critical     | every 15 min |
 | `webhooks`     | 25% or more of the last 24 hours' ended webhook deliveries failed for good (10 minimum)          | warning                | every 15 min |
 
+`sequences` and `certificates` are customers' own affairs (`isCustomerAlertSource`), checked only for
+Organizations in production. Nothing is wrong with BillingSoft, so they are listed on the console for
+support and never e-mailed to the operators nor logged as errors. Who is told instead:
+
+| Customer             | e-NCF ranges (`sequences/sequenceNotices.ts`, hourly)                                                | Certificate (`certificates/expiryWarnings.ts`)   |
+| -------------------- | ---------------------------------------------------------------------------------------------------- | ------------------------------------------------ |
+| BillingSoft's own    | E-mail: low, used up, 30/14/7/1 days before the last range expires, expired                          | E-mail: 60/30/14/7/1 days before, expired        |
+| A partner's customer | Never an e-mail (the partner's service is white-label). Webhook: `sequence.low`, `sequence.expiring` | Never an e-mail. Webhook: `certificate.expiring` |
+
+The webhook is the one registered for that customer. A partner that registered none is not told.
+
 Thresholds are constants at the top of `probes.ts`, `requestMetrics.ts` and `fleetChecks.ts`, each
 with its reason. The API latency limit is generous because issuing a document waits for DGII.
 
 ## How an operator is told
 
-`alerts.ts` stores every condition (`OperationalAlert`, one per key) and e-mails
+`alerts.ts` stores every condition (`OperationalAlert`, one per key) and, for the platform's own, e-mails
 `OPERATIONS_ALERT_EMAIL` (required in production) when it appears, when it gets worse, every 6 hours
 while it persists, and when it clears. The same events are logged (`error` for critical), so Render's
 log alerts can be pointed at them too. The admin console's _Monitoreo_ page shows the open and
-recently resolved alerts, each service's last probe, the month's availability and the API traffic.
+recently resolved alerts, the customers' own affairs in a section apart, each service's last probe, the month's availability and the API traffic.
 
 Monitoring runs only when `NODE_ENV=production` (a development machine has nothing to alert on).
 
@@ -59,5 +70,5 @@ page may promise a figure before the owner decides to; `COMPLIANCE_CHECKLIST.md`
 - **Per-instance traffic.** The API's error rate and latency are kept in memory per instance. One
   instance runs today; with several, each judges only its own requests.
 - **Alert fatigue controls.** There is no acknowledge or snooze; an Organization that used up a
-  range it will never use again keeps its sequence alert open until it records a new range or
+  range it will never use again stays on the console's customer list until it records a new range or
   is deactivated.

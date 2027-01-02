@@ -16,6 +16,7 @@ import {
   billingOrganization,
   billingTestApp,
   chargeItbis,
+  setTestPrices,
 } from '../../../test/billing';
 import { useTestDatabase } from '../../../test/database';
 import { operatorClient, type OperatorClient } from '../../../test/operator';
@@ -59,6 +60,7 @@ const paid = async (amount: number, extra: Record<string, unknown> = {}) => {
 };
 
 beforeEach(async () => {
+  await setTestPrices();
   const context = billingTestApp({ DGII_DIRECTORY_RNC: ISSUER_RNC });
   ({ app, clock, outbox } = context);
   clock.advance(TODAY.getTime() - clock.now().getTime());

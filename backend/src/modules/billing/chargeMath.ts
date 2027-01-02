@@ -5,7 +5,7 @@ import type { BillingTax } from '@billingsoft/shared';
  * charge.
  */
 
-/** What the fee a card payment carries is called, on a charge and on the e-CF: the customer pays it. */
+/** What the fee is called on the e-CF of a payment whose link charged it apart. */
 export const CARD_FEE_DESCRIPTION = 'Cargo por procesamiento de pago con tarjeta';
 
 export const toCents = (amount: number): number => Math.round((amount + Number.EPSILON) * 100);

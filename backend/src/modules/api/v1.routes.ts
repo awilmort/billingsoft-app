@@ -57,6 +57,7 @@ import type { Partners } from '../partners/partners.service';
 import { currentPrices } from '../billing/planPrices';
 import { statementHandlers } from '../partners/statement.routes';
 import type { PartnerStatementService } from '../partners/statement.service';
+import type { incomeHandlers } from '../billing/income.routes';
 import { subscriptionHandlers } from '../subscriptions/subscriptions.routes';
 import type { Subscriptions } from '../subscriptions/subscriptions.service';
 import { receivedHandlers } from '../receiving/received.routes';
@@ -93,6 +94,7 @@ export interface V1Dependencies {
   embed: ReturnType<typeof embedHandlers>;
   statements: Pick<PartnerStatementService, 'current'>;
   subscriptions: Pick<Subscriptions, 'current'>;
+  income: ReturnType<typeof incomeHandlers>;
   now: () => Date;
 }
 
@@ -123,6 +125,7 @@ export function v1Router({
   embed,
   statements,
   subscriptions,
+  income,
   now,
 }: V1Dependencies): Router {
   const router = Router();
@@ -319,6 +322,7 @@ export function v1Router({
   router.get('/partner/link-requests/:id', requirePartner, links.get);
   router.delete('/partner/link-requests/:id', requirePartner, links.cancel);
   router.get('/partner/statement', requirePartner, statementHandlers(statements).get);
+  router.get('/own/payments', ...income.list);
 
   router.get('/config/test', async (_req, res) => {
     const organization = await Organization.findById(currentOrganizationId('Checking the API key'));

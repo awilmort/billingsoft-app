@@ -118,16 +118,16 @@ describe('SignupForm', () => {
       (option) => option.text,
     );
     expect(plans).toEqual([
-      'Esencial · RD$475/mes',
-      'Pro · RD$800/mes',
-      'Max · RD$1,500/mes',
-      'Business · RD$4,500/mes',
-      'Scale · RD$10,000/mes',
+      'Esencial · RD$530/mes',
+      'Pro · RD$870/mes',
+      'Max · RD$1,610/mes',
+      'Business · RD$4,760/mes',
+      'Scale · RD$10,550/mes',
     ]);
     const intervals = Array.from(
       (screen.getByLabelText(/Pago al terminar/) as HTMLSelectElement).options,
     ).map((option) => option.text);
-    expect(intervals).toEqual(['Mensual · RD$800', 'Anual · RD$8,640']);
+    expect(intervals).toEqual(['Mensual · RD$870', 'Anual · RD$9,396']);
   });
 
   it('creates the trial and tells the person where the link to choose a password went', async () => {

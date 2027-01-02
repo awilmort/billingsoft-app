@@ -10,6 +10,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import {
   billingOrganization,
   billingTestApp,
+  setTestPrices,
   startPlanOn,
   type BillingTestApp,
 } from '../../../test/billing';
@@ -32,6 +33,7 @@ let admin: DashboardUser;
 let operator: OperatorClient;
 
 beforeEach(async () => {
+  await setTestPrices();
   context = billingTestApp();
   ({ organizationId, admin } = await billingOrganization(context, '131000001'));
   await BillingSettingsModel.create({ notifyEmail: NOTIFY });

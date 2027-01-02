@@ -1,4 +1,4 @@
-import type { AlertSeverity, AlertSource } from '@billingsoft/shared';
+import { isCustomerAlertSource, type AlertSeverity, type AlertSource } from '@billingsoft/shared';
 import { mongo } from 'mongoose';
 import type { EmailSender } from '../../lib/email';
 import type { Logger } from '../../lib/logger';
@@ -30,7 +30,8 @@ export interface AlertsDependencies {
  * e-mail and an error-level log line when a condition appears, again when it gets worse or is still
  * there after `ALERT_REMINDER_MS`, and once more when it clears. The alerts are stored, so a
  * restart or a second instance neither repeats them nor forgets them, and the admin console lists
- * them.
+ * them. Those about one customer's own affairs (`isCustomerAlertSource`) are only stored for the
+ * console: neither e-mailed nor logged as errors.
  */
 export function createAlerts({ emailSender, recipient, logger, now }: AlertsDependencies) {
   async function notify(alert: Alert & { source: AlertSource }): Promise<void> {
@@ -93,7 +94,7 @@ export function createAlerts({ emailSender, recipient, logger, now }: AlertsDepe
         }
       }
     }
-    await notify({ ...alert, source });
+    if (!isCustomerAlertSource(source)) await notify({ ...alert, source });
   }
 
   async function resolve(key: string): Promise<void> {
@@ -101,7 +102,7 @@ export function createAlerts({ emailSender, recipient, logger, now }: AlertsDepe
       { key, status: 'open' },
       { $set: { status: 'resolved', resolvedAt: now() } },
     );
-    if (!alert) return;
+    if (!alert || isCustomerAlertSource(alert.source)) return;
     logger.info({ alert: key, source: alert.source }, `Resolved: ${alert.title}`);
     try {
       await emailSender.send({
@@ -117,7 +118,7 @@ export function createAlerts({ emailSender, recipient, logger, now }: AlertsDepe
   return {
     /**
      * Records the result of checking `source` as a whole: `active` are the conditions found now.
-     * Opens the new ones, reminds of those that persist, resolves the ones that cleared.
+     * Opens the new ones, reminds the operators of those that persist, resolves the ones that cleared.
      */
     async reconcile(source: AlertSource, active: Alert[]): Promise<void> {
       const keys = active.map((alert) => alert.key);

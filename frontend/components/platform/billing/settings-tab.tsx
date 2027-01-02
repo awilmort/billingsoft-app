@@ -107,31 +107,6 @@ function SettingsForm({ data }: { data: BillingSettingsResponse }) {
           onChange={(event) => setForm({ ...form, receiptPhone: event.target.value })}
           error={fieldErrors.receiptPhone}
         />
-        <div className="grid gap-4 sm:grid-cols-2">
-          <FormField
-            label={t('cardFeePercent')}
-            type="number"
-            inputMode="decimal"
-            min="0"
-            max="20"
-            step="0.01"
-            value={String(form.cardFeePercent)}
-            onChange={(event) => setForm({ ...form, cardFeePercent: Number(event.target.value) })}
-            error={fieldErrors.cardFeePercent}
-          />
-          <FormField
-            label={t('cardFeeFixed')}
-            type="number"
-            inputMode="decimal"
-            min="0"
-            max="1000"
-            step="0.01"
-            value={String(form.cardFeeFixed)}
-            onChange={(event) => setForm({ ...form, cardFeeFixed: Number(event.target.value) })}
-            error={fieldErrors.cardFeeFixed}
-          />
-        </div>
-        <p className="-mt-3 text-sm text-muted-foreground">{t('cardFeeHelp')}</p>
         <p className="text-sm text-muted-foreground">{t('ecfNote')}</p>
         <FormError error={error} />
         {saved && (

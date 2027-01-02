@@ -99,8 +99,8 @@ describe('operations alerts reach the operators', () => {
     ]);
   });
 
-  it('a near-exhausted sequence alerts them, and a new range resolves it', async () => {
-    const organizationId = await createOrganization('131000001', 'Alfa SRL');
+  it('a customer’s near-exhausted sequence is listed, not e-mailed, until a new range resolves it', async () => {
+    const organizationId = await createOrganization('131000001', 'Alfa SRL', { ambiente: 'ecf' });
     const sequences = createSequences({ logger, now: () => now });
     await runWithTenant(organizationId, async () => {
       await sequences.record({ documentType: '32', rangeStart: 1, rangeEnd: 1_000 });
@@ -109,24 +109,25 @@ describe('operations alerts reach the operators', () => {
 
     await monitoring.runFleetChecks();
 
-    expect(outbox.messages).toEqual([
-      expect.objectContaining({
-        to: TEST_OPERATIONS_INBOX,
-        subject: '[BillingSoft aviso] Quedan pocos números e-NCF de tipo 32 para Alfa SRL',
-      }),
+    expect((await monitoring.snapshot()).alerts).toMatchObject([
+      {
+        source: 'sequences',
+        severity: 'warning',
+        title: 'Quedan pocos números e-NCF de tipo 32 para Alfa SRL',
+      },
     ]);
 
     await runWithTenant(organizationId, () =>
       sequences.record({ documentType: '32', rangeStart: 1_001, rangeEnd: 2_000 }),
     );
     await monitoring.runFleetChecks();
-    expect(subjects().at(-1)).toBe(
-      '[BillingSoft resuelto] Quedan pocos números e-NCF de tipo 32 para Alfa SRL',
-    );
+    // Gone from both lists: the resolved one is for the platform's own problems.
+    expect(await monitoring.snapshot()).toMatchObject({ alerts: [], resolved: [] });
+    expect(outbox.messages).toEqual([]);
   });
 
-  it('a soon-to-expire certificate alerts them', async () => {
-    const organizationId = await createOrganization('131000001', 'Alfa SRL');
+  it('a customer’s soon-to-expire certificate is listed, not e-mailed', async () => {
+    const organizationId = await createOrganization('131000001', 'Alfa SRL', { ambiente: 'ecf' });
     const custody = createCertificateCustody({
       dataKeys: new LocalDataKeys(),
       logger,
@@ -144,12 +145,10 @@ describe('operations alerts reach the operators', () => {
 
     await monitoring.runFleetChecks();
 
-    expect(outbox.messages).toEqual([
-      expect.objectContaining({
-        to: TEST_OPERATIONS_INBOX,
-        subject: '[BillingSoft aviso] El certificado de Alfa SRL vence en 20 días',
-      }),
+    expect((await monitoring.snapshot()).alerts).toMatchObject([
+      { source: 'certificates', title: 'El certificado de Alfa SRL vence en 20 días' },
     ]);
+    expect(outbox.messages).toEqual([]);
   });
 
   it('a surge of server errors alerts them', async () => {
@@ -161,7 +160,7 @@ describe('operations alerts reach the operators', () => {
   });
 
   it('a check that cannot run leaves its alerts open instead of resolving them', async () => {
-    const organizationId = await createOrganization('131000001', 'Alfa SRL');
+    const organizationId = await createOrganization('131000001', 'Alfa SRL', { ambiente: 'ecf' });
     const sequences = createSequences({ logger, now: () => now });
     await runWithTenant(organizationId, async () => {
       await sequences.record({ documentType: '32', rangeStart: 1, rangeEnd: 10 });
@@ -177,7 +176,6 @@ describe('operations alerts reach the operators', () => {
     failing.mockRestore();
 
     expect(await OperationalAlertRecord.countDocuments({ status: 'open' })).toBe(1);
-    expect(outbox.messages).toHaveLength(1);
   });
 });
 

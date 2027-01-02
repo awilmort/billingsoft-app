@@ -27,6 +27,7 @@ import { createPayments } from '../modules/billing/payments.service';
 import { createPriceChanges } from '../modules/billing/priceChanges.service';
 import { createCollections } from '../modules/collections/collections.service';
 import type { CollectionProvider } from '../modules/collections/provider';
+import { createSequenceNotices } from '../modules/sequences/sequenceNotices';
 import { createSequences } from '../modules/sequences/sequences.service';
 import {
   createDirectory,
@@ -69,6 +70,8 @@ export const COLLECTIONS_HEALTH_INTERVAL_MS = 24 * 60 * 60_000;
 export const PRICE_CHANGES_INTERVAL_MS = 60 * 60_000;
 /** How often the job looks for certificates due an expiry warning e-mail. */
 export const EXPIRY_WARNING_INTERVAL_MS = 6 * 60 * 60_000;
+/** How often the job looks for e-NCF ranges running out or expiring, to tell their Organizations. */
+export const SEQUENCE_NOTICE_INTERVAL_MS = 60 * 60_000;
 
 export type BackgroundJobsConfig = Pick<
   Env,
@@ -166,6 +169,13 @@ export function startBackgroundJobs(
 
   // The automated certification sends the test sets with the wizard's own engine.
   const sequences = createSequences({ logger, now, events: webhooks });
+  const sequenceNotices = createSequenceNotices({
+    sequences,
+    emailSender,
+    events: webhooks,
+    logger,
+    now,
+  });
   const ecfSigning = createEcfSigning({ custody, now });
   const issuing = createIssuing({ sequences, ecfSigning, logger, now });
   const invoicing = createInvoicing({ issuing, contingencies, transmission, logger, now });
@@ -213,6 +223,10 @@ export function startBackgroundJobs(
       { name: 'certificate-expiry', intervalMs: EXPIRY_WARNING_INTERVAL_MS, logger },
       () => expiryWarnings.sendDue(),
     ),
+    runPeriodically(
+      { name: 'sequence-notices', intervalMs: SEQUENCE_NOTICE_INTERVAL_MS, logger },
+      () => sequenceNotices.sendDue(),
+    ),
   ];
 
   const directoryRnc = config.DGII_DIRECTORY_RNC;
@@ -230,7 +244,15 @@ export function startBackgroundJobs(
   const billingOrigin = billing?.appOrigin ?? handypay?.appOrigin;
   const issuer = createIssuerResolver({ rnc: directoryRnc, logger, now });
   const payments = billingOrigin
-    ? createPayments({ logger, now, emailSender, appOrigin: billingOrigin, issuer, invoicing })
+    ? createPayments({
+        logger,
+        now,
+        emailSender,
+        appOrigin: billingOrigin,
+        issuer,
+        invoicing,
+        events: webhooks,
+      })
     : undefined;
 
   if (billing && payments) {

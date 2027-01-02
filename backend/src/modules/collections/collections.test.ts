@@ -95,9 +95,8 @@ const invoicePaid = (cents: number, extra: Record<string, unknown> = {}) => ({
   ...extra,
 });
 
-const FEE = { percent: 4.9, fixed: 24 };
-/** What the Pro plan costs by card: its price, the processor's fee, ITBIS. */
-const PRO = cardQuote({ kind: 'plan', description: 'Plan Pro', amount: 800 }, 'itbis18', FEE);
+/** What the Pro plan costs: its price and ITBIS. */
+const PRO = cardQuote({ kind: 'plan', description: 'Plan Pro', amount: 870 }, 'itbis18');
 const PRO_CENTS = Math.round(PRO.total * 100);
 
 const DAY = 24 * 60 * 60_000;
@@ -484,7 +483,7 @@ describe('a HandyPay account shared with another product', () => {
 });
 
 describe('subscribing', () => {
-  it('quotes the plan, the processor’s fee and ITBIS, and the day it renews', async () => {
+  it('quotes the plan and ITBIS, and the day it renews', async () => {
     const res = await customer.get('/subscription/payment-method/quote');
 
     expect(res.status).toBe(200);
@@ -497,7 +496,7 @@ describe('subscribing', () => {
     });
     const quote = checkoutQuoteResponseSchema.parse(res.body).quote;
     expect(quote.total).toBe(PRO.total);
-    expect(quote.lines.map((line) => line.kind)).toEqual(['plan', 'fee']);
+    expect(quote.lines.map((line) => line.kind)).toEqual(['plan']);
   });
 
   it('needs the terms accepted, and keeps who accepted them, when and from where', async () => {
@@ -531,6 +530,36 @@ describe('subscribing', () => {
     });
   });
 
+  it('keeps charging a subscription agreed with the card’s fee apart what its customer agreed', async () => {
+    await subscribe();
+    const lines = [
+      { kind: 'plan', description: 'Plan Pro', amount: 800 },
+      { kind: 'fee', description: 'Cargo por procesamiento de pago con tarjeta', amount: 66.45 },
+    ];
+    const total = 1022.41; // (800 + 66.45) with its ITBIS
+    await CollectionMandate.updateOne(
+      { organizationId: customerId },
+      {
+        $set: {
+          amount: total,
+          'snapshot.monthlyPrice': 800,
+          'snapshot.lines': lines,
+          'snapshot.subtotal': 866.45,
+          'snapshot.itbis': 155.96,
+          'snapshot.total': total,
+        },
+      },
+    );
+
+    await deliver('invoice.paid', invoicePaid(Math.round(total * 100)));
+
+    const [payment] = await payments();
+    expect(payment).toMatchObject({ amount: total, method: 'card' });
+    const charge = await BillingCharge.findById(payment!.chargeId);
+    expect(charge).toMatchObject({ status: 'paid', total });
+    expect(charge!.lines.map((line) => line.kind)).toEqual(['plan', 'fee']);
+  });
+
   it('starts the paid term the day it is paid, ends the trial, and issues the e-CF for what the card paid', async () => {
     await subscribe();
 
@@ -541,7 +570,7 @@ describe('subscribing', () => {
     expect(payment!.ecf?.encf).toMatch(/^E31/);
     const charge = await BillingCharge.findById(payment!.chargeId);
     expect(charge).toMatchObject({ kind: 'subscription', status: 'paid', total: PRO.total });
-    expect(charge!.lines.map((line) => line.kind)).toEqual(['plan', 'fee']);
+    expect(charge!.lines.map((line) => line.kind)).toEqual(['plan']);
     expect(charge!.lines[0]!.description).toContain('del 13/11/2026 al 12/12/2026');
 
     const org = await organization();
@@ -1022,7 +1051,7 @@ describe('changing plan', () => {
 
   it('is a new subscription charged in full from today, with its cycle starting today', async () => {
     await paid();
-    const max = cardQuote({ kind: 'plan', description: 'Plan Max', amount: 1500 }, 'itbis18', FEE);
+    const max = cardQuote({ kind: 'plan', description: 'Plan Max', amount: 1610 }, 'itbis18');
 
     const { input, subscriptionId } = await subscribe({ plan: 'max' });
     expect(input.amountCents).toBe(Math.round(max.total * 100));
@@ -1156,7 +1185,7 @@ describe('the price an Organization is charged', () => {
 
   it('is the price list’s for another interval or another plan: that is a new contract', async () => {
     expect(planLine(await quoteOf('plan=pro&billingInterval=annual'))).toBe(9720);
-    expect(planLine(await quoteOf('plan=max&billingInterval=monthly'))).toBe(1500);
+    expect(planLine(await quoteOf('plan=max&billingInterval=monthly'))).toBe(1610);
   });
 
   it('can still be paid when the contract is above what the list charges now and a discount equals the list price', async () => {
@@ -1224,21 +1253,20 @@ describe('buying transactions', () => {
     await subscribe();
     await deliver('invoice.paid', invoicePaid(PRO_CENTS));
   };
-  // The Pro plan: 1,000 transactions for RD$800, so one more costs 800 × 3 ÷ 1,000.
+  // The Pro plan: 1,000 transactions for RD$870, so one more costs 870 × 3 ÷ 1,000.
   const pack = (quantity: number) =>
     cardQuote(
-      { kind: 'pack', description: 'Pack', amount: Math.round(quantity * 2.4 * 100) / 100 },
+      { kind: 'pack', description: 'Pack', amount: Math.round(quantity * 2.61 * 100) / 100 },
       'itbis18',
-      FEE,
     );
 
-  it('quotes the price of one transaction, the fee, ITBIS and the total', async () => {
+  it('quotes the price of one transaction, ITBIS and the total', async () => {
     await subscribed();
 
     const res = await customer.get('/subscription/packs/quote?quantity=100');
 
     expect(res.status).toBe(200);
-    expect(res.body).toMatchObject({ quantity: 100, unitPrice: 2.4 });
+    expect(res.body).toMatchObject({ quantity: 100, unitPrice: 2.61 });
     expect(packQuoteResponseSchema.parse(res.body).quote.total).toBe(pack(100).total);
   });
 
@@ -1300,7 +1328,7 @@ describe('buying transactions', () => {
       total: pack(100).total,
       pack: { transactions: 100 },
     });
-    expect(charge!.lines.map((line) => line.kind)).toEqual(['pack', 'fee']);
+    expect(charge!.lines.map((line) => line.kind)).toEqual(['pack']);
     expect(await PackOrder.findOne()).toMatchObject({ status: 'paid' });
     expect(await payments()).toHaveLength(2); // the subscription's and the pack's
     expect(outbox.messages.some((m) => /adicionales están listas/.test(m.subject))).toBe(true);
@@ -1813,19 +1841,33 @@ describe('paying one charge with a link', () => {
     });
   };
 
-  it('sends the Organization to HandyPay for what it owes and the card’s fee, which it pays, and records the charge as paid', async () => {
+  /** Delivers the payment of a link sent when the card's fee was charged on top of the balance. */
+  const payALinkWithFee = async (owed: number, amountCents = Math.round(owed * 100) + 11_800) =>
+    deliver('checkout.session.completed', {
+      id: 'cs_9',
+      mode: 'payment',
+      payment_status: 'paid',
+      amount_total: amountCents,
+      payment_intent: 'pi_link',
+      metadata: {
+        source: 'billingsoft',
+        kind: 'charge',
+        chargeId,
+        organizationId: String(partnerId),
+        cardFeeNetCents: '10000',
+        cardFeeGrossCents: '11800',
+      },
+    });
+
+  it('sends the Organization to HandyPay for what it owes, and records the charge as paid', async () => {
     const owed = await balance();
     const res = await partnerUser.post(`/subscription/charges/${chargeId}/pay`);
 
     expect(res.status).toBe(200);
     expect(providerLinkResponseSchema.parse(res.body).url).toMatch(/^https:\/\/pay\.test\/cs_/);
     const [checkout] = provider.paymentCheckouts;
-    const fee = checkout!.amountCents - Math.round(owed * 100);
-    // The processor keeps 4.9% of what is charged and RD$24: the fee line (before its ITBIS)
-    // covers exactly that.
-    expect(fee).toBeGreaterThan(0);
-    expect(Math.abs(fee / 1.18 - (checkout!.amountCents * 0.049 + 2400))).toBeLessThan(3);
     expect(checkout).toMatchObject({
+      amountCents: Math.round(owed * 100),
       currency: 'dop',
       metadata: { source: 'billingsoft', chargeId, organizationId: String(partnerId) },
     });
@@ -1834,29 +1876,45 @@ describe('paying one charge with a link', () => {
 
     const recorded = await BillingPayment.find({ chargeId });
     expect(recorded).toHaveLength(1);
-    expect(recorded[0]).toMatchObject({ provider: { paymentRef: 'pi_link' }, method: 'card' });
-    // What the card was charged is what was received; only the balance pays the charge.
-    expect(Math.round(recorded[0]!.amount * 100)).toBe(checkout!.amountCents);
-    expect(Math.round(recorded[0]!.cardFee!.gross * 100)).toBe(fee);
+    expect(recorded[0]).toMatchObject({
+      provider: { paymentRef: 'pi_link' },
+      method: 'card',
+      amount: owed,
+    });
+    expect(recorded[0]!.cardFee).toBeUndefined();
     expect(await BillingCharge.findById(chargeId)).toMatchObject({
       status: 'paid',
       paidAmount: owed,
       total: owed,
     });
-    // The e-CF carries the charge and the fee, and totals what the card was charged.
     const document = await runWithTenant(issuerId, () =>
       EcfDocument.findById(recorded[0]!.ecf!.documentId).lean(),
     );
-    expect(document!.xml).toContain('Cargo por procesamiento de pago con tarjeta');
-    expect(document!.xml).toContain(
-      `<MontoTotal>${(checkout!.amountCents / 100).toFixed(2)}</MontoTotal>`,
-    );
+    expect(document!.xml).toContain(`<MontoTotal>${owed.toFixed(2)}</MontoTotal>`);
   });
 
-  it('puts the fee back with the payment when it is refunded: the charge owes only its balance again', async () => {
+  it('takes the payment of a link that carried the card’s fee: the charge is paid and the e-CF names the fee', async () => {
     const owed = await balance();
-    await partnerUser.post(`/subscription/charges/${chargeId}/pay`);
-    await payTheLink();
+    await payALinkWithFee(owed);
+
+    const [payment] = await BillingPayment.find({ chargeId });
+    expect(payment!.amount).toBeCloseTo(owed + 118, 2);
+    expect(payment!.cardFee).toMatchObject({ net: 100, gross: 118 });
+    expect(await BillingCharge.findById(chargeId)).toMatchObject({
+      status: 'paid',
+      paidAmount: owed,
+      total: owed,
+    });
+    const document = await runWithTenant(issuerId, () =>
+      EcfDocument.findById(payment!.ecf!.documentId).lean(),
+    );
+    expect(document!.xml).toContain('Cargo por procesamiento de pago con tarjeta');
+    expect(document!.xml).toContain(`<MontoTotal>${(owed + 118).toFixed(2)}</MontoTotal>`);
+  });
+
+  it('puts the fee a payment carried back with it when it is refunded: the charge owes only its balance again', async () => {
+    const owed = await balance();
+    await payALinkWithFee(owed);
     const [payment] = await BillingPayment.find({ chargeId });
 
     await operator.post(`/billing/payments/${payment!.id}/reverse`, { reason: 'Reembolso' });
@@ -1868,27 +1926,12 @@ describe('paying one charge with a link', () => {
   });
 
   it('leaves what does not match its link for an operator: more than the balance and the fee it carried', async () => {
-    const owed = await balance();
-    await partnerUser.post(`/subscription/charges/${chargeId}/pay`);
-
-    await payTheLink(Math.round(owed * 100) + 1_000_000);
+    await payALinkWithFee(await balance(), 100_000_000);
 
     expect(await BillingPayment.find({ chargeId })).toHaveLength(0);
     expect(await ProviderEventModel.findOne({ eventId: 'evt_1' })).toMatchObject({
       status: 'unmatched',
     });
-  });
-
-  it('asks nothing for the fee when the processor charges none', async () => {
-    await BillingSettingsModel.updateOne({}, { cardFeePercent: 0, cardFeeFixed: 0 });
-    const owed = await balance();
-
-    await partnerUser.post(`/subscription/charges/${chargeId}/pay`);
-
-    expect(provider.paymentCheckouts[0]!.amountCents).toBe(Math.round(owed * 100));
-    expect(provider.paymentCheckouts[0]!.metadata.cardFeeGrossCents).toBeUndefined();
-    await payTheLink();
-    expect((await BillingPayment.findOne({ chargeId }))!.cardFee).toBeUndefined();
   });
 
   it('is only for the Organization’s own charge', async () => {
@@ -1924,7 +1967,7 @@ describe('a price change', () => {
     scale: 10_000,
     partner: 1600,
   };
-  const NEW_PRO = cardQuote({ kind: 'plan', description: 'Plan Pro', amount: 900 }, 'itbis18', FEE);
+  const NEW_PRO = cardQuote({ kind: 'plan', description: 'Plan Pro', amount: 900 }, 'itbis18');
   const NEW_CENTS = Math.round(NEW_PRO.total * 100);
 
   const priceChangesJob = () =>
@@ -2090,7 +2133,7 @@ describe('a price change', () => {
     expect(await notice()).toBeNull();
     clock.advance(37 * DAY);
     expect((await priceChangesJob().run()).applied).toBe(false);
-    expect((await currentPrices()).pro).toBe(800);
+    expect((await currentPrices()).pro).toBe(870);
   });
 
   it('is not shown to an Organization that has not paid: it subscribes at the new price', async () => {

@@ -50,16 +50,16 @@ describe('CustomPlanRequest', () => {
     show();
 
     expect((screen.getByLabelText('Transacciones al mes') as HTMLInputElement).value).toBe('30000');
-    expect(screen.getByText(/Costaría RD\$12,000 al mes/)).toBeDefined();
+    expect(screen.getByText(/Costaría RD\$12,660 al mes/)).toBeDefined();
     expect(screen.getByText(/más de 25[.,]000 transacciones al mes/)).toBeDefined();
   });
 
-  it('prices the size it is changed to: RD$2,000 for each step of 5,000', () => {
+  it('prices the size it is changed to: RD$2,110 for each step of 5,000', () => {
     show();
 
     fireEvent.change(screen.getByLabelText('Transacciones al mes'), { target: { value: '45000' } });
 
-    expect(screen.getByText(/Costaría RD\$18,000 al mes/)).toBeDefined();
+    expect(screen.getByText(/Costaría RD\$18,990 al mes/)).toBeDefined();
   });
 
   it('asks for the size, and says it was asked once the subscription says so', async () => {

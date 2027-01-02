@@ -105,7 +105,7 @@ export function createPriceChanges({
                   ? 'Cambia el precio de su plan'
                   : 'Confirme el nuevo precio de su plan',
               paragraphs: [
-                `A partir del ${dmy(change.effectiveOn)}, cada cobro de la suscripción de ${organization.razonSocial} será de ${pesos(notice.newTotal)} (hoy es de ${pesos(notice.currentTotal)}), con el cargo de la tarjeta incluido.`,
+                `A partir del ${dmy(change.effectiveOn)}, cada cobro de la suscripción de ${organization.razonSocial} será de ${pesos(notice.newTotal)} (hoy es de ${pesos(notice.currentTotal)}).`,
                 'Para continuar al nuevo precio, confírmelo desde su panel. No se le cobra nada hoy: la tarjeta se cobra el día en que vence lo que ya pagó, el mismo día de siempre.',
                 `Si no lo confirma, su suscripción actual no se renovará después del ${dmy(change.effectiveOn)}: terminará cuando venza lo que ya pagó y BillingSoft dejará de emitir comprobantes hasta que pague.`,
               ],

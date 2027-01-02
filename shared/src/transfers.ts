@@ -34,7 +34,7 @@ export const transferQuoteQuerySchema = z.object({
 export const transferQuoteResponseSchema = z.object({
   plan: offeredPlanIdSchema,
   billingInterval: billingIntervalSchema,
-  /** The plan's price and ITBIS: a transfer has no card fee. */
+  /** The plan's price and ITBIS, the same as by card. */
   quote: quoteSchema,
 });
 export type TransferQuoteResponse = z.infer<typeof transferQuoteResponseSchema>;

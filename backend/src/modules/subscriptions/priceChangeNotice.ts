@@ -1,19 +1,10 @@
-import type { BillingTax, PriceChangeNotice } from '@billingsoft/shared';
+import type { PriceChangeNotice } from '@billingsoft/shared';
 import { currentPrices, pricesOf } from '../billing/planPrices';
 import { scheduledPriceChange } from '../billing/priceChange.model';
 import { getBillingSettings } from '../billing/settings';
 import { planCheckout } from '../collections/checkoutPlan';
 import { CollectionMandate } from '../collections/collectionMandate.model';
 import type { OrganizationDocument } from '../../tenancy/organizationResolution';
-
-/** What the card fee and tax settings are, in the shape pricing wants. */
-export async function pricingSettings(): Promise<{
-  tax: BillingTax;
-  cardFee: { percent: number; fixed: number };
-}> {
-  const { tax, cardFeePercent, cardFeeFixed } = await getBillingSettings();
-  return { tax, cardFee: { percent: cardFeePercent, fixed: cardFeeFixed } };
-}
 
 /**
  * The price change a subscribed Organization has to deal with, if one is scheduled: what each of
@@ -28,8 +19,8 @@ export async function priceChangeNoticeOf(
   const change = await scheduledPriceChange();
   if (!change) return null;
 
-  const [settings, listPrices, live] = await Promise.all([
-    pricingSettings(),
+  const [{ tax }, listPrices, live] = await Promise.all([
+    getBillingSettings(),
     currentPrices(),
     CollectionMandate.find({
       organizationId: organization._id,
@@ -40,7 +31,7 @@ export async function priceChangeNoticeOf(
   const next = planCheckout(
     organization,
     { priceChange: { id: String(change._id), prices } },
-    settings,
+    tax,
     listPrices,
     now,
   );
@@ -51,7 +42,7 @@ export async function priceChangeNoticeOf(
   const old = live.find((mandate) => String(mandate.snapshot.priceChangeId) !== String(change._id));
   const current =
     old?.amount ??
-    planCheckout(organization, {}, settings, listPrices, now)?.quote.total ??
+    planCheckout(organization, {}, tax, listPrices, now)?.quote.total ??
     next.quote.total;
   return {
     id: String(change._id),

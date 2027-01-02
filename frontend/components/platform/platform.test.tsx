@@ -540,7 +540,7 @@ describe('OrganizationDetail', () => {
       show({ ...ORGANIZATION, plan: 'partner' });
 
       expect(await screen.findByText(/Esta organización es un socio/)).toBeDefined();
-      expect(screen.getByText(/RD\$1,500 al mes/)).toBeDefined();
+      expect(screen.getByText(/RD\$1,610 al mes/)).toBeDefined();
       expect(screen.getByText(/30% menos que el precio al público/)).toBeDefined();
     });
 
@@ -670,8 +670,8 @@ describe('OrganizationDetail', () => {
       expect(
         (within(custom).getByLabelText('Transacciones al mes') as HTMLInputElement).value,
       ).toBe('35000');
-      // 7 steps of RD$2,000.
-      expect(within(custom).getByText(/Vacío: el de la lista, RD\$14,000/)).toBeDefined();
+      // 7 steps of RD$2,110.
+      expect(within(custom).getByText(/Vacío: el de la lista, RD\$14,770/)).toBeDefined();
     });
 
     it('assigns the plan at the size, at the list’s price unless another is agreed', async () => {

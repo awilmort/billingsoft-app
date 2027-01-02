@@ -128,6 +128,29 @@ describe('MonitoringBoard', () => {
     expect(resolved.getByText('La disponibilidad del mes está en riesgo')).toBeDefined();
   });
 
+  it('lists customers’ own affairs apart from the platform’s alerts', async () => {
+    const customer = {
+      ...busy.alerts[0]!,
+      key: 'sequence:1:31',
+      source: 'sequences' as const,
+      title: 'Sin números e-NCF de tipo 31 para Alfa SRL',
+    };
+    stubApi({
+      '/api/platform/monitoring': { status: 200, body: { ...QUIET, alerts: [customer] } },
+    });
+    renderWithProviders(<MonitoringBoard />);
+
+    const customers = within(
+      (
+        await screen.findByRole('heading', {
+          name: 'Clientes con secuencias o certificados por atender (1)',
+        })
+      ).closest('section')!,
+    );
+    expect(customers.getByText(customer.title)).toBeDefined();
+    expect(screen.getByText('No hay alertas abiertas.')).toBeDefined();
+  });
+
   it('reports a failure to load', async () => {
     stubApi({ '/api/platform/monitoring': { status: 500 } });
     renderWithProviders(<MonitoringBoard />);

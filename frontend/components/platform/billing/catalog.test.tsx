@@ -301,8 +301,6 @@ describe('the settings', () => {
       notifyEmail: 'contabilidad@billingsoft.net',
       paymentInstructions: 'Banco Popular, cuenta 123',
       receiptPhone: '809-555-0100',
-      cardFeePercent: 4.9,
-      cardFeeFixed: 24,
     });
   });
 

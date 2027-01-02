@@ -15,7 +15,7 @@ describe('a plan that costs nothing', () => {
       isFreePlan({ ...pro, discount: { kind: 'percent', value: 100 } }, DEFAULT_MONTHLY_PRICES),
     ).toBe(true);
     expect(
-      isFreePlan({ ...pro, discount: { kind: 'amount', value: 800 } }, DEFAULT_MONTHLY_PRICES),
+      isFreePlan({ ...pro, discount: { kind: 'amount', value: 870 } }, DEFAULT_MONTHLY_PRICES),
     ).toBe(true);
     expect(
       isFreePlan({ ...pro, discount: { kind: 'amount', value: 5000 } }, DEFAULT_MONTHLY_PRICES),
@@ -33,7 +33,7 @@ describe('a plan that costs nothing', () => {
   });
 
   it('stops being free when the price list rises above an amount discount', () => {
-    const discount = { kind: 'amount', value: 800 } as const;
+    const discount = { kind: 'amount', value: 870 } as const;
 
     expect(isFreePlan({ ...pro, discount }, { ...DEFAULT_MONTHLY_PRICES, pro: 900 })).toBe(false);
   });

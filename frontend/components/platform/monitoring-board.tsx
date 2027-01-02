@@ -1,6 +1,6 @@
 'use client';
 
-import type { OperationalAlert } from '@billingsoft/shared';
+import { isCustomerAlertSource, type OperationalAlert } from '@billingsoft/shared';
 import { useQuery } from '@tanstack/react-query';
 import { useFormatter, useTranslations } from 'next-intl';
 import { QueryStatus } from '@/components/tenant/billing/loading';
@@ -41,6 +41,9 @@ export function MonitoringBoard() {
     queryFn: platformApi.monitoring,
     refetchInterval: REFRESH_MS,
   });
+  const alerts = monitoring.data?.alerts ?? [];
+  const platformAlerts = alerts.filter((alert) => !isCustomerAlertSource(alert.source));
+  const customerAlerts = alerts.filter((alert) => isCustomerAlertSource(alert.source));
   const percent = (share: number | null) =>
     share === null
       ? t('none')
@@ -61,11 +64,11 @@ export function MonitoringBoard() {
             <h2 id="alerts" className="font-semibold">
               {t('alertsTitle')}
             </h2>
-            {monitoring.data.alerts.length === 0 && (
+            {platformAlerts.length === 0 && (
               <p className="rounded-xl border bg-card p-6 text-muted-foreground">{t('noAlerts')}</p>
             )}
             <ul className="flex flex-col gap-3">
-              {monitoring.data.alerts.map((alert) => (
+              {platformAlerts.map((alert) => (
                 <AlertItem key={alert.key} alert={alert} />
               ))}
             </ul>
@@ -143,6 +146,20 @@ export function MonitoringBoard() {
                   : t('latency', { ms: Math.round(monitoring.data.traffic.p95Ms) })}
               </dd>
             </dl>
+          </section>
+
+          <section aria-labelledby="customers" className="flex flex-col gap-3">
+            <div className="flex flex-col gap-1">
+              <h2 id="customers" className="font-semibold">
+                {t('customersTitle', { count: customerAlerts.length })}
+              </h2>
+              <p className="text-sm text-muted-foreground">{t('customersDescription')}</p>
+            </div>
+            <ul className="flex flex-col gap-3">
+              {customerAlerts.map((alert) => (
+                <AlertItem key={alert.key} alert={alert} />
+              ))}
+            </ul>
           </section>
 
           <section aria-labelledby="resolved" className="flex flex-col gap-3">

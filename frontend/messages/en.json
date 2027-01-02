@@ -1323,7 +1323,7 @@
     },
     "monitoring": {
       "title": "Monitoring",
-      "description": "The platform's state: open alerts, the services checked every minute, the month's committed availability and the API's traffic. Alerts are also e-mailed to operations.",
+      "description": "The platform's state: open alerts, the services checked every minute, the month's committed availability and the API's traffic. Platform alerts are also e-mailed to operations.",
       "alertsTitle": "Open alerts",
       "noAlerts": "There are no open alerts.",
       "openedOn": "Since {date}",
@@ -1331,6 +1331,8 @@
         "critical": "Critical",
         "warning": "Warning"
       },
+      "customersTitle": "Customers with sequences or certificates to attend to ({count})",
+      "customersDescription": "These are not BillingSoft failures. Each customer is already told by e-mail, or its partner by webhook if it is a partner's customer; they are shown here for support.",
       "resolvedTitle": "Resolved in the last 7 days",
       "noResolved": "None.",
       "resolvedOn": "Resolved on {date}",
@@ -1696,9 +1698,6 @@
             "failed": "Failed"
           }
         },
-        "cardFeePercent": "Processor fee (%)",
-        "cardFeeFixed": "Processor fixed fee (RD$)",
-        "cardFeeHelp": "What the payment processor charges for each card payment (HandyPay: 4.9% + US$0.40, about RD$24 at today’s rate: check it). The customer pays it: it is added as a line to the charge and the e-CF, so BillingSoft receives the plan’s full price.",
         "receiptPhone": "Mobile number to send the receipt to",
         "receiptPhoneHelp": "Shown to whoever pays by transfer: they send the receipt to this number so it can be confirmed."
       },
@@ -2269,7 +2268,7 @@
         "note": "You set the price your customers pay you and keep the difference. Extra transactions cost the plan’s usual price. Only documents issued in production count: those of the test and certification environments do not.",
         "cta": "Become a partner"
       },
-      "paymentNote": "After the free trial, the plan is paid in advance by card and renews automatically on the same day of every month (or year). The payment processor charges a fee on card payments, which is shown before you pay. BillingSoft may change its prices with at least 30 days’ notice."
+      "paymentNote": "After the free trial, the plan is paid in advance by card and renews automatically on the same day of every month (or year). BillingSoft may change its prices with at least 30 days’ notice."
     },
     "about": {
       "eyebrow": "About",
@@ -2380,7 +2379,7 @@
         "dgii": "Issuing in DGII's test environment, with no fiscal value, until you complete certification.",
         "end": "When it ends, you choose a plan and pay by card in the same app. We do not ask for a card now nor charge you during the trial; if you do not subscribe, BillingSoft stops issuing until you do, and your data stays available."
       },
-      "acceptTerms": "I accept the terms and conditions. I understand the free trial lasts {days} days with no card, that after it the plan is paid in advance by card and renews automatically, with a payment processing fee I will see before paying; and that BillingSoft may change its prices with prior notice."
+      "acceptTerms": "I accept the terms and conditions. I understand the free trial lasts {days} days with no card, that after it the plan is paid in advance by card and renews automatically; and that BillingSoft may change its prices with prior notice."
     }
   },
   "security": {
@@ -2682,7 +2681,7 @@
       "amount": "Each charge",
       "every": "{interval, select, annual {per year} other {per month}}",
       "since": "Added on",
-      "how": "Each charge is your plan’s price in advance, on the same day of the month, with the payment processing fee. Nothing is prorated.",
+      "how": "Each charge is your plan’s price in advance, on the same day of the month. Nothing is prorated.",
       "pastDue": "We could not charge {amount} to your card. Update it so the charge is retried.",
       "update": "Update card",
       "cancel": "Remove automatic charge",
@@ -2713,7 +2712,6 @@
         "paid": "Paid",
         "refunded": "Refunded"
       },
-      "cardNote": "By card you pay {total}: the balance plus {fee} for payment processing.",
       "pay": "Pay by card",
       "kind": {
         "subscription": "Subscription",
@@ -2781,7 +2779,7 @@
     },
     "priceChange": {
       "title": "The price of your plan is changing",
-      "body": "From {date}, each charge of your subscription goes from {from} to {to}, card fee included.",
+      "body": "From {date}, each charge of your subscription goes from {from} to {to}.",
       "consequence": "Confirm the new price to continue without interruption. Nothing is charged today: your card is charged on the same day as always, when what you already paid ends. If you do not confirm it, your subscription will not renew after {date}.",
       "confirm": "Review and confirm",
       "authorized": "You confirmed the new price of {amount}, effective {date}. Nothing else to do."
@@ -2806,11 +2804,11 @@
         "label": "Payment method",
         "card": {
           "title": "Card",
-          "help": "Charged by itself every cycle. The processor charges a fee, which is added to the total."
+          "help": "Charged by itself every cycle."
         },
         "transfer": {
           "title": "Bank transfer",
-          "help": "No fee. You transfer every cycle and we confirm the payment."
+          "help": "You transfer every cycle and we confirm the payment."
         }
       }
     },
@@ -2847,10 +2845,10 @@
       "title": "Terms and conditions",
       "updated": "Last updated: {date}",
       "close": "Close",
-      "label": "I accept BillingSoft’s terms and conditions, including automatic recurring card charges, the payment processing fee (shown before paying) and that BillingSoft may change its prices with prior notice.",
+      "label": "I accept BillingSoft’s terms and conditions, including automatic recurring card charges and that BillingSoft may change its prices with prior notice.",
       "read": "Read the terms and conditions",
       "promptTitle": "Accept the terms and conditions",
-      "promptBody": "To keep using BillingSoft we need you to accept the current version of the terms and conditions: the recurring charge, the prices and the payment processing fee.",
+      "promptBody": "To keep using BillingSoft we need you to accept the current version of the terms and conditions: the recurring charge and the prices.",
       "accept": "Accept"
     },
     "usageTrialWarn": "You have used {used} of the {limit} documents the free trial includes in production. Subscribe to keep issuing.",
